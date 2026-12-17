@@ -2,7 +2,7 @@ const path = require('node:path');
 const e = process.env;
 const local = ['127.0.0.1', 'localhost', '::1'].includes(e.DB_HOST || 'localhost');
 module.exports = {
-  porta: Number(e.PORTA || 3000),
+  porta: Number(e.PORTA || 20000),
   host: e.HOST || '0.0.0.0',
   db: {
     host: e.DB_HOST || 'localhost', port: Number(e.DB_PORT || 3306),
