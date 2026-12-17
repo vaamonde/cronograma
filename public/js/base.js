@@ -1,0 +1,72 @@
+// Utilitários. Todo texto entra na página como texto (nunca como HTML).
+export function h(tag, attrs = {}, ...filhos) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (['value', 'checked', 'selected'].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...filhos.flat(Infinity).filter((f) => f !== null && f !== undefined && f !== false));
+  return el;
+}
+export const icone = (n) => h('i', { class: `bi bi-${n}`, 'aria-hidden': 'true' });
+export const dataBR = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+
+export function aviso(texto, tipo = 'success') {
+  const t = h('div', { class: `toast text-bg-${tipo} border-0`, role: 'status' }, h('div', { class: 'toast-body' }, texto));
+  document.getElementById('avisos').append(t);
+  t.addEventListener('hidden.bs.toast', () => t.remove());
+  new window.bootstrap.Toast(t, { delay: tipo === 'danger' ? 7000 : 3500 }).show();
+}
+
+export let aoExpirar = () => {};
+export const definirExpiracao = (fn) => { aoExpirar = fn; };
+
+export async function api(url, { method = 'GET', body, arquivo } = {}) {
+  const headers = { 'X-Requested-With': 'cronograma' };
+  if (body) headers['Content-Type'] = 'application/json';
+  if (arquivo) headers['Content-Type'] = arquivo.type;
+  const r = await fetch(`/api${url}`, { method, headers, body: arquivo || (body && JSON.stringify(body)) });
+  const dados = await r.json().catch(() => ({ erro: r.status === 413 ? 'Arquivo grande demais (máx. 3 MB).' : 'Falha de comunicação.' }));
+  if (!r.ok) {
+    if (r.status === 401 && !url.startsWith('/publico')) aoExpirar();
+    throw new Error(dados.erro || 'Erro');
+  }
+  return dados;
+}
+// Executa uma ação mostrando o erro ao usuário
+export const tentar = (fn) => async (ev) => {
+  ev?.preventDefault();
+  const b = ev?.submitter || ev?.currentTarget;
+  if (b?.tagName === 'BUTTON') b.disabled = true;
+  try { await fn(ev); } catch (e) { aviso(e.message, 'danger'); }
+  finally { if (b?.tagName === 'BUTTON') b.disabled = false; }
+};
+
+export function exportarCSV(nome, colunas, linhas) {
+  const cel = (v) => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // evita fórmula maliciosa no Excel
+    return `"${s.replaceAll('"', '""')}"`;
+  };
+  const csv = [colunas.map((c) => cel(c.rotulo)), ...linhas.map((l) => colunas.map((c) => cel(c.texto(l))))].map((l) => l.join(';')).join('\r\n');
+  const a = h('a', { href: URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv' })), download: `${nome}.csv` });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export function modal(titulo, corpo, { largo } = {}) {
+  const el = h('div', { class: 'modal fade', tabindex: '-1' },
+    h('div', { class: `modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down ${largo ? 'modal-lg' : ''}` },
+      h('div', { class: 'modal-content' },
+        h('div', { class: 'modal-header' }, h('h2', { class: 'modal-title fs-5' }, titulo),
+          h('button', { type: 'button', class: 'btn-close', 'data-bs-dismiss': 'modal', 'aria-label': 'Fechar' })),
+        h('div', { class: 'modal-body' }, corpo))));
+  document.body.append(el);
+  const m = new window.bootstrap.Modal(el);
+  el.addEventListener('hidden.bs.modal', () => { m.dispose(); el.remove(); });
+  m.show();
+  return m;
+}

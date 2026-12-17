@@ -1,0 +1,152 @@
+import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
+import { campos, ler, texto } from './form.js';
+import { lista } from './lista.js';
+
+export const ctx = { eu: null };
+export const pode = (m, n = 1) => (ctx.eu.usuario.permissoes[m] || 0) >= n;
+const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+const colunas = (defs) => defs.filter((c) => c.lista).map((c) => ({ chave: c.nome, rotulo: c.rotulo, texto: (l) => texto(c, l[c.nome]) }));
+
+function botaoExcluir(url, depois) {
+  return h('button', { type: 'button', class: 'btn btn-outline-danger me-auto', onclick: tentar(async () => {
+    if (!window.confirm('Excluir definitivamente este registro?')) return;
+    await api(url, { method: 'DELETE' });
+    aviso('Registro excluído.');
+    depois();
+  }) }, icone('trash'), ' Excluir');
+}
+
+// ---------- Edição genérica (unidades, anos, feriados, salas, documentos) ----------
+function editar(nome, reg) {
+  const e = ctx.eu.entidades[nome];
+  const comEscopo = ['feriados', 'documentos'].includes(nome);
+  const bloqueado = !pode(nome, 2) || (comEscopo && reg && reg.unidade_id === null && !ctx.eu.usuario.todas_unidades);
+  const corpo = campos(e.campos, reg || {});
+  const geral = comEscopo && ctx.eu.usuario.todas_unidades ? h('div', { class: 'form-check form-switch mt-3' },
+    h('input', { type: 'checkbox', class: 'form-check-input', id: 'geral', checked: reg ? reg.unidade_id === null : false }),
+    h('label', { class: 'form-check-label', for: 'geral' }, 'Vale para todas as unidades')) : null;
+  let m;
+  const fechar = () => { m.hide(); recarregar(); };
+  const form = h('form', { onsubmit: tentar(async () => {
+    const body = ler(form, e.campos);
+    if (geral) body.geral = geral.querySelector('input').checked;
+    await api(`/${nome}${reg ? `/${reg.id}` : ''}`, { method: reg ? 'PUT' : 'POST', body });
+    aviso('Salvo.');
+    fechar();
+  }) }, h('fieldset', { disabled: bloqueado }, corpo, geral,
+    h('div', { class: 'd-flex gap-2 justify-content-end mt-4' },
+      reg && pode(nome, 3) ? botaoExcluir(`/${nome}/${reg.id}`, fechar) : null,
+      h('button', { class: 'btn btn-primary' }, 'Salvar'))));
+  if (nome === 'unidades') ligarConsultas(form);
+  m = modal(`${reg ? 'Editar' : 'Novo'} - ${e.titulo}`, form, { largo: true });
+}
+
+export function ligarConsultas(form) {
+  const preencher = (d, chaves, sobrescrever) => chaves.forEach((k) => {
+    const el = form.elements[k];
+    if (d[k] && (sobrescrever || !el.value)) el.value = k === 'cep' ? String(d[k]).replace(/\D/g, '') : d[k];
+  });
+  const botao = (campo, rotulo, fn) => {
+    const el = form.elements[campo];
+    const grupo = h('div', { class: 'input-group' });
+    el.replaceWith(grupo);
+    grupo.append(el, h('button', { type: 'button', class: 'btn btn-outline-secondary', onclick: tentar(fn) }, rotulo));
+  };
+  botao('cep', 'Buscar', async () => {
+    preencher(await api(`/cep/${encodeURIComponent(form.elements.cep.value.replace(/\D/g, ''))}`), ['logradouro', 'bairro', 'cidade', 'uf'], true);
+    aviso('Endereço preenchido pelo CEP.');
+  });
+  botao('cnpj', 'Validar', async () => {
+    const d = await api(`/cnpj/${encodeURIComponent(form.elements.cnpj.value.replace(/[.\-/\s]/g, ''))}`);
+    preencher(d, ['razao_social', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf'], false);
+    aviso(`CNPJ encontrado. Situação: ${d.situacao || 'não informada'}.`);
+  });
+}
+
+export async function cadastro(nome) {
+  const e = ctx.eu.entidades[nome];
+  const linhas = await api(`/${nome}`);
+  const cols = colunas(e.campos);
+  const criar = pode(nome, 2) && (nome !== 'unidades' || ctx.eu.usuario.todas_unidades);
+  return lista({ titulo: e.titulo, colunas: cols, linhas, novo: criar ? () => editar(nome) : null, abrir: (l) => editar(nome, l) });
+}
+
+// ---------- Ano letivo ----------
+export async function anos(ano) {
+  const regs = await api('/anos');
+  const atual = Number(ano) || regs.find((r) => r.ano === new Date().getFullYear())?.ano || regs[0]?.ano || new Date().getFullYear();
+  const { meses } = await api(`/anos/${atual}/resumo`);
+  const reg = regs.find((r) => r.ano === atual);
+  const cols = [
+    ['Mês', (m) => m.nome], ['Abrev.', (m) => m.abreviado], ['Início', (m) => dataBR(m.inicio)], ['Fim', (m) => dataBR(m.fim)],
+    ['Dias', (m) => m.totalDias], ['Seg-Sex', (m) => m.diasSemana], ['Semanas', (m) => m.semanas],
+    ['Úteis manhã', (m) => m.uteis['Manhã']], ['Úteis tarde', (m) => m.uteis['Tarde']], ['Úteis noite', (m) => m.uteis['Noite']], ['Sábados', (m) => m.uteis['Sábado']],
+  ];
+  const soma = (f) => meses.reduce((s, m) => s + f(m), 0);
+  return h('section', {},
+    h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3' },
+      h('h1', { class: 'h4 me-auto mb-0' }, `Ano Letivo ${atual}`),
+      h('select', { class: 'form-select w-auto nao-imprime', 'aria-label': 'Ano', onchange: (e) => { window.location.hash = `#/anos/${e.target.value}`; } },
+        [...new Set([...regs.map((r) => r.ano), atual])].sort().map((a) => h('option', { value: a, selected: a === atual }, a))),
+      pode('anos', 2) ? h('button', { class: 'btn btn-primary nao-imprime', onclick: () => editar('anos') }, icone('plus-lg'), ' Novo ano') : null,
+      reg && pode('anos', 2) ? h('button', { class: 'btn btn-outline-secondary nao-imprime', onclick: () => editar('anos', reg) }, icone('pencil-square'), ' Editar') : null,
+      h('button', { class: 'btn btn-outline-secondary nao-imprime', onclick: () => window.print() }, icone('printer'), ' Imprimir')),
+    h('p', {}, reg ? h('span', { class: 'badge text-bg-secondary' }, reg.situacao) : h('span', { class: 'text-muted' }, 'Ano ainda não cadastrado; cálculo apenas para consulta.')),
+    reg?.ptu ? h('p', { class: 'pre' }, reg.ptu) : null,
+    h('table', { class: 'table table-sm table-striped bg-white cartoes' },
+      h('thead', {}, h('tr', {}, cols.map(([r]) => h('th', {}, r)))),
+      h('tbody', {}, meses.map((m) => h('tr', {}, cols.map(([r, f]) => h('td', { 'data-r': r }, f(m))))),
+        h('tr', { class: 'fw-bold' }, cols.map(([r, f], i) => h('td', { 'data-r': r }, i === 0 ? 'Total' : i < 4 ? '' : i === 6 ? '' : soma(f)))))),
+    h('p', { class: 'small text-muted' }, 'Úteis: segunda a sexta, descontados os lançamentos de Feriados/Emendas da unidade em cada período. Semanas: semanas de segunda a domingo que têm dias no mês.'));
+}
+
+// ---------- Feriados ----------
+export async function feriados(ano) {
+  const atual = Number(ano) || new Date().getFullYear();
+  const e = ctx.eu.entidades.feriados;
+  const linhas = await api(`/feriados?ano=${atual}`);
+  const cols = colunas(e.campos);
+  cols.splice(1, 0, { chave: 'data', rotulo: 'Dia', texto: (l) => new Date(`${l.data}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long' }) });
+  cols.push({ chave: 'unidade_id', rotulo: 'Abrangência', texto: (l) => (l.unidade_id === null ? 'Todas' : ctx.eu.usuario.unidade_acronimo) });
+  const lote = () => {
+    const defs = [
+      { nome: 'inicio', rotulo: 'De', tipo: 'data', obrig: true, col: 6 }, { nome: 'fim', rotulo: 'Até', tipo: 'data', obrig: true, col: 6 },
+      ...e.campos.filter((c) => c.nome !== 'data'),
+    ];
+    let m;
+    const form = h('form', { onsubmit: tentar(async () => {
+      const body = ler(form, defs);
+      if (form.elements.geral) body.geral = form.elements.geral.checked;
+      const r = await api('/feriados/lote', { method: 'POST', body });
+      aviso(`${r.criados} dia(s) lançado(s), ${r.ignorados} já existiam.`);
+      m.hide(); recarregar();
+    }) }, campos(defs, {}, 'l'),
+    ctx.eu.usuario.todas_unidades ? h('div', { class: 'form-check form-switch mt-3' }, h('input', { type: 'checkbox', class: 'form-check-input', name: 'geral', id: 'lg' }), h('label', { class: 'form-check-label', for: 'lg' }, 'Vale para todas as unidades')) : null,
+    h('p', { class: 'small text-muted mt-2' }, 'Lança de segunda a sexta; sábados entram se o período Sábado estiver marcado.'),
+    h('div', { class: 'text-end' }, h('button', { class: 'btn btn-primary' }, 'Lançar')));
+    m = modal('Lançar período (férias, recesso...)', form, { largo: true });
+  };
+  const seletor = h('select', { class: 'form-select w-auto', 'aria-label': 'Ano', onchange: (ev) => { window.location.hash = `#/feriados/${ev.target.value}`; } },
+    Array.from({ length: 8 }, (_, i) => new Date().getFullYear() - 3 + i).map((a) => h('option', { value: a, selected: a === atual }, a)));
+  return lista({
+    titulo: `Feriados e dias sem aula - ${atual}`, arquivo: `feriados-${atual}`, colunas: cols, linhas,
+    novo: pode('feriados', 2) ? () => editar('feriados') : null, abrir: (l) => editar('feriados', l),
+    extras: [seletor, pode('feriados', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: lote }, icone('calendar-range'), ' Período') : null],
+  });
+}
+
+// ---------- Documentação ----------
+export async function documentos() {
+  const docs = await api('/documentos');
+  const cats = [...new Set(docs.map((d) => d.categoria))];
+  return h('section', {},
+    h('div', { class: 'd-flex gap-2 align-items-center mb-3' }, h('h1', { class: 'h4 me-auto mb-0' }, 'Documentação e Procedimentos'),
+      pode('documentos', 2) ? h('button', { class: 'btn btn-primary', onclick: () => editar('documentos') }, icone('plus-lg'), ' Novo') : null),
+    cats.map((c) => [h('h2', { class: 'h6 text-uppercase text-muted mt-3' }, c),
+      docs.filter((d) => d.categoria === c).map((d) => h('details', { class: 'card card-body mb-2' },
+        h('summary', { class: 'fw-semibold' }, d.titulo),
+        h('p', { class: 'pre mt-2' }, d.conteudo || ''),
+        d.url ? h('a', { href: d.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir link externo') : null,
+        pode('documentos', 2) ? h('button', { class: 'btn btn-sm btn-outline-secondary align-self-start mt-2', onclick: () => editar('documentos', d) }, 'Editar') : null))]),
+    docs.length ? null : h('p', { class: 'text-muted' }, 'Nenhum documento cadastrado.'));
+}

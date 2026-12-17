@@ -1,0 +1,141 @@
+// CRUD genérico: anos, unidades, feriados, salas e documentos
+const router = require('express').Router();
+const { q, um, transacao } = require('../db');
+const { exigir, auditar, pode } = require('../auth');
+const { Erro, validar, dataValida } = require('../lib/validacao');
+const { resumoAno, intervalo, PERIODOS } = require('../lib/calendario');
+const entidades = require('../entidades');
+
+const GENERICOS = ['anos', 'unidades', 'feriados', 'salas', 'documentos'];
+const COM_UNIDADE_OPCIONAL = ['feriados', 'documentos']; // unidade_id NULL = todas as unidades
+
+// Restringe os registros à unidade da sessão
+function filtro(nome, u) {
+  if (nome === 'salas') return { sql: 'unidade_id=?', p: [u.unidade_id] };
+  if (COM_UNIDADE_OPCIONAL.includes(nome)) return { sql: '(unidade_id IS NULL OR unidade_id=?)', p: [u.unidade_id] };
+  if (nome === 'unidades' && !u.todas_unidades) return { sql: 'id=?', p: [u.unidade_id] };
+  return { sql: '1=1', p: [] };
+}
+async function buscar(nome, id, u) {
+  const f = filtro(nome, u);
+  const r = await um(`SELECT * FROM ${entidades[nome].tabela} WHERE id=? AND ${f.sql}`, [Number(id) || 0, ...f.p]);
+  if (!r) throw new Erro('Registro não encontrado.', 404);
+  return r;
+}
+// Registro que vale para todas as unidades só é alterado por quem administra todas
+function protegerGlobal(nome, registro, u) {
+  if (COM_UNIDADE_OPCIONAL.includes(nome) && registro.unidade_id === null && !u.todas_unidades) {
+    throw new Erro('Registro geral (todas as unidades): somente o administrador geral altera.', 403);
+  }
+}
+
+const feriadosDoAno = (ano, unidade) => q(
+  'SELECT * FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) ORDER BY data',
+  [`${ano}-01-01`, `${ano}-12-31`, unidade]);
+
+router.get('/anos/:ano/resumo', async (req, res) => {
+  exigir(req.u, 'anos');
+  const ano = Number(req.params.ano);
+  if (!Number.isInteger(ano) || ano < 2000 || ano > 2100) throw new Erro('Ano inválido.');
+  const feriados = await feriadosDoAno(ano, req.u.unidade_id);
+  res.json({ ano, meses: resumoAno(ano, feriados) });
+});
+
+// Lançamento de um intervalo (férias, recesso...). Ignora datas que já têm o período lançado.
+router.post('/feriados/lote', async (req, res) => {
+  exigir(req.u, 'feriados', 2);
+  const b = req.body || {};
+  const dados = validar(entidades.feriados.campos.filter((c) => c.nome !== 'data'), b);
+  if (!dataValida(b.inicio) || !dataValida(b.fim) || b.fim < b.inicio) throw new Erro('Informe um intervalo de datas válido.');
+  if ((Date.parse(b.fim) - Date.parse(b.inicio)) / 86400000 > 366) throw new Erro('Intervalo máximo de um ano.');
+  const unidade = b.geral && req.u.todas_unidades ? null : req.u.unidade_id;
+  const periodos = dados.periodos.split(',');
+  const dias = [1, 2, 3, 4, 5];
+  if (periodos.includes('Sábado')) dias.push(6);
+  let criados = 0, ignorados = 0;
+  await transacao(async (tq) => {
+    for (const data of intervalo(b.inicio, b.fim, dias)) {
+      const sabado = new Date(data).getUTCDay() === 6;
+      let livres = periodos.filter((p) => (p === 'Sábado') === sabado);
+      const existentes = await tq('SELECT periodos FROM feriados WHERE data=? AND (unidade_id IS NULL OR unidade_id <=> ?)', [data, unidade]);
+      livres = livres.filter((p) => !existentes.some((e) => e.periodos.split(',').includes(p)));
+      if (!livres.length) { ignorados++; continue; }
+      await tq('INSERT INTO feriados SET ?', [{ ...dados, periodos: livres.join(','), data, unidade_id: unidade }]);
+      criados++;
+    }
+  });
+  await auditar(req, 'lote', 'feriados', null);
+  res.json({ criados, ignorados });
+});
+
+router.param('cadastro', (req, res, next, nome) => (GENERICOS.includes(nome) ? next() : next('router')));
+
+router.get('/:cadastro', async (req, res) => {
+  const nome = req.params.cadastro;
+  // documentação é leitura livre para quem está logado
+  if (nome !== 'documentos') exigir(req.u, nome);
+  const f = filtro(nome, req.u);
+  let sql = f.sql; const p = [...f.p];
+  if (nome === 'feriados' && /^\d{4}$/.test(req.query.ano || '')) { sql += ' AND YEAR(data)=?'; p.push(Number(req.query.ano)); }
+  res.json(await q(`SELECT * FROM ${entidades[nome].tabela} WHERE ${sql} ORDER BY ${entidades[nome].ordem}`, p));
+});
+
+async function preparar(nome, req, atual) {
+  const e = entidades[nome];
+  const dados = validar(e.campos, req.body);
+  if (nome === 'unidades') dados.acronimo = dados.acronimo.toUpperCase();
+  if (nome === 'unidades' && !dados.ativo && (atual?.id === req.u.unidade_id || !req.u.unidade_id)) {
+    throw new Erro('A unidade em uso precisa ficar ativa.');
+  }
+  if (nome === 'salas') dados.unidade_id = req.u.unidade_id;
+  if (COM_UNIDADE_OPCIONAL.includes(nome)) {
+    dados.unidade_id = req.body?.geral && req.u.todas_unidades ? null : req.u.unidade_id;
+  }
+  if (nome === 'feriados') {
+    const outros = await q('SELECT periodos FROM feriados WHERE data=? AND id<>? AND (unidade_id IS NULL OR ? IS NULL OR unidade_id=?)',
+      [dados.data, atual?.id || 0, dados.unidade_id, dados.unidade_id]);
+    const usados = new Set(outros.flatMap((o) => o.periodos.split(',')));
+    const repetidos = PERIODOS.filter((x) => usados.has(x) && dados.periodos.split(',').includes(x));
+    if (repetidos.length) throw new Erro(`Já existe lançamento nesta data para: ${repetidos.join(', ')}.`, 409);
+  }
+  return dados;
+}
+
+router.post('/:cadastro', async (req, res) => {
+  const nome = req.params.cadastro;
+  exigir(req.u, nome, 2);
+  if (nome === 'unidades' && !req.u.todas_unidades) throw new Erro('Somente o administrador geral cria unidades.', 403);
+  const r = await q(`INSERT INTO ${entidades[nome].tabela} SET ?`, [await preparar(nome, req)]);
+  // Primeira unidade: a sessão do administrador passa a usá-la
+  if (nome === 'unidades' && !req.u.unidade_id) {
+    await q('UPDATE sessoes SET unidade_id=? WHERE token_hash=?', [r.insertId, req.u.token_hash]);
+    req.u.unidade_id = r.insertId;
+  }
+  await auditar(req, 'incluir', nome, r.insertId);
+  res.status(201).json({ id: r.insertId });
+});
+
+router.put('/:cadastro/:id', async (req, res) => {
+  const nome = req.params.cadastro;
+  exigir(req.u, nome, 2);
+  const atual = await buscar(nome, req.params.id, req.u);
+  protegerGlobal(nome, atual, req.u);
+  await q(`UPDATE ${entidades[nome].tabela} SET ? WHERE id=?`, [await preparar(nome, req, atual), atual.id]);
+  await auditar(req, 'alterar', nome, atual.id);
+  res.json({ id: atual.id });
+});
+
+router.delete('/:cadastro/:id', async (req, res) => {
+  const nome = req.params.cadastro;
+  exigir(req.u, nome, 3);
+  const atual = await buscar(nome, req.params.id, req.u);
+  protegerGlobal(nome, atual, req.u);
+  if (nome === 'unidades' && (!req.u.todas_unidades || atual.id === req.u.unidade_id)) {
+    throw new Erro('Não é possível excluir esta unidade.', 403);
+  }
+  await q(`DELETE FROM ${entidades[nome].tabela} WHERE id=?`, [atual.id]);
+  await auditar(req, 'excluir', nome, atual.id);
+  res.json({ ok: true });
+});
+
+module.exports = router;

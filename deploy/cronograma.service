@@ -1,0 +1,21 @@
+[Unit]
+Description=Sistema de Cronogramas de Aulas
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cronograma
+Group=cronograma
+WorkingDirectory=/opt/cronograma
+ExecStart=__NODE__ --env-file=/opt/cronograma/.env /opt/cronograma/src/server.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/cronograma/uploads
+
+[Install]
+WantedBy=multi-user.target

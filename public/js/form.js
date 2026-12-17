@@ -1,0 +1,53 @@
+import { h, dataBR } from './base.js';
+
+// Monta um formulário a partir da definição de campos do servidor
+export function campos(defs, valores = {}, prefixo = 'f') {
+  return h('div', { class: 'row g-3' }, defs.map((c) => {
+    const id = `${prefixo}_${c.nome}`;
+    const v = valores[c.nome] ?? c.inicial ?? '';
+    const col = { class: `col-12 col-md-${c.col || (c.tipo === 'bool' ? 4 : 12)}` };
+    const comum = { id, name: c.nome, required: c.obrig && c.tipo !== 'set' };
+    if (c.tipo === 'bool') {
+      return h('div', col, h('div', { class: 'form-check form-switch' },
+        h('input', { ...comum, type: 'checkbox', class: 'form-check-input', checked: Boolean(Number(v)) }),
+        h('label', { class: 'form-check-label', for: id }, c.rotulo)));
+    }
+    if (c.tipo === 'set') {
+      const marcados = String(v).split(',');
+      return h('fieldset', col, h('legend', { class: 'form-label fs-6 mb-1' }, c.rotulo, c.obrig ? ' *' : ''),
+        c.opcoes.map((o, i) => h('div', { class: 'form-check form-check-inline' },
+          h('input', { type: 'checkbox', class: 'form-check-input', id: `${id}_${i}`, name: c.nome, value: o, checked: marcados.includes(o), 'data-set': true }),
+          h('label', { class: 'form-check-label', for: `${id}_${i}` }, o))));
+    }
+    let entrada;
+    if (c.tipo === 'enum') {
+      entrada = h('select', { ...comum, class: 'form-select' }, h('option', { value: '' }, 'Selecione...'),
+        c.opcoes.map((o) => h('option', { value: o, selected: o === v }, o)));
+    } else if (c.tipo === 'area') {
+      entrada = h('textarea', { ...comum, class: 'form-control', rows: c.max > 3000 ? 9 : 3, maxlength: c.max }, String(v));
+    } else {
+      const type = { int: 'number', dec: 'number', data: 'date', email: 'email', url: 'url' }[c.tipo] || 'text';
+      entrada = h('input', { ...comum, type, class: 'form-control', value: v, step: c.tipo === 'dec' ? '0.5' : null, maxlength: c.tipo === 'texto' ? c.max || 160 : null });
+    }
+    return h('div', col, h('label', { class: 'form-label mb-1', for: id }, c.rotulo, c.obrig ? ' *' : ''), entrada);
+  }));
+}
+
+export function ler(form, defs) {
+  const o = {};
+  for (const c of defs) {
+    if (c.tipo === 'set') o[c.nome] = [...form.querySelectorAll(`input[data-set][name="${c.nome}"]:checked`)].map((i) => i.value);
+    else if (c.tipo === 'bool') o[c.nome] = form.elements[c.nome].checked;
+    else o[c.nome] = form.elements[c.nome].value;
+  }
+  return o;
+}
+
+export function texto(c, v) {
+  if (c.tipo === 'bool') return Number(v) ? 'Sim' : 'Não';
+  if (v === null || v === undefined) return '';
+  if (c.tipo === 'data') return dataBR(v);
+  if (c.tipo === 'set') return String(v).split(',').length === c.opcoes.length ? 'Todos' : String(v).replaceAll(',', ', ');
+  if (c.tipo === 'cnpj') return String(v).replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5');
+  return String(v);
+}

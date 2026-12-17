@@ -1,0 +1,54 @@
+const express = require('express');
+const path = require('node:path');
+const config = require('./config');
+const auth = require('./auth');
+const acesso = require('./rotas/acesso');
+
+const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
+  });
+  next();
+});
+
+const raiz = path.join(__dirname, '..');
+app.use(express.static(path.join(raiz, 'public')));
+app.use('/vendor/bootstrap', express.static(path.join(raiz, 'node_modules/bootstrap/dist')));
+app.use('/vendor/icons', express.static(path.join(raiz, 'node_modules/bootstrap-icons/font')));
+app.use('/arquivos/publico', express.static(path.join(config.uploadDir, 'publico')));
+
+const api = express.Router();
+api.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  // Proteção contra CSRF: alterações só com cabeçalho enviado pelo próprio sistema
+  if (!['GET', 'HEAD'].includes(req.method) && req.get('X-Requested-With') !== 'cronograma') {
+    return res.status(403).json({ erro: 'Requisição recusada.' });
+  }
+  next();
+});
+api.use(express.json({ limit: '200kb' }));
+api.use('/publico', acesso.publico);
+api.use(auth.exigirLogin);
+api.use(acesso.router);
+api.use(require('./rotas/sistema'));
+api.use(require('./rotas/equipe'));
+api.use(require('./rotas/cadastros'));
+api.use((req, res) => res.status(404).json({ erro: 'Recurso não encontrado.' }));
+app.use('/api', api);
+app.use('/arquivos/fotos', auth.exigirLogin, express.static(path.join(config.uploadDir, 'fotos')));
+
+const DB = {
+  ER_DUP_ENTRY: [409, 'Já existe um cadastro com estes dados (nome, acrônimo, login, e-mail ou ano).'],
+  ER_ROW_IS_REFERENCED_2: [409, 'Há outros cadastros vinculados. Desative em vez de excluir.'],
+  ER_NO_REFERENCED_ROW_2: [400, 'Referência inválida.'],
+  ER_DATA_TOO_LONG: [400, 'Texto maior que o permitido.'],
+};
+app.use((err, req, res, next) => {
+  const [status, erro] = DB[err.code] || [err.status || 500, err.status ? err.message : 'Erro interno. Consulte o log do servidor.'];
+  if (status >= 500 && !err.status) console.error(err);
+  res.status(status).json({ erro });
+});
+module.exports = app;

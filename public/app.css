@@ -1,0 +1,24 @@
+:root { --cor: #004587; --cor-fundo: #eef2f7; }
+body { background: #f5f7fa; }
+.btn-primary { --bs-btn-bg: var(--cor); --bs-btn-border-color: var(--cor); --bs-btn-hover-bg: var(--cor); --bs-btn-hover-border-color: var(--cor); --bs-btn-active-bg: var(--cor); --bs-btn-active-border-color: var(--cor); --bs-btn-disabled-bg: var(--cor); --bs-btn-disabled-border-color: var(--cor); }
+.btn-primary:hover { filter: brightness(1.15); }
+.topo { background: var(--cor); color: #fff; }
+.menu .nav-link { color: #243; border-radius: .5rem; }
+.menu .nav-link.active { background: var(--cor); color: #fff; }
+@media (min-width: 992px) { .menu { width: 250px; flex-shrink: 0; min-height: calc(100vh - 56px); background: #fff; border-right: 1px solid #dde; } }
+.login { min-height: 100vh; background: var(--cor-fundo) center / cover no-repeat; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.login .card { width: 100%; max-width: 420px; border-top: 6px solid var(--cor); }
+.logo-login { max-height: 80px; max-width: 100%; object-fit: contain; }
+.foto { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; }
+.foto-g { width: 110px; height: 110px; object-fit: cover; border-radius: 50%; border: 3px solid #dde; }
+.numero { font-size: 1.8rem; font-weight: 600; color: var(--cor); }
+.pre { white-space: pre-wrap; }
+/* No celular cada linha da tabela vira um cartão */
+@media (max-width: 767px) {
+  table.cartoes thead { display: none; }
+  table.cartoes, table.cartoes tbody, table.cartoes tr, table.cartoes td { display: block; width: 100%; }
+  table.cartoes tr { background: #fff; border: 1px solid #dde; border-radius: .5rem; margin-bottom: .6rem; padding: .35rem 0; }
+  table.cartoes td { display: flex; justify-content: space-between; gap: 1rem; border: 0; padding: .2rem .75rem; text-align: right; }
+  table.cartoes td::before { content: attr(data-r); font-weight: 600; text-align: left; color: #567; }
+}
+@media print { .menu, .topo, .nao-imprime { display: none !important; } body { background: #fff; } }

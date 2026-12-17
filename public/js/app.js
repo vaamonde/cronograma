@@ -1,0 +1,220 @@
+import { h, icone, api, tentar, aviso, dataBR, definirExpiracao } from './base.js';
+import { ctx, pode, cadastro, anos, feriados, documentos, ligarConsultas } from './telas.js';
+import { campos, ler } from './form.js';
+import { equipe, funcionario, grupos, tabelaFerias, formFerias, envioFoto } from './equipe.js';
+
+const app = document.getElementById('app');
+const tema = (a = {}) => {
+  document.documentElement.style.setProperty('--cor', a.cor_primaria || '#004587');
+  document.documentElement.style.setProperty('--cor-fundo', a.cor_fundo || '#eef2f7');
+};
+
+// ---------- Login ----------
+async function telaLogin() {
+  ctx.eu = null;
+  document.querySelectorAll('.modal, .modal-backdrop').forEach((x) => x.remove());
+  document.body.classList.remove('modal-open');
+  document.body.removeAttribute('style');
+  const unidades = await api('/publico/unidades');
+  const marca = h('div', { class: 'text-center mb-3' });
+  const links = h('div', { class: 'mt-3 d-flex flex-wrap gap-2 justify-content-center' });
+  const fundo = h('main', { class: 'login' });
+  const select = h('select', { name: 'unidade', class: 'form-select', required: true },
+    unidades.map((u) => h('option', { value: u.id }, `${u.acronimo} - ${u.nome}`)));
+  const lembrada = localStorageSeguro('unidade');
+  if (unidades.some((u) => String(u.id) === lembrada)) select.value = lembrada;
+  const personalizar = async () => {
+    const a = select.value ? await api(`/publico/aparencia/${select.value}`) : { links: [] };
+    tema(a);
+    fundo.style.backgroundImage = a.fundo ? `url("/arquivos/publico/${a.fundo}")` : '';
+    marca.replaceChildren(...[a.logo ? h('img', { src: `/arquivos/publico/${a.logo}`, alt: 'Logotipo', class: 'logo-login mb-2' }) : h('div', { class: 'display-5', style: 'color:var(--cor)' }, icone('calendar3')),
+      h('h1', { class: 'h4 mb-0' }, a.titulo || 'Cronograma de Aulas'),
+      h('p', { class: 'text-muted mb-0' }, a.subtitulo || 'Cursos Técnicos e Livres'),
+      a.mensagem ? h('p', { class: 'small mt-2 mb-0 pre' }, a.mensagem) : null].filter(Boolean));
+    links.replaceChildren(...(a.links || []).map((l) => h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', class: 'btn btn-sm btn-outline-secondary' }, l.titulo)));
+  };
+  select.addEventListener('change', tentar(personalizar));
+  const form = h('form', { onsubmit: tentar(async () => {
+    const el = form.elements;
+    await api('/publico/entrar', { method: 'POST', body: { usuario: el.usuario.value, senha: el.senha.value, unidade_id: select.value } });
+    try { window.localStorage.setItem('unidade', select.value); } catch { /* sem armazenamento */ }
+    await iniciar();
+  }) },
+  h('label', { class: 'd-block mb-2' }, 'Login ou e-mail', h('input', { name: 'usuario', class: 'form-control', required: true, autocomplete: 'username', autocapitalize: 'none' })),
+  h('label', { class: 'd-block mb-2' }, 'Senha', h('input', { name: 'senha', type: 'password', class: 'form-control', required: true, autocomplete: 'current-password' })),
+  unidades.length ? h('label', { class: 'd-block mb-3' }, 'Unidade', select)
+    : h('p', { class: 'small text-muted' }, 'Primeiro acesso: entre com o usuário administrador para cadastrar a unidade.'),
+  h('button', { class: 'btn btn-primary w-100' }, 'Entrar'));
+  await personalizar();
+  fundo.append(h('div', { class: 'card shadow' }, h('div', { class: 'card-body p-4' }, marca, form, links)));
+  app.replaceChildren(fundo);
+}
+function localStorageSeguro(k) { try { return window.localStorage.getItem(k); } catch { return null; } }
+
+// ---------- Painel ----------
+async function painel() {
+  const d = await api('/painel');
+  return h('section', {},
+    h('h1', { class: 'h4' }, `Olá, ${ctx.eu.usuario.nome.split(' ')[0]}`),
+    h('div', { class: 'row g-3 mb-3' }, Object.entries(d.totais).map(([k, v]) => h('div', { class: 'col-6 col-lg-3' }, h('div', { class: 'card card-body h-100' }, h('div', { class: 'numero' }, v), h('div', { class: 'text-muted' }, k))))),
+    h('div', { class: 'row g-3' },
+      h('div', { class: 'col-lg-7' }, h('div', { class: 'card card-body' }, h('h2', { class: 'h6' }, icone('bell'), ' Alertas'),
+        d.alertas.length ? d.alertas.map((a) => h('a', { href: `#/${a.rota}`, class: `alert alert-${a.nivel} py-2 mb-2 d-block text-decoration-none` }, a.texto)) : h('p', { class: 'text-muted mb-0' }, 'Nenhum alerta.'))),
+      h('div', { class: 'col-lg-5' }, h('div', { class: 'card card-body' }, h('h2', { class: 'h6' }, icone('calendar-event'), ' Próximos dias sem aula'),
+        d.proximos.length ? h('ul', { class: 'list-group list-group-flush' }, d.proximos.map((p) => h('li', { class: 'list-group-item px-0' }, h('strong', {}, dataBR(p.data)), ` ${p.descricao} `, h('small', { class: 'text-muted' }, `(${p.periodos.split(',').length === 4 ? 'dia todo' : p.periodos.replaceAll(',', ', ')})`)))) : h('p', { class: 'text-muted mb-0' }, 'Nada lançado.')))));
+}
+
+// ---------- Primeira unidade ----------
+function primeiraUnidade() {
+  const defs = ctx.eu.entidades.unidades.campos;
+  const form = h('form', { class: 'card card-body', onsubmit: tentar(async () => {
+    await api('/unidades', { method: 'POST', body: ler(form, defs) });
+    aviso('Unidade cadastrada.');
+    window.location.hash = '#/painel';
+    await iniciar();
+  }) },
+  h('h1', { class: 'h5' }, 'Cadastre a primeira unidade'),
+  campos(defs),
+  h('div', { class: 'text-end mt-3' }, h('button', { class: 'btn btn-primary' }, 'Salvar e continuar')));
+  ligarConsultas(form);
+  return form;
+}
+
+// ---------- Meu perfil ----------
+function formSenha(obrigatoria) {
+  const form = h('form', { class: 'card card-body mb-3', style: 'max-width:32rem', onsubmit: tentar(async () => {
+    const el = form.elements;
+    if (el.nova.value !== el.confirma.value) throw new Error('A confirmação não confere.');
+    await api('/eu/senha', { method: 'POST', body: { atual: el.atual.value, nova: el.nova.value } });
+    aviso('Senha alterada.');
+    await iniciar();
+  }) },
+  h('h2', { class: 'h6' }, obrigatoria ? 'Defina sua senha pessoal para continuar' : 'Alterar senha'),
+  [['atual', 'Senha atual', 'current-password'], ['nova', 'Nova senha (mín. 10, com letras e números)', 'new-password'], ['confirma', 'Confirmar nova senha', 'new-password']]
+    .map(([n, r, a]) => h('label', { class: 'mb-2' }, r, h('input', { name: n, type: 'password', class: 'form-control', required: true, autocomplete: a }))),
+  h('button', { class: 'btn btn-primary mt-2' }, 'Alterar senha'));
+  return form;
+}
+async function perfil() {
+  const p = await api('/eu/perfil');
+  const defs = ctx.eu.entidades.funcionarios.campos.filter((c) => ['email_pessoal', 'celular', 'telefone'].includes(c.nome));
+  const contato = h('form', { class: 'card card-body mb-3', onsubmit: tentar(async () => {
+    await api('/eu/perfil', { method: 'PUT', body: Object.fromEntries(defs.map((c) => [c.nome, contato.elements[c.nome].value])) });
+    aviso('Contatos atualizados.');
+  }) }, h('h2', { class: 'h6' }, 'Meus contatos'),
+  h('div', { class: 'row g-2' }, defs.map((c) => h('label', { class: 'col-md-4' }, c.rotulo, h('input', { name: c.nome, class: 'form-control', value: p[c.nome] || '' })))),
+  h('div', {}, h('button', { class: 'btn btn-primary mt-3' }, 'Salvar')));
+  return h('section', {},
+    h('h1', { class: 'h4' }, 'Meu perfil'),
+    h('p', {}, `${p.nome} - ${p.perfil}${p.ch_semanal ? ` - ${p.ch_semanal}h semanais` : ''}`),
+    h('label', { class: 'mb-3 d-block', style: 'max-width:22rem' }, 'Minha foto', envioFoto(ctx.eu.usuario.id, () => aviso('Foto salva.'))),
+    contato,
+    h('div', { class: 'card card-body mb-3' }, h('h2', { class: 'h6' }, 'Minhas férias (sujeitas à aprovação da coordenação)'),
+      tabelaFerias(p.ferias, { excluir: (f) => f.situacao === 'Solicitada' }), formFerias(ctx.eu.usuario.id)),
+    formSenha(false));
+}
+
+// ---------- Aparência do login ----------
+async function aparencia(unidadeSel) {
+  const todas = await api('/publico/unidades');
+  const unidades = ctx.eu.usuario.todas_unidades ? todas : todas.filter((u) => u.id === ctx.eu.usuario.unidade_id);
+  const id = Number(unidadeSel) || ctx.eu.usuario.unidade_id;
+  const a = await api(`/publico/aparencia/${id}`);
+  const links = h('div');
+  const linha = (l = {}) => {
+    const el = h('div', { class: 'row g-2 mb-2', 'data-link': true },
+      h('div', { class: 'col-md-4' }, h('input', { class: 'form-control', 'data-t': true, placeholder: 'Título', 'aria-label': 'Título do link', value: l.titulo || '' })),
+      h('div', { class: 'col' }, h('input', { class: 'form-control', 'data-u': true, type: 'url', placeholder: 'https://...', 'aria-label': 'Endereço', value: l.url || '' })),
+      h('div', { class: 'col-auto' }, h('button', { type: 'button', class: 'btn btn-outline-danger', 'aria-label': 'Remover link', onclick: () => el.remove() }, icone('x-lg'))));
+    return el;
+  };
+  links.append(...a.links.map(linha));
+  const txt = (nome, rotulo, max) => h('label', { class: 'd-block mb-2' }, rotulo, h('input', { name: nome, class: 'form-control', maxlength: max, value: a[nome] || '' }));
+  const form = h('form', { class: 'card card-body mb-3', onsubmit: tentar(async () => {
+    const el = form.elements;
+    await api(`/aparencia/${id}`, { method: 'PUT', body: {
+      titulo: el.titulo.value, subtitulo: el.subtitulo.value, mensagem: el.mensagem.value, cor_primaria: el.cor_primaria.value, cor_fundo: el.cor_fundo.value,
+      links: [...links.querySelectorAll('[data-link]')].map((x) => ({ titulo: x.querySelector('[data-t]').value, url: x.querySelector('[data-u]').value })) } });
+    aviso('Aparência salva.');
+    if (id === ctx.eu.usuario.unidade_id) await iniciar();
+  }) },
+  txt('titulo', 'Título', 80), txt('subtitulo', 'Subtítulo', 160), txt('mensagem', 'Mensagem / avisos', 600),
+  h('div', { class: 'd-flex gap-4 mb-3' },
+    h('label', {}, 'Cor principal', h('input', { type: 'color', name: 'cor_primaria', class: 'form-control form-control-color', value: a.cor_primaria || '#004587' })),
+    h('label', {}, 'Cor de fundo', h('input', { type: 'color', name: 'cor_fundo', class: 'form-control form-control-color', value: a.cor_fundo || '#eef2f7' }))),
+  h('h2', { class: 'h6' }, 'Links úteis (procedimentos, sistemas externos)'), links,
+  h('div', {}, h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => links.append(linha()) }, icone('plus-lg'), ' Link')),
+  h('div', { class: 'text-end' }, h('button', { class: 'btn btn-primary' }, 'Salvar')));
+  const imagem = (qual, rotulo) => h('div', { class: 'col-md-6' }, h('div', { class: 'card card-body h-100' }, h('h2', { class: 'h6' }, rotulo),
+    a[qual] ? h('img', { src: `/arquivos/publico/${a[qual]}`, alt: rotulo, class: 'logo-login align-self-start mb-2' }) : h('p', { class: 'text-muted' }, 'Sem imagem.'),
+    h('input', { type: 'file', class: 'form-control', accept: 'image/png,image/jpeg,image/webp', 'aria-label': rotulo, onchange: tentar(async (ev) => {
+      await api(`/aparencia/${id}/${qual}`, { method: 'POST', arquivo: ev.target.files[0] }); aviso('Imagem salva.'); rota();
+    }) }),
+    a[qual] ? h('button', { class: 'btn btn-sm btn-outline-danger mt-2 align-self-start', onclick: tentar(async () => { await api(`/aparencia/${id}/${qual}`, { method: 'DELETE' }); rota(); }) }, 'Remover') : null));
+  return h('section', {},
+    h('h1', { class: 'h4' }, 'Aparência do Login'),
+    h('select', { class: 'form-select mb-3', 'aria-label': 'Unidade', onchange: (e) => { window.location.hash = `#/aparencia/${e.target.value}`; } },
+      unidades.map((u) => h('option', { value: u.id, selected: u.id === id }, `${u.acronimo} - ${u.nome}`))),
+    form, h('div', { class: 'row g-3' }, imagem('logo', 'Logotipo'), imagem('fundo', 'Imagem de fundo')));
+}
+
+// ---------- Navegação ----------
+const MENU = [
+  ['painel', 'Painel', 'speedometer2', null, painel],
+  ['anos', 'Ano Letivo', 'calendar3', 'anos', anos],
+  ['unidades', 'Unidades', 'building', 'unidades', () => cadastro('unidades')],
+  ['feriados', 'Feriados e Emendas', 'calendar-x', 'feriados', feriados],
+  ['funcionarios', 'Docentes e Equipe', 'people', 'funcionarios', (x) => (x ? funcionario(x) : equipe())],
+  ['salas', 'Salas e Laboratórios', 'pc-display', 'salas', () => cadastro('salas')],
+  ['grupos', 'Grupos e Permissões', 'shield-lock', 'acessos', grupos],
+  ['aparencia', 'Aparência do Login', 'palette', 'aparencia', aparencia],
+  ['documentos', 'Documentação', 'journal-text', null, documentos],
+  ['perfil', 'Meu perfil', 'person-gear', null, perfil],
+];
+let conteudo, menu, vez = 0;
+
+async function rota() {
+  if (!ctx.eu || !conteudo) return;
+  const [nome = 'painel', param] = window.location.hash.replace(/^#\/?/, '').split('/');
+  const item = MENU.find((m) => m[0] === nome && (!m[3] || pode(m[3]))) || MENU[0];
+  menu.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.r === item[0]));
+  window.bootstrap.Offcanvas.getInstance(menu.parentElement)?.hide();
+  const minha = ++vez;
+  try {
+    const tela = await item[4](param);
+    if (minha === vez) conteudo.replaceChildren(tela);
+  } catch (e) { aviso(e.message, 'danger'); }
+}
+
+async function iniciar() {
+  try { ctx.eu = await api('/eu'); } catch { return telaLogin(); }
+  const u = ctx.eu.usuario;
+  tema(ctx.eu.aparencia);
+  const sair = h('button', { class: 'btn btn-sm btn-outline-light', onclick: tentar(async () => { await api('/sair', { method: 'POST' }); window.location.hash = ''; await telaLogin(); }) }, icone('box-arrow-right'), ' Sair');
+  if (u.trocar_senha) {
+    conteudo = null;
+    app.replaceChildren(h('header', { class: 'topo p-2 d-flex justify-content-between' }, h('span', {}, 'Primeiro acesso'), sair), h('main', { class: 'p-3' }, formSenha(true)));
+    return;
+  }
+  if (!u.unidade_id) {
+    conteudo = null;
+    app.replaceChildren(h('header', { class: 'topo p-2 d-flex justify-content-between' }, h('span', {}, 'Primeiro acesso'), sair),
+      h('main', { class: 'p-3 mx-auto', style: 'max-width:60rem' }, primeiraUnidade()));
+    return;
+  }
+  menu = h('nav', { class: 'nav flex-column p-2 w-100' }, MENU.filter((m) => !m[3] || pode(m[3])).map(([r, t, i]) => h('a', { class: 'nav-link', href: `#/${r}`, 'data-r': r }, icone(i), ` ${t}`)));
+  conteudo = h('main', { class: 'flex-grow-1 p-3', style: 'min-width:0' });
+  app.replaceChildren(
+    h('header', { class: 'topo px-3 d-flex align-items-center gap-2', style: 'height:56px' },
+      h('button', { class: 'btn btn-outline-light btn-sm d-lg-none', 'data-bs-toggle': 'offcanvas', 'data-bs-target': '#lateral', 'aria-label': 'Menu' }, icone('list')),
+      ctx.eu.aparencia.logo ? h('img', { src: `/arquivos/publico/${ctx.eu.aparencia.logo}`, alt: '', style: 'height:36px' }) : null,
+      h('strong', { class: 'me-auto text-truncate' }, `Cronograma · ${u.unidade_acronimo}`),
+      h('span', { class: 'd-none d-md-inline' }, u.nome), sair),
+    h('div', { class: 'd-flex' },
+      h('aside', { class: 'offcanvas-lg offcanvas-start menu', id: 'lateral', tabindex: '-1' }, menu), conteudo));
+  await rota();
+}
+
+definirExpiracao(() => { if (ctx.eu) telaLogin(); });
+window.addEventListener('hashchange', rota);
+iniciar();
