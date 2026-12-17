@@ -1,46 +1,73 @@
 # Sistema de Cronogramas de Aulas - v1.0.1
 
-Login por unidade e os cadastros de Ano Letivo, Unidades, Feriados/Emendas, Docentes e Equipe
-(com grupos, permissões e férias) e Salas/Laboratórios.
+Login por unidade e os cadastros de Ano Letivo, Unidades, Feriados/Emendas, Docentes e Equipe (com grupos, permissões e férias) e Salas/Laboratórios.
 
-## Requisitos (já instalados no servidor)
-- Ubuntu Server 26.04
-- Node.js >= 26.15, instalado para todo o sistema
-- MySQL Server >= 8.4, com um banco **vazio** e um usuário com permissão nele
+## Requisitos do Sistema (já instalados no servidor)
+- Ubuntu Server 26.04.x LTS;
+- Node.js >= 26.15, instalado para todo o sistema;
+- MySQL Server >= 8.4, com um banco de dados **vazio** e um usuário com permissão nele.
 
-Se ainda precisar criar o banco (troque a senha; use `'%'` no lugar de `'localhost'` se o
-MySQL estiver em outro servidor):
+## Criando o Banco de Dados do Cronograma no MySQL Server
 
-    CREATE DATABASE cronograma CHARACTER SET utf8mb4;
-    CREATE USER 'cronograma'@'localhost' IDENTIFIED BY 'cronograma';
-    GRANT ALL PRIVILEGES ON cronograma.* TO 'cronograma'@'localhost';
+```bash
+#Acessando o Banco de Dados do MySQL
+sudo mysql -u root -p
+```
+```sql
+-- Criando o Banco de Dados do Cronograma
+CREATE DATABASE cronograma CHARACTER SET utf8mb4;
 
-> Situação dos testes: aplicação testada com Node.js 26.15.0 e MySQL 8.0.46 (Ubuntu 24.04). Falta
-> validar no seu ambiente Ubuntu 26.04, MySQL 8.4, o `deploy/instalar.sh`, conexão com MySQL remoto e
-> as consultas de CEP e CNPJ.
+-- Criando o usuário e senha de acesso ao Banco de Dados Cronograma
+CREATE USER 'cronograma' IDENTIFIED WITH caching_sha2_password BY 'cronograma';
 
-## Instalação
+-- Aplicando as Permissões do Usuário no Banco de Dados Cronograma
+GRANT USAGE ON *.* TO 'cronograma';
+GRANT ALL PRIVILEGES ON wordpress.* TO 'cronograma';
+FLUSH PRIVILEGES;
 
-    unzip cronograma-v1.0.1.zip && cd cronograma
-    sudo ./deploy/instalar.sh
+-- Verificando o usuário criado no Banco de Dados MySQL
+SELECT user,host,authentication_string FROM mysql.user WHERE user='cronograma';
+
+-- Visualizando os Banco de Dados do MySQL
+SHOW DATABASES;
+
+-- Usando o Banco de Dados de Cronograma
+USE cronograma;
+exit
+```
+
+## Instalação do Cronograma no Ubuntu Server
+
+```bash
+#Acessando o diretório /opt (Options)
+cd /opt
+```
+```bash
+#Clonando o projeto do Github
+sudo git clone https://github.com/vaamonde/cronograma
+```
+```bash
+#Acessando e instalando o Cronograma no Ubuntu Server
+cd cronograma/
+sudo ./deploy/instalar.sh
+```
 
 O instalador pergunta somente (Enter aceita o padrão):
 
-| Pergunta | Padrão |
+| **Pergunta** | **Padrão** |
 |---|---|
-| Endereço do servidor MySQL (`host` ou `host:porta`) | localhost |
-| Nome do banco | cronograma |
-| Usuário do banco | cronograma |
-| Senha do usuário | cronograma |
+| Endereço do servidor MySQL (`host` ou `host:porta`) | `localhost` |
+| Nome do banco | `cronograma` |
+| Usuário do banco | `cronograma` |
+| Senha do usuário | `cronograma` |
+---
 
-## Primeiro acesso
-1. Abra `http://IP-DO-SERVIDOR:3000` e entre com **admin** / **admin**.
+## Primeiro acesso ao Sistema de Cronograma
+1. Abra `http://IP-DO-SERVIDOR:20000` e entre com **admin** / **admin**.
 2. Defina a nova senha (obrigatório).
 3. Cadastre a primeira unidade. Os demais cadastros são feitos pelo menu.
 
-Faça isso **logo após instalar**: até a troca, qualquer pessoa na rede pode entrar com admin/admin.
-O sistema começa sem anos, feriados, salas ou docentes; traz apenas os grupos de permissão e as
-páginas de ajuda.
+Faça isso **logo após instalar**: até a troca, qualquer pessoa na rede pode entrar com `admin/admin`. O sistema começa sem anos, feriados, salas ou docentes; traz apenas os grupos de permissão e as páginas de ajuda.
 
 ## Usuários
 | Ação | Efeito |
@@ -61,7 +88,7 @@ O `admin` só pode ser bloqueado ou desativado por outro administrador geral.
 | Refazer a configuração do banco | apague `/opt/cronograma/.env` e rode o instalador |
 
 ## Antes de usar em produção
-- **HTTPS**: a porta 3000 é HTTP puro (senhas trafegam sem criptografia). Coloque Nginx/Apache com
+- **HTTPS**: a porta 20000 é HTTP puro (senhas trafegam sem criptografia). Coloque Nginx/Apache com
   certificado na frente e, no `/opt/cronograma/.env`, use `COOKIE_SECURE=true` e `HOST=127.0.0.1`.
   No proxy, o bloqueio de tentativas passa a ver o IP do proxy (50 erros em 15 min bloqueiam todos).
 - Libere no firewall apenas a porta usada. O MySQL não precisa ficar exposto.
@@ -85,6 +112,5 @@ O `admin` só pode ser bloqueado ou desativado por outro administrador geral.
     TESTE_DB=1 npm test           # inclui a API (usa o banco do .env; SOMENTE banco de testes vazio)
 
 ## Próximas etapas sugeridas
-v1.1 Cursos, UCs, conteúdos e indicadores (importação de PC/PO) · v1.2 Turmas e alunos ·
-v1.3 Cadastro de aulas (usa calendário, férias e salas) e relatórios · v2.0 2FA/TOTP,
-perfil personalizável, inventário por sala e containers.
+- v1.1 Cursos, UCs, conteúdos e indicadores (importação de PC/PO) · v1.2 Turmas e alunos ·
+- v1.3 Cadastro de aulas (usa calendário, férias e salas) e relatórios · v2.0 2FA/TOTP, perfil personalizável, inventário por sala e containers.
