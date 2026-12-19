@@ -48,4 +48,27 @@ function intervalo(inicio, fim, diasSemana) {
   }
   return out;
 }
-module.exports = { resumoAno, intervalo, PERIODOS, MESES };
+
+const NOMES_DIA = { Domingo: 0, Segunda: 1, Terça: 2, Quarta: 3, Quinta: 4, Sexta: 5, Sábado: 6 };
+/**
+ * Previsão de término: percorre os dias de aula da turma a partir do início, pulando os dias sem aula.
+ * feriados: [{ data, periodos }] já filtrados (da unidade e da própria turma).
+ * Retorna { termino, dias_letivos, dias_bloqueados } ou null se faltar dado. É sempre uma previsão:
+ * muda conforme novos dias sem aula são lançados.
+ */
+function previsaoTermino({ inicio, diasSemana, periodo, totalDias, feriados = [] }) {
+  const dias = String(diasSemana || '').split(',').map((d) => NOMES_DIA[d]).filter((d) => d !== undefined);
+  if (!inicio || !dias.length || !(totalDias > 0)) return null;
+  const bloqueio = new Map();
+  for (const f of feriados) bloqueio.set(f.data, new Set([...(bloqueio.get(f.data) || []), ...String(f.periodos).split(',')]));
+  let restante = totalDias, bloqueados = 0, ultimo = null;
+  for (let t = Date.parse(inicio), n = 0; restante > 0 && n < 3000; t += 86400000, n++) {
+    const d = new Date(t);
+    if (!dias.includes(d.getUTCDay())) continue;
+    const b = bloqueio.get(iso(d));
+    if (b?.has(d.getUTCDay() === 6 ? 'Sábado' : periodo)) { bloqueados++; continue; }
+    restante--; ultimo = iso(d);
+  }
+  return restante > 0 ? null : { termino: ultimo, dias_letivos: totalDias, dias_bloqueados: bloqueados };
+}
+module.exports = { resumoAno, intervalo, previsaoTermino, PERIODOS, MESES };

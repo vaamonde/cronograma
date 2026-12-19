@@ -13,7 +13,7 @@ const br = (d) => d.split('-').reverse().join('/');
 
 router.get('/painel', async (req, res) => {
   const u = req.u, un = u.unidade_id;
-  const geral = '(unidade_id IS NULL OR unidade_id=?)';
+  const geral = '(unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL'; // dias sem aula de uma só turma ficam fora
   const alertas = [];
   const add = (nivel, texto, rota) => alertas.push({ nivel, texto, rota });
   const ano = new Date().getFullYear(), mes = new Date().getMonth() + 1;
@@ -57,7 +57,34 @@ router.get('/painel', async (req, res) => {
     'Lugares para alunos': await n('SELECT CAST(COALESCE(SUM(capacidade_alunos),0) AS SIGNED) n FROM salas WHERE unidade_id=? AND ativo=1', [un]),
     'Dias sem aula no ano': await n(`SELECT COUNT(DISTINCT data) n FROM feriados WHERE YEAR(data)=? AND ${geral}`, [ano, un]),
   };
-  res.json({ totais, alertas, proximos });
+  // Blocos conforme o perfil e as permissões de quem está vendo
+  const blocos = [];
+  if (pode(u, 'turmas', 1)) {
+    const turmas = await q(`SELECT t.id, t.codigo, t.periodo, t.qtd_alunos_inicio, t.data_inicio, c.acronimo,
+      (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao='Ativo') ativos,
+      (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao IN ('Desistente','Cancelado','Transferido','Trancado')) saidas,
+      (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao<>'Fila de espera') matriculados
+      FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? AND t.situacao<>'Encerrada' ORDER BY t.codigo LIMIT 30`, [un]);
+    totais['Turmas ativas'] = turmas.length;
+    if (pode(u, 'alunos', 1)) {
+      totais['Alunos ativos'] = turmas.reduce((s, t) => s + Number(t.ativos), 0);
+      blocos.push({ titulo: 'Turmas em andamento', icone: 'collection', itens: turmas.map((t) => {
+        const base = t.qtd_alunos_inicio || t.matriculados;
+        const evasao = base ? Math.round((t.saidas / base) * 100) : 0;
+        return { texto: `${t.codigo} (${t.periodo}): ${t.ativos} ativo(s)${base ? ` de ${base}` : ''}${t.saidas ? ` · evasão ${evasao}%` : ''}`, rota: `alunos/${t.id}`, nivel: evasao >= 20 ? 'warning' : 'light' };
+      }) });
+      const semEmail = await n(`SELECT COUNT(*) n FROM alunos WHERE unidade_id=? AND situacao='Ativo' AND (email_senac IS NULL OR email_senac='')`, [un]);
+      if (semEmail) add('warning', `${semEmail} aluno(s) ativo(s) sem e-mail @senacsp.edu.br.`, 'alunos');
+      const semInicio = turmas.filter((t) => !t.qtd_alunos_inicio).length;
+      if (semInicio && pode(u, 'turmas', 2)) add('info', `${semInicio} turma(s) sem a quantidade de alunos no início do curso (base do cálculo de evasão).`, 'turmas');
+    }
+    // Docente: o que é dele
+    const minhas = await q(`SELECT t.id, t.codigo, COUNT(*) aulas, SUM(p.planejada IS NULL OR p.planejada='') sem_plano
+      FROM plano_aulas p JOIN turmas t ON t.id=p.turma_id WHERE p.docente_id=? AND t.unidade_id=? AND t.situacao<>'Encerrada' GROUP BY t.id ORDER BY t.codigo`, [u.id, un]);
+    if (minhas.length) blocos.unshift({ titulo: 'Minhas turmas e aulas', icone: 'person-workspace', itens: minhas.map((m) => ({
+      texto: `${m.codigo}: ${m.aulas} aula(s) atribuída(s)${Number(m.sem_plano) ? `, ${m.sem_plano} sem planejamento` : ''}`, rota: `turmas/${m.id}`, nivel: Number(m.sem_plano) ? 'warning' : 'light' })) });
+  }
+  res.json({ totais, alertas, proximos, blocos, perfil: u.perfil });
 });
 
 // ----- Aparência da tela de login -----

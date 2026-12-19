@@ -1,6 +1,7 @@
 import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
 import { campos, ler, texto } from './form.js';
 import { lista } from './lista.js';
+import { blocoArquivosSala } from './arquivos.js';
 
 export const ctx = { eu: null };
 export const pode = (m, n = 1) => (ctx.eu.usuario.permissoes[m] || 0) >= n;
@@ -38,6 +39,7 @@ export function editar(nome, reg) {
       reg && pode(nome, 3) ? botaoExcluir(`/${nome}/${reg.id}`, fechar) : null,
       h('button', { class: 'btn btn-primary' }, 'Salvar'))));
   if (nome === 'unidades') ligarConsultas(form);
+  if (nome === 'salas' && reg) form.append(blocoArquivosSala(reg, pode('salas', 2)));
   m = modal(`${reg ? 'Editar' : 'Novo'} - ${e.titulo}`, form, { largo: true });
 }
 

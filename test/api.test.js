@@ -291,6 +291,135 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual(Number((await um('SELECT COUNT(*) n FROM plano_aulas')).n), 0);
       assert.strictEqual((await admin('GET', '/api/painel')).s, 200);
     });
+
+    await t.test('listas personalizáveis, salas externas com arquivos, turma (término) e alunos', async () => {
+      assert.strictEqual((await entrar(admin, 'admin', 'Definitiva123', tit)).s, 200);
+      // listas: a unidade cria tipos novos; docente não mexe; item em uso e item do sistema não saem
+      assert.ok((await doc('GET', '/api/listas')).d.some((l) => l.chave === 'tipo_feriado'));
+      assert.strictEqual((await doc('POST', '/api/listas/tipo_feriado', { valor: 'Semana Pedagógica' })).s, 403);
+      assert.strictEqual((await admin('POST', '/api/listas/tipo_feriado', { valor: 'Semana Pedagógica' })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/listas/tipo_feriado', { valor: 'semana pedagógica' })).s, 409);
+      assert.strictEqual((await admin('POST', '/api/listas/tipo_feriado', { valor: 'a,b' })).s, 400);
+      assert.ok((await doc('GET', '/api/entidades')).d.feriados.campos.find((c) => c.nome === 'tipo').opcoes.includes('Semana Pedagógica'));
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: '2030-09-02', tipo: 'Tipo Que Nao Existe', descricao: 'x', periodos: ['Manhã'] })).s, 400);
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: '2030-09-02', tipo: 'Semana Pedagógica', descricao: 'Planejamento', periodos: ['Manhã'] })).s, 201);
+      const itens = (await admin('GET', '/api/listas')).d.find((l) => l.chave === 'tipo_feriado').itens;
+      assert.strictEqual((await admin('DELETE', `/api/listas/item/${itens.find((i) => i.valor === 'Semana Pedagógica').id}`)).s, 409); // em uso
+      assert.strictEqual((await admin('DELETE', `/api/listas/item/${itens.find((i) => i.valor === 'Feriado').id}`)).s, 409); // usado pelo sistema
+      assert.strictEqual((await admin('POST', '/api/listas/escolaridade', { valor: 'MBA' })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/listas/perfil', { valor: 'Estagiário' })).s, 201);
+      // equipe: perfil novo, escolaridade em várias opções e redes sociais
+      const base = { nome: 'Estagiário Teste', perfil: 'Estagiário', tipo_ferias: 'Integral', ativo: true, unidades: [tit], escolaridade: ['Superior', 'MBA'], linkedin: 'https://www.linkedin.com/in/teste', instagram: 'https://instagram.com/teste' };
+      const est = await admin('POST', '/api/funcionarios', base);
+      assert.strictEqual(est.s, 201);
+      const f = (await admin('GET', `/api/funcionarios/${est.d.id}`)).d;
+      assert.strictEqual(f.escolaridade, 'Superior,MBA');
+      assert.strictEqual((await admin('POST', '/api/funcionarios', { ...base, nome: 'x', escolaridade: ['Inventada'] })).s, 400);
+      assert.strictEqual((await admin('POST', '/api/funcionarios', { ...base, nome: 'y', instagram: 'javascript:alert(1)' })).s, 400);
+      // unidade: responsável
+      const un = (await admin('GET', `/api/unidades`)).d.find((u) => u.id === tit);
+      assert.strictEqual((await admin('PUT', `/api/unidades/${tit}`, { ...un, ativo: true, gerente_nome: 'Gerente Geral', gerente_email: 'gerente@sp.senac.br' })).s, 200);
+      assert.strictEqual((await admin('PUT', `/api/unidades/${tit}`, { ...un, ativo: true, gerente_email: 'invalido' })).s, 400);
+      // salas: tipo personalizado, local externo, planta e fotos
+      assert.strictEqual((await admin('POST', '/api/listas/tipo_sala', { valor: 'Oficina' })).s, 201);
+      const ext = await admin('POST', '/api/salas', { nome: 'Sala externa', acronimo: 'EXT1', tipo: 'Externa', capacidade_alunos: 20, externo_local: 'Parque Tecnológico', externo_endereco: 'Rua A, 10', ativo: true });
+      assert.strictEqual(ext.s, 201);
+      assert.strictEqual((await admin('GET', '/api/salas')).d.find((x) => x.id === ext.d.id).externo_local, 'Parque Tecnológico');
+      const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n');
+      const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+      assert.strictEqual((await admin('POST', `/api/salas/${ext.d.id}/arquivos/planta?nome=planta.pdf`, pdf, { 'Content-Type': 'application/pdf' })).s, 201);
+      assert.strictEqual((await admin('POST', `/api/salas/${ext.d.id}/arquivos/planta`, png, { 'Content-Type': 'image/png' })).s, 201); // substitui a anterior
+      assert.strictEqual((await admin('POST', `/api/salas/${ext.d.id}/arquivos/foto`, pdf, { 'Content-Type': 'application/pdf' })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/salas/${ext.d.id}/arquivos/foto`, Buffer.from('nao e imagem de verdade'), { 'Content-Type': 'image/png' })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/salas/${ext.d.id}/arquivos/foto`, png, { 'Content-Type': 'image/png' })).s, 201);
+      const arqs = (await doc('GET', `/api/salas/${ext.d.id}/arquivos`)).d;
+      assert.deepStrictEqual(arqs.map((a) => a.tipo), ['foto', 'planta']);
+      assert.strictEqual((await doc('GET', `/arquivos/salas/${arqs[0].arquivo}`)).s, 200);
+      assert.strictEqual((await doc('POST', `/api/salas/${ext.d.id}/arquivos/foto`, png, { 'Content-Type': 'image/png' })).s, 403);
+      assert.strictEqual((await admin('DELETE', `/api/salas/${ext.d.id}/arquivos/${arqs[0].id}`)).s, 200);
+
+      // turma: ID do curso no SS, alunos no início e término previsto (muda com dia sem aula só da turma)
+      const cursoId = (await admin('GET', '/api/cursos')).d.find((c) => c.acronimo === 'TEI').id;
+      const tr = await admin('POST', '/api/turmas', { codigo: 'TEI-03-2026', id_ss: '55123', qtd_alunos_inicio: 4, curso_id: cursoId, periodo: 'Manhã', data_inicio: '2026-02-02', dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'], situacao: 'Em andamento' });
+      assert.strictEqual(tr.s, 201);
+      const tid = tr.d.id;
+      const antes = (await admin('GET', `/api/turmas/${tid}`)).d;
+      assert.strictEqual(antes.id_ss, '55123');
+      assert.ok(antes.termino_previsto > '2026-02-02' && antes.dias_previstos > 0);
+      // 3 dias úteis seguidos sem aula só para esta turma empurram o término
+      for (const dia of ['2026-02-03', '2026-02-04', '2026-02-05']) {
+        assert.strictEqual((await admin('POST', '/api/feriados', { data: dia, tipo: 'Sem Aula', descricao: 'Só desta turma', periodos: ['Manhã'], turma_id: tid })).s, 201);
+      }
+      const depois = (await admin('GET', `/api/turmas/${tid}`)).d;
+      assert.ok(depois.termino_previsto > antes.termino_previsto);
+      assert.strictEqual(depois.dias_bloqueados, 3);
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: '2026-02-06', tipo: 'Sem Aula', descricao: 'x', periodos: ['Manhã'], turma_id: 999999 })).s, 400);
+      // o dia sem aula de uma turma não entra no calendário geral da unidade
+      assert.strictEqual((await admin('GET', '/api/anos/2026/resumo')).d.meses[1].uteis['Manhã'], 20);
+
+      // alunos
+      const ucs = (await admin('GET', `/api/turmas/${tid}/alunos`)).d.ucs;
+      assert.ok(ucs.length >= 2, `UCs: ${ucs.length}`);
+      const aluno = { id_ss: '1001', nome: 'Ana Souza', data_nascimento: '2010-05-10', genero: 'Feminino', email_senac: 'ana@senacsp.edu.br', situacao: 'Ativo', aprendiz: true };
+      assert.strictEqual((await doc('POST', `/api/turmas/${tid}/alunos`, { ...aluno, email_senac: 'ana@gmail.com' })).s, 400);
+      assert.strictEqual((await doc('POST', `/api/turmas/${tid}/alunos`, { ...aluno, data_nascimento: '2999-01-01' })).s, 400);
+      const a1 = await doc('POST', `/api/turmas/${tid}/alunos`, { ...aluno, informacoes_restritas: 'Docente nao grava isto' });
+      assert.strictEqual(a1.s, 201);
+      assert.strictEqual((await coord('GET', `/api/alunos/${a1.d.id}`)).d.informacoes_restritas, null);
+      assert.strictEqual((await coord('PUT', `/api/alunos/${a1.d.id}`, { ...aluno, informacoes_restritas: 'Reservado' })).s, 200);
+      assert.strictEqual((await doc('POST', `/api/turmas/${tid}/alunos`, aluno)).s, 409); // mesmo ID-SS
+      const a2 = (await doc('POST', `/api/turmas/${tid}/alunos`, { id_ss: '1002', nome: 'Bruno Lima', situacao: 'Ativo' })).d.id;
+      const a3 = (await doc('POST', `/api/turmas/${tid}/alunos`, { id_ss: '1003', nome: 'Carla Dias', qp: true, situacao: 'Ativo' })).d.id;
+      let g = (await doc('GET', `/api/turmas/${tid}/alunos`)).d;
+      assert.deepStrictEqual(g.alunos.map((a) => a.numero), [1, 2, 3]);
+      assert.strictEqual(g.alunos[0].idade >= 15, true);
+      assert.strictEqual(Object.keys(g.alunos[0].ucs).length, ucs.length); // aluno regular: todas as UCs ativas
+      assert.strictEqual(Object.keys(g.alunos[2].ucs).length, 0); // QP: só as UCs marcadas
+      assert.ok(!('informacoes_restritas' in g.alunos[0])); // docente não vê
+      assert.strictEqual((await coord('GET', `/api/alunos/${a1.d.id}`)).d.informacoes_restritas, 'Reservado'); // coordenação vê
+      assert.strictEqual((await doc('PUT', `/api/alunos/${a1.d.id}`, { ...aluno, informacoes_restritas: 'Troquei' })).s, 200);
+      assert.strictEqual((await coord('GET', `/api/alunos/${a1.d.id}`)).d.informacoes_restritas, 'Reservado'); // docente não altera
+      // QP: marca só uma UC
+      assert.strictEqual((await doc('PUT', `/api/alunos/${a3}/uc`, { uc_id: ucs[0].id, status: 'Ativo' })).s, 200);
+      assert.strictEqual((await doc('PUT', `/api/alunos/${a3}/uc`, { uc_id: ucs[0].id, status: 'Inventado' })).s, 400);
+      // desistência a partir da UC 2: UC 1 continua, as demais mudam e o histórico guarda
+      const ant = (await doc('GET', `/api/alunos/${a2}`)).d;
+      assert.strictEqual((await doc('PUT', `/api/alunos/${a2}`, { id_ss: '1002', nome: 'Bruno Lima', situacao: 'Desistente', motivo_saida: 'Mudou de cidade', a_partir_uc_id: ucs[1].id })).s, 200);
+      const dep = (await doc('GET', `/api/alunos/${a2}`)).d;
+      assert.strictEqual(dep.ucs[ucs[0].id], 'Ativo');
+      assert.strictEqual(dep.ucs[ucs[1].id], 'Desistente');
+      assert.ok(dep.historico.length > ant.historico.length);
+      g = (await doc('GET', `/api/turmas/${tid}/alunos`)).d;
+      assert.strictEqual(g.resumo.ativos, 2);
+      assert.strictEqual(g.resumo.saidas, 1);
+      assert.strictEqual(g.resumo.base, 4); // início informado na turma
+      assert.strictEqual(g.resumo.evasao, 25);
+      assert.strictEqual(g.resumo.por_uc[ucs[1].id].Desistente, 1);
+      assert.ok(g.resumo.avisos.some((a) => a.texto.includes('menor')));
+      // não se apaga aluno na rotina: docente não exclui; turma com alunos não é excluída
+      assert.strictEqual((await doc('DELETE', `/api/alunos/${a2}`)).s, 403);
+      assert.strictEqual((await admin('DELETE', `/api/turmas/${tid}`)).s, 409);
+      // busca e foto
+      assert.strictEqual((await doc('GET', '/api/alunos/busca?q=ana')).d[0].turma, 'TEI-03-2026');
+      assert.strictEqual((await doc('POST', `/api/alunos/${a1.d.id}/foto`, Buffer.from('texto'), { 'Content-Type': 'image/png' })).s, 400);
+      const foto = await doc('POST', `/api/alunos/${a1.d.id}/foto`, png, { 'Content-Type': 'image/png' });
+      assert.strictEqual(foto.s, 200);
+      assert.strictEqual((await doc('GET', `/arquivos/alunos/${foto.d.arquivo}`)).s, 200);
+      assert.strictEqual((await cliente()('GET', `/arquivos/alunos/${foto.d.arquivo}`)).s, 401);
+      // importação da chamada do SS
+      const linhas = [{ id_ss: '2001', nome: 'Diego Alves', data_nascimento: '2001-03-04', email_senac: 'diego@senacsp.edu.br' }, { id_ss: '1001', nome: 'Repetido' }, { id_ss: '2003', nome: 'Eva', data_nascimento: '2001-13-45' }];
+      const prev = await doc('POST', `/api/turmas/${tid}/alunos/importar?simular=1`, { linhas });
+      assert.deepStrictEqual(prev.d.erros.map((e) => e.linha), [2, 3]);
+      assert.strictEqual((await doc('POST', `/api/turmas/${tid}/alunos/importar`, { linhas })).d.validos, 1);
+      assert.strictEqual(Number((await um('SELECT COUNT(*) n FROM alunos WHERE turma_id=?', [tid])).n), 3); // nada gravado com erro
+      assert.strictEqual((await doc('POST', `/api/turmas/${tid}/alunos/importar`, { linhas: [linhas[0]] })).d.validos, 1);
+      assert.strictEqual(Number((await um('SELECT COUNT(*) n FROM alunos WHERE turma_id=?', [tid])).n), 4);
+      // isolamento: outra unidade não enxerga a turma
+      assert.strictEqual((await admin('DELETE', `/api/alunos/${a3}`)).s, 200);
+      const painel = (await doc('GET', '/api/painel')).d;
+      assert.ok(painel.totais['Alunos ativos'] >= 2);
+      assert.ok(painel.blocos.some((b) => b.titulo === 'Turmas em andamento'));
+    });
   } finally {
     srv.close();
     await pool.end();

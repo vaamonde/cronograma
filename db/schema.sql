@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS feriados (
   id INT AUTO_INCREMENT PRIMARY KEY,
   unidade_id INT NULL,
   data DATE NOT NULL,
-  tipo ENUM('Feriado','Emenda','Férias','Recesso','Sem Aula','Reunião') NOT NULL,
+  tipo VARCHAR(60) NOT NULL,
   descricao VARCHAR(160) NOT NULL,
   periodos SET('Manhã','Tarde','Noite','Sábado') NOT NULL,
   INDEX (data),
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS feriados (
 CREATE TABLE IF NOT EXISTS funcionarios (
   id INT AUTO_INCREMENT PRIMARY KEY,
   nome VARCHAR(160) NOT NULL,
-  perfil ENUM('Docente','Coordenador','Apoio','Secretaria','Recepção','Administrador') NOT NULL,
+  perfil VARCHAR(60) NOT NULL,
   matricula VARCHAR(30), area VARCHAR(120),
   email VARCHAR(160) UNIQUE, email_pessoal VARCHAR(160),
   telefone VARCHAR(30), celular VARCHAR(30),
@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS salas (
   unidade_id INT NOT NULL,
   nome VARCHAR(120) NOT NULL,
   acronimo VARCHAR(20) NOT NULL,
-  tipo ENUM('Laboratório','Sala Teórica','Auditório','Externa','Outro') NOT NULL,
+  tipo VARCHAR(60) NOT NULL,
   localizacao VARCHAR(120),
   capacidade_alunos INT NOT NULL DEFAULT 0,
   capacidade_docentes INT NOT NULL DEFAULT 1,
@@ -165,9 +165,9 @@ CREATE TABLE IF NOT EXISTS cursos (
   unidade_id INT NOT NULL,
   nome VARCHAR(160) NOT NULL,
   acronimo VARCHAR(20) NOT NULL,
-  tipo VARCHAR(40) NOT NULL,
+  tipo VARCHAR(60) NOT NULL,
   versao VARCHAR(20) NOT NULL DEFAULT '1',
-  situacao VARCHAR(20) NOT NULL DEFAULT 'Em cadastro',
+  situacao VARCHAR(60) NOT NULL DEFAULT 'Em cadastro',
   vigencia_inicio DATE,
   numero_plano VARCHAR(20), ficha_tecnica VARCHAR(20), resolucao VARCHAR(160), cbo VARCHAR(20),
   area_negocio VARCHAR(80), subarea VARCHAR(80), eixo VARCHAR(80),
@@ -259,7 +259,7 @@ CREATE TABLE IF NOT EXISTS turmas (
   hora_entrada TIME, hora_intervalo TIME, hora_saida TIME,
   data_inicio DATE,
   dias_semana VARCHAR(40) NOT NULL DEFAULT 'Segunda,Terça,Quarta,Quinta,Sexta',
-  situacao VARCHAR(20) NOT NULL DEFAULT 'Planejada',
+  situacao VARCHAR(60) NOT NULL DEFAULT 'Planejada',
   observacoes TEXT,
   UNIQUE (unidade_id, codigo),
   FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT,
@@ -317,4 +317,82 @@ CREATE TABLE IF NOT EXISTS afinidades (
   PRIMARY KEY (funcionario_id, conteudo_id),
   FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE,
   FOREIGN KEY (conteudo_id) REFERENCES conteudos(id) ON DELETE CASCADE
+);
+
+-- ===== Versão 1.3: listas personalizáveis, arquivos das salas e alunos =====
+CREATE TABLE IF NOT EXISTS listas_opcoes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  chave VARCHAR(40) NOT NULL,
+  valor VARCHAR(60) NOT NULL,
+  ordem INT NOT NULL DEFAULT 0,
+  unidade_id INT NULL,  -- NULL = vale para todas as unidades
+  INDEX (chave, unidade_id),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS sala_arquivos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  sala_id INT NOT NULL,
+  tipo VARCHAR(10) NOT NULL,       -- planta | foto
+  arquivo VARCHAR(80) NOT NULL,
+  nome_original VARCHAR(160),
+  legenda VARCHAR(160),
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (sala_id),
+  FOREIGN KEY (sala_id) REFERENCES salas(id) ON DELETE CASCADE
+);
+
+-- Alunos nunca são apagados pela tela: a situação (desistente, cancelado...) preserva o volume da turma
+CREATE TABLE IF NOT EXISTS alunos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  turma_id INT NOT NULL,
+  numero INT,                          -- posição na lista de chamada
+  id_ss VARCHAR(30),
+  nome VARCHAR(160) NOT NULL,          -- nome de registro (como vem do Sistema SS)
+  nome_social VARCHAR(160),
+  data_nascimento DATE,
+  genero VARCHAR(30),
+  email VARCHAR(160), email_senac VARCHAR(160),
+  linkedin VARCHAR(200), github VARCHAR(200),
+  avaliacao_diagnostica TEXT,
+  aprendiz TINYINT(1) NOT NULL DEFAULT 0,
+  deficit TINYINT(1) NOT NULL DEFAULT 0,
+  laudo TEXT,
+  bolsa TINYINT(1) NOT NULL DEFAULT 0,
+  qp TINYINT(1) NOT NULL DEFAULT 0,
+  representante TINYINT(1) NOT NULL DEFAULT 0,
+  situacao VARCHAR(40) NOT NULL DEFAULT 'Ativo',
+  data_situacao DATE,
+  motivo_saida VARCHAR(255),
+  informacoes_restritas TEXT,          -- somente coordenação pedagógica / coordenadores do curso
+  foto VARCHAR(80),
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (turma_id, situacao),
+  INDEX (unidade_id, id_ss),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT,
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE RESTRICT
+);
+
+-- Situação do aluno em cada UC (sem linha = não cursa; usado em QP e para o relatório de evasão)
+CREATE TABLE IF NOT EXISTS aluno_uc (
+  aluno_id INT NOT NULL, uc_id INT NOT NULL,
+  status VARCHAR(40) NOT NULL,
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (aluno_id, uc_id),
+  FOREIGN KEY (aluno_id) REFERENCES alunos(id) ON DELETE CASCADE,
+  FOREIGN KEY (uc_id) REFERENCES ucs(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS aluno_historico (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  aluno_id INT NOT NULL,
+  data DATE NOT NULL,
+  uc_id INT NULL,
+  de_status VARCHAR(40), para_status VARCHAR(40) NOT NULL,
+  motivo VARCHAR(255),
+  usuario_id INT,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (aluno_id),
+  FOREIGN KEY (aluno_id) REFERENCES alunos(id) ON DELETE CASCADE
 );

@@ -4,6 +4,7 @@ const { q, um, transacao } = require('../db');
 const auth = require('../auth');
 const { Erro, validar, dataValida } = require('../lib/validacao');
 const entidades = require('../entidades');
+const { resolver } = require('../lib/listas');
 const { exigir, pode, auditar } = auth;
 
 const DA_UNIDADE = 'EXISTS (SELECT 1 FROM funcionario_unidade x WHERE x.funcionario_id=f.id AND x.unidade_id=?)';
@@ -39,7 +40,7 @@ router.get('/funcionarios/:id', async (req, res) => {
 
 async function salvar(req, atual) {
   const b = req.body || {};
-  const dados = validar(entidades.funcionarios.campos, b);
+  const dados = validar(await resolver(entidades.funcionarios.campos, req.u.unidade_id), b);
   if (atual) protegerAdmin(atual, req.u);
 
   const jornada = [1, 2, 3, 4, 5, 6].map((dia) => [dia, Number(String(b.jornada?.[dia] || 0).replace(',', '.'))]).filter(([, h]) => h !== 0);

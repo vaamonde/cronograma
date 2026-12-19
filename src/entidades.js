@@ -1,6 +1,7 @@
 // Definição dos cadastros: a mesma descrição valida no servidor e desenha a tela.
 // Para personalizar um cadastro, acrescente o campo aqui e a coluna no banco.
 const { PERIODOS } = require('./lib/calendario');
+const { PADROES } = require('./lib/listas-padrao');
 const c = (nome, rotulo, tipo = 'texto', extra = {}) => ({ nome, rotulo, tipo, ...extra });
 const UF = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 
@@ -32,6 +33,8 @@ module.exports = {
       c('telefone', 'Telefone', 'texto', { max: 30, col: 4 }),
       c('email', 'E-mail', 'email', { col: 4 }),
       c('site', 'Site', 'url', { col: 4 }),
+      c('gerente_nome', 'Responsável pela unidade (Gerente Geral)', 'texto', { max: 120, col: 6 }),
+      c('gerente_email', 'E-mail do responsável', 'email', { col: 6 }),
       c('ativo', 'Ativa', 'bool', { inicial: 1, lista: true }),
     ],
   },
@@ -39,9 +42,10 @@ module.exports = {
     tabela: 'feriados', titulo: 'Feriados, Emendas e Dias sem Aula', ordem: 'data, id',
     campos: [
       c('data', 'Data', 'data', { obrig: true, lista: true, col: 4 }),
-      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 8, opcoes: ['Feriado', 'Emenda', 'Férias', 'Recesso', 'Sem Aula', 'Reunião'] }),
+      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 8, dinamica: 'tipo_feriado', opcoes: [] }),
       c('descricao', 'Descrição', 'texto', { obrig: true, lista: true }),
       c('periodos', 'Períodos sem aula', 'set', { obrig: true, lista: true, opcoes: PERIODOS, inicial: PERIODOS.join(',') }),
+      c('turma_id', 'Sem aula somente para a turma', 'enum', { fonte: 'turmas', opcoes: [], lista: true, dica: 'Em branco: vale para todas as turmas da unidade.' }),
     ],
   },
   salas: {
@@ -49,8 +53,11 @@ module.exports = {
     campos: [
       c('nome', 'Nome completo', 'texto', { obrig: true, max: 120, lista: true, col: 8 }),
       c('acronimo', 'Acrônimo', 'texto', { obrig: true, max: 20, lista: true, col: 4 }),
-      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 4, opcoes: ['Laboratório', 'Sala Teórica', 'Auditório', 'Externa', 'Outro'] }),
+      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 4, dinamica: 'tipo_sala', opcoes: [] }),
       c('localizacao', 'Localização física', 'texto', { max: 120, lista: true, col: 8 }),
+      c('externo_local', 'Local externo (nome)', 'texto', { max: 120, col: 6, se: { campo: 'tipo', contem: 'extern' }, dica: 'Onde a aula acontece fora da unidade.' }),
+      c('externo_contato', 'Contato do local externo', 'texto', { max: 120, col: 6, se: { campo: 'tipo', contem: 'extern' } }),
+      c('externo_endereco', 'Endereço do local externo', 'texto', { max: 200, se: { campo: 'tipo', contem: 'extern' } }),
       c('capacidade_alunos', 'Capacidade (alunos)', 'int', { obrig: true, lista: true, col: 4 }),
       c('capacidade_docentes', 'Docentes', 'int', { padrao: 1, inicial: 1, col: 4 }),
       c('qtd_equipamentos', 'Qtde. de equipamentos', 'int', { lista: true, col: 4 }),
@@ -78,8 +85,8 @@ module.exports = {
       c('nome', 'Nome do curso', 'texto', { obrig: true, max: 160, lista: true, col: 8 }),
       c('acronimo', 'Acrônimo', 'texto', { obrig: true, max: 20, lista: true, col: 2 }),
       c('versao', 'Versão do PC', 'texto', { obrig: true, max: 20, lista: true, col: 2, inicial: '1' }),
-      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 4, opcoes: ['Habilitação Técnica', 'Qualificação Técnica', 'Qualificação Profissional', 'Aperfeiçoamento', 'Curso Livre', 'Outro'] }),
-      c('situacao', 'Situação', 'enum', { obrig: true, lista: true, col: 4, inicial: 'Em cadastro', opcoes: ['Em cadastro', 'Ativo', 'Encerrado'] }),
+      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 4, dinamica: 'tipo_curso', opcoes: [] }),
+      c('situacao', 'Situação', 'enum', { obrig: true, lista: true, col: 4, inicial: 'Em cadastro', dinamica: 'situacao_curso', opcoes: [] }),
       c('formato_oferta', 'Formato de oferta', 'enum', { col: 4, inicial: 'Presencial', opcoes: ['Presencial', 'Híbrido', 'EAD'] }),
       c('ch_total', 'Carga horária total (h)', 'dec', { obrig: true, lista: true, col: 4, min: 1, maxv: 9999 }),
       c('ch_presencial', 'Presencial (h)', 'dec', { col: 4, lista: true, maxv: 9999 }),
@@ -168,13 +175,15 @@ module.exports = {
   turmas: {
     tabela: 'turmas', titulo: 'Turmas', ordem: 'codigo', escopo: 'unidade_id',
     campos: [
-      c('codigo', 'Turma', 'texto', { obrig: true, max: 40, lista: true, col: 4, dica: 'Ex.: TEI-02-2025' }),
-      c('codigo_oferta', 'Código da oferta', 'texto', { max: 30, col: 4, lista: true }),
-      c('curso_id', 'Curso', 'int', { obrig: true, col: 4, min: 1, maxv: 2147483647 }), // lista montada na tela
+      c('codigo', 'Turma', 'texto', { obrig: true, max: 40, lista: true, col: 3, dica: 'Ex.: TEI-02-2025 (nome livre em cada unidade)' }),
+      c('codigo_oferta', 'Código da oferta', 'texto', { max: 30, col: 3, lista: true }),
+      c('id_ss', 'ID do curso no Sistema SS', 'texto', { max: 30, col: 3, lista: true, dica: 'Usado para localizar a turma no Sistema SS.' }),
+      c('qtd_alunos_inicio', 'Alunos no início do curso', 'int', { col: 3, lista: true, min: 0, maxv: 500, dica: 'Base para o cálculo de evasão.' }),
+      c('curso_id', 'Curso', 'int', { obrig: true, col: 3, min: 1, maxv: 2147483647 }), // lista montada na tela
       c('periodo', 'Período', 'enum', { obrig: true, lista: true, col: 3, opcoes: ['Manhã', 'Tarde', 'Noite'] }),
       c('horas_dia', 'Horas por dia de aula', 'dec', { col: 3, min: 1, maxv: 12, lista: true, dica: 'Em branco: usa 4h (manhã/tarde) ou 3,5h (noite) do curso.' }),
       c('data_inicio', 'Início do curso', 'data', { col: 3, lista: true }),
-      c('situacao', 'Situação', 'enum', { obrig: true, lista: true, col: 3, inicial: 'Planejada', opcoes: ['Planejada', 'Em andamento', 'Encerrada'] }),
+      c('situacao', 'Situação', 'enum', { obrig: true, lista: true, col: 3, inicial: 'Planejada', dinamica: 'situacao_turma', opcoes: [] }),
       c('hora_entrada', 'Entrada', 'hora', { col: 4 }),
       c('hora_intervalo', 'Intervalo', 'hora', { col: 4 }),
       c('hora_saida', 'Saída', 'hora', { col: 4 }),
@@ -211,12 +220,38 @@ module.exports = {
       c('ativo', 'Ativo', 'bool', { inicial: 1 }),
     ],
   },
+  // ---- v1.3 ----
+  alunos: {
+    tabela: 'alunos', titulo: 'Alunos', ordem: 'numero, nome',
+    campos: [
+      c('numero', 'Nº na chamada', 'int', { col: 2, min: 1, maxv: 500 }),
+      c('id_ss', 'ID-SS', 'texto', { max: 30, col: 3, lista: true, dica: 'Número do aluno no Sistema SS.' }),
+      c('nome', 'Nome completo (registro)', 'texto', { obrig: true, max: 160, col: 7, lista: true, dica: 'Como vem na chamada do Sistema SS.' }),
+      c('nome_social', 'Nome social', 'texto', { max: 160, col: 6, lista: true, dica: 'Menores aparecem na chamada com o nome de registro; ao completar 18 anos o aluno pode informar o nome social, conforme a legislação.' }),
+      c('data_nascimento', 'Data de nascimento', 'data', { col: 3, dica: 'O docente confirma com o aluno em sala.' }),
+      c('genero', 'Sexo / gênero', 'enum', { col: 3, dinamica: 'genero', opcoes: [] }),
+      c('email', 'E-mail pessoal', 'email', { col: 6 }),
+      c('email_senac', 'E-mail @senacsp.edu.br', 'email', { col: 6, dica: 'Usado no login e no grupo do Teams.' }),
+      c('linkedin', 'LinkedIn', 'url', { col: 6 }),
+      c('github', 'GitHub', 'url', { col: 6 }),
+      c('aprendiz', 'Aprendiz', 'bool', { col: 3 }),
+      c('deficit', 'Déficit (alerta)', 'bool', { col: 3, dica: 'Mesmo sem laudo: serve de alerta e observação.' }),
+      c('bolsa', 'Bolsista', 'bool', { col: 3 }),
+      c('qp', 'QP (cursa só algumas UCs)', 'bool', { col: 3, dica: 'Qualificação profissional: marque abaixo as UCs que o aluno cursa.' }),
+      c('representante', 'Representante de sala', 'bool', { col: 3 }),
+      c('situacao', 'Situação', 'enum', { obrig: true, col: 3, lista: true, inicial: 'Ativo', dinamica: 'situacao_aluno', opcoes: [] }),
+      c('motivo_saida', 'Motivo / observação da situação', 'texto', { max: 255, col: 6 }),
+      c('avaliacao_diagnostica', 'Avaliação diagnóstica (observações do docente)', 'area', { max: 5000 }),
+      c('laudo', 'Laudo (informações importantes para o docente)', 'area', { max: 5000 }),
+      c('informacoes_restritas', 'Outras informações (só coordenação pedagógica e do curso)', 'area', { max: 5000 }),
+    ],
+  },
   // Funcionários tem rotas próprias (unidades, jornada, acesso e férias)
   funcionarios: {
     tabela: 'funcionarios', titulo: 'Docentes e Equipe',
     campos: [
       c('nome', 'Nome completo', 'texto', { obrig: true, lista: true, col: 8 }),
-      c('perfil', 'Perfil', 'enum', { obrig: true, lista: true, col: 4, opcoes: ['Docente', 'Coordenador', 'Apoio', 'Secretaria', 'Recepção', 'Administrador'] }),
+      c('perfil', 'Perfil', 'enum', { obrig: true, lista: true, col: 4, dinamica: 'perfil', opcoes: [] }),
       c('matricula', 'Matrícula', 'texto', { max: 30, col: 4 }),
       c('area', 'Área / especialidade', 'texto', { max: 120, col: 4 }),
       c('data_admissao', 'Admissão', 'data', { col: 4 }),
@@ -224,6 +259,9 @@ module.exports = {
       c('email_pessoal', 'E-mail pessoal', 'email', { col: 6 }),
       c('celular', 'Celular', 'texto', { max: 30, col: 6, lista: true }),
       c('telefone', 'Telefone', 'texto', { max: 30, col: 6 }),
+      c('linkedin', 'LinkedIn', 'url', { col: 6, dica: 'Endereço do perfil (https://...)' }),
+      c('instagram', 'Instagram', 'url', { col: 6, dica: 'Endereço do perfil (https://...)' }),
+      c('escolaridade', 'Escolaridade (marque todas que couberem)', 'set', { dinamica: 'escolaridade', opcoes: [] }),
       c('ch_semanal', 'Carga horária semanal', 'dec', { maxv: 60, col: 4, lista: true }),
       c('tipo_ferias', 'Tipo de férias', 'enum', { obrig: true, col: 4, opcoes: ['Integral', 'Fracionada'], inicial: 'Integral' }),
       c('turnos', 'Turnos', 'set', { opcoes: PERIODOS, lista: true }),
@@ -232,3 +270,8 @@ module.exports = {
     ],
   },
 };
+// Campos de lista personalizável começam com os valores padrão (o servidor troca pelos da unidade)
+for (const ent of Object.values(module.exports)) {
+  for (const campo of ent.campos) if (campo.dinamica) campo.opcoes = [...PADROES[campo.dinamica].itens];
+}
+

@@ -1,5 +1,5 @@
 // Turmas, Plano Coletivo (PCTD), Afinidades e Modelos de Feedback
-import { h, icone, api, tentar, aviso, modal } from './base.js';
+import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
 import { campos, ler } from './form.js';
 import { lista } from './lista.js';
 import { ctx, pode, editar } from './telas.js';
@@ -30,7 +30,10 @@ async function listaTurmas() {
     { chave: 'curso_nome', rotulo: 'Curso', texto: (l) => `${l.curso_acronimo} - ${l.curso_nome}` },
     { chave: 'periodo', rotulo: 'Período', texto: (l) => l.periodo },
     { chave: 'horas_dia', rotulo: 'Horas/dia', texto: (l) => `${fmt(l.horas_dia)}h` },
-    { chave: 'data_inicio', rotulo: 'Início', texto: (l) => (l.data_inicio ? String(l.data_inicio).slice(0, 10).split('-').reverse().join('/') : '') },
+    { chave: 'id_ss', rotulo: 'ID-SS', texto: (l) => l.id_ss || '' },
+    { chave: 'data_inicio', rotulo: 'Início', texto: (l) => (l.data_inicio ? dataBR(l.data_inicio) : '') },
+    { chave: 'termino_previsto', rotulo: 'Término previsto', texto: (l) => (l.termino_previsto ? dataBR(l.termino_previsto) : '') },
+    { chave: 'alunos_ativos', rotulo: 'Alunos ativos / início', texto: (l) => `${l.alunos_ativos}${l.qtd_alunos_inicio ? ` / ${l.qtd_alunos_inicio}` : ''}` },
     { chave: 'situacao', rotulo: 'Situação', texto: (l) => l.situacao },
     { chave: 'aulas_cadastradas', rotulo: 'Aulas no plano', texto: (l) => l.aulas_cadastradas },
   ];
@@ -40,7 +43,7 @@ async function listaTurmas() {
 
 // ---------- Plano Coletivo da turma ----------
 async function plano(id) {
-  const d = await api(`/turmas/${id}/plano`);
+  const [d, prev] = await Promise.all([api(`/turmas/${id}/plano`), api(`/turmas/${id}`)]);
   const t = d.turma;
   const coord = pode('planos', 3);
   const alertas = d.avisos.filter((a) => a.nivel !== 'info'), infos = d.avisos.filter((a) => a.nivel === 'info');
@@ -100,11 +103,13 @@ async function plano(id) {
     h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
       h('a', { href: '#/turmas', class: 'btn btn-sm btn-outline-secondary' }, icone('arrow-left'), ' Turmas'),
       h('h1', { class: 'h4 mb-0 me-auto' }, `${t.codigo} - Plano Coletivo`),
+      pode('alunos') ? h('a', { href: `#/alunos/${t.id}`, class: 'btn btn-outline-secondary' }, icone('people-fill'), ` Alunos (${prev.alunos_ativos})`) : null,
       pode('turmas', 2) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => formTurma(t) }, icone('pencil-square'), ' Dados da turma') : null,
       coord ? h('button', { class: 'btn btn-primary', onclick: gerar(null) }, icone('magic'), ' Gerar aulas que faltam') : null,
       pode('planos', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: copiar(null) }, icone('clipboard-check'), ' Executadas = planejadas') : null),
     h('p', { class: 'text-muted' }, [`${d.curso.acronimo} - ${d.curso.nome}`, t.periodo, `${fmt(t.horas_dia)}h por dia`, t.dias_semana.replaceAll(',', ', '),
-      t.hora_entrada ? `${hm(t.hora_entrada)} às ${hm(t.hora_saida)}` : '', t.situacao].filter(Boolean).join(' · ')),
+      t.hora_entrada ? `${hm(t.hora_entrada)} às ${hm(t.hora_saida)}` : '', t.situacao,
+      t.data_inicio ? `início ${dataBR(t.data_inicio)}` : '', prev.termino_previsto ? `término previsto ${dataBR(prev.termino_previsto)}` : ''].filter(Boolean).join(' · ')),
     alertas.length || infos.length ? h('details', { class: 'card card-body mb-3', open: alertas.length > 0 },
       h('summary', { class: 'fw-semibold' }, icone('bell'), ` Conferências (${alertas.length} alerta(s), ${infos.length} informação(ões))`),
       h('ul', { class: 'mb-0 mt-2 small' }, [...alertas, ...infos].map((a) => h('li', { class: a.nivel === 'danger' ? 'text-danger' : a.nivel === 'warning' ? 'text-warning-emphasis' : 'text-muted' }, a.texto)))) : null,

@@ -3,6 +3,8 @@ import { ctx, pode, cadastro, anos, feriados, documentos, ligarConsultas } from 
 import { campos, ler } from './form.js';
 import { cursos } from './cursos.js';
 import { turmas, afinidades, feedbacks } from './docencia.js';
+import { alunos } from './alunos.js';
+import { listas } from './listas.js';
 import { equipe, funcionario, grupos, tabelaFerias, formFerias, envioFoto } from './equipe.js';
 
 const app = document.getElementById('app');
@@ -59,6 +61,8 @@ async function painel() {
   return h('section', {},
     h('h1', { class: 'h4' }, `Olá, ${ctx.eu.usuario.nome.split(' ')[0]}`),
     h('div', { class: 'row g-3 mb-3' }, Object.entries(d.totais).map(([k, v]) => h('div', { class: 'col-6 col-lg-3' }, h('div', { class: 'card card-body h-100' }, h('div', { class: 'numero' }, v), h('div', { class: 'text-muted' }, k))))),
+    d.blocos?.length ? h('div', { class: 'row g-3 mb-3' }, d.blocos.map((b) => h('div', { class: 'col-lg-6' }, h('div', { class: 'card card-body h-100' }, h('h2', { class: 'h6' }, icone(b.icone), ` ${b.titulo}`),
+      b.itens.length ? h('div', { class: 'list-group list-group-flush' }, b.itens.map((i) => h('a', { href: `#/${i.rota}`, class: `list-group-item list-group-item-action px-0 ${i.nivel === 'warning' ? 'text-warning-emphasis' : ''}` }, i.texto))) : h('p', { class: 'text-muted mb-0' }, 'Nada por aqui.'))))) : null,
     h('div', { class: 'row g-3' },
       h('div', { class: 'col-lg-7' }, h('div', { class: 'card card-body' }, h('h2', { class: 'h6' }, icone('bell'), ' Alertas'),
         d.alertas.length ? d.alertas.map((a) => h('a', { href: `#/${a.rota}`, class: `alert alert-${a.nivel} py-2 mb-2 d-block text-decoration-none` }, a.texto)) : h('p', { class: 'text-muted mb-0' }, 'Nenhum alerta.'))),
@@ -169,9 +173,11 @@ const MENU = [
   ['funcionarios', 'Docentes e Equipe', 'people', 'funcionarios', (x) => (x ? funcionario(x) : equipe())],
   ['cursos', 'Cursos e UCs', 'mortarboard', 'cursos', cursos],
   ['turmas', 'Turmas e Plano Coletivo', 'collection', 'turmas', turmas],
+  ['alunos', 'Alunos', 'people-fill', 'alunos', (x, y) => alunos(x, y)],
   ['afinidades', 'Afinidades', 'diagram-3', 'afinidades', afinidades],
   ['feedbacks', 'Modelos de Feedback', 'chat-square-text', 'feedbacks', feedbacks],
   ['salas', 'Salas e Laboratórios', 'pc-display', 'salas', () => cadastro('salas')],
+  ['listas', 'Listas Personalizadas', 'list-check', 'listas', listas],
   ['grupos', 'Grupos e Permissões', 'shield-lock', 'acessos', grupos],
   ['aparencia', 'Aparência do Login', 'palette', 'aparencia', aparencia],
   ['documentos', 'Documentação', 'journal-text', null, documentos],
@@ -187,6 +193,7 @@ async function rota() {
   window.bootstrap.Offcanvas.getInstance(menu.parentElement)?.hide();
   const minha = ++vez;
   try {
+    try { ctx.eu.entidades = await api('/entidades'); } catch { /* mantém as listas já carregadas */ }
     const tela = await item[4](param, extra);
     if (minha === vez) conteudo.replaceChildren(tela);
   } catch (e) { aviso(e.message, 'danger'); }

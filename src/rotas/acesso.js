@@ -5,6 +5,7 @@ const { q, um } = require('../db');
 const auth = require('../auth');
 const { Erro, validar } = require('../lib/validacao');
 const entidades = require('../entidades');
+const { entidadesResolvidas } = require('../lib/listas');
 
 publico.get('/unidades', async (req, res) => {
   res.json(await q('SELECT id, nome, acronimo FROM unidades WHERE ativo=1 ORDER BY nome'));
@@ -57,7 +58,10 @@ router.post('/sair', async (req, res) => { await auth.fecharSessao(req, res); re
 router.get('/eu', async (req, res) => {
   const aparencia = await um('SELECT cor_primaria, logo FROM unidade_aparencia WHERE unidade_id=?', [req.u.unidade_id]);
   const { token_hash, ...usuario } = req.u;
-  res.json({ usuario, aparencia: aparencia || {}, modulos: auth.MODULOS, entidades });
+  res.json({ usuario, aparencia: aparencia || {}, modulos: auth.MODULOS, entidades: await entidadesResolvidas(entidades, req.u.unidade_id) });
+});
+router.get('/entidades', async (req, res) => {
+  res.json(await entidadesResolvidas(entidades, req.u.unidade_id));
 });
 
 router.post('/eu/senha', async (req, res) => {

@@ -10,6 +10,7 @@ const MODULOS = {
   salas: 'Salas e Laboratórios', documentos: 'Documentação', aparencia: 'Aparência do Login', acessos: 'Usuários e Grupos',
   cursos: 'Cursos', ucs: 'Unidades Curriculares', conteudos: 'Conteúdos e Competências', indicadores: 'Indicadores',
   turmas: 'Turmas', planos: 'Plano Coletivo (PCTD)', projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades dos Docentes',
+  listas: 'Listas Personalizadas', alunos: 'Alunos', alunos_restrito: 'Alunos - informações restritas',
 };
 
 async function gerarHash(senha) {
@@ -62,7 +63,7 @@ async function exigirAdministrador(tq) {
 
 async function exigirLogin(req, res, next) {
   const t = lerCookie(req);
-  const u = t && await um(`SELECT f.id, f.nome, f.login, f.foto, f.trocar_senha, f.todas_unidades,
+  const u = t && await um(`SELECT f.id, f.nome, f.perfil, f.login, f.foto, f.trocar_senha, f.todas_unidades,
       s.unidade_id, s.token_hash, u.nome unidade_nome, u.acronimo unidade_acronimo
     FROM sessoes s JOIN funcionarios f ON f.id=s.funcionario_id AND f.ativo=1 AND f.bloqueado=0
     LEFT JOIN unidades u ON u.id=s.unidade_id

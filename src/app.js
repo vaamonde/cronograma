@@ -40,10 +40,17 @@ api.use(require('./rotas/equipe'));
 api.use(require('./rotas/cursos').router);
 api.use(require('./rotas/turmas').router);
 api.use(require('./rotas/docencia').router);
+api.use(require('./rotas/listas').router);
+api.use(require('./rotas/alunos').router);
+api.use(require('./rotas/salas').router);
 api.use(require('./rotas/cadastros'));
 api.use((req, res) => res.status(404).json({ erro: 'Recurso não encontrado.' }));
 app.use('/api', api);
 app.use('/arquivos/fotos', auth.exigirLogin, express.static(path.join(config.uploadDir, 'fotos')));
+// Arquivos de salas e fotos de alunos: só para quem tem permissão no módulo
+const comModulo = (modulo) => (req, res, next) => (auth.pode(req.u, modulo, 1) ? next() : res.status(403).json({ erro: 'Sem permissão.' }));
+app.use('/arquivos/salas', auth.exigirLogin, comModulo('salas'), express.static(path.join(config.uploadDir, 'salas')));
+app.use('/arquivos/alunos', auth.exigirLogin, comModulo('alunos'), express.static(path.join(config.uploadDir, 'alunos')));
 
 const DB = {
   ER_DUP_ENTRY: [409, 'Já existe um cadastro com estes dados (nome, acrônimo, login, e-mail ou ano).'],

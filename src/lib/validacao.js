@@ -30,6 +30,8 @@ const urlValida = (s) => {
   try { return ['http:', 'https:'].includes(new URL(s).protocol); } catch { return false; }
 };
 
+const valoresDe = (campo) => campo.opcoes.map((o) => (typeof o === 'object' ? String(o.valor) : o));
+
 function converter(campo, bruto) {
   const rot = campo.rotulo;
   if (bruto === undefined && campo.inicial !== undefined && ['enum', 'set'].includes(campo.tipo)) bruto = campo.inicial; // omitido: valor padrão
@@ -45,7 +47,7 @@ function converter(campo, bruto) {
   }
   if (campo.tipo === 'set') {
     const lista = Array.isArray(bruto) ? bruto : String(bruto ?? '').split(',').filter(Boolean);
-    if (lista.some((x) => !campo.opcoes.includes(x))) throw new Erro(`${rot}: opção inválida.`);
+    if (lista.some((x) => !valoresDe(campo).includes(x))) throw new Erro(`${rot}: opção inválida.`);
     if (campo.obrig && !lista.length) throw new Erro(`${rot} é obrigatório.`);
     return lista.join(',');
   }
@@ -66,7 +68,7 @@ function converter(campo, bruto) {
       if (!dataValida(s)) throw new Erro(`${rot}: data inválida.`);
       return s;
     case 'enum':
-      if (!campo.opcoes.includes(s)) throw new Erro(`${rot}: opção inválida.`);
+      if (!valoresDe(campo).includes(s)) throw new Erro(`${rot}: opção inválida.`);
       return s;
     case 'cnpj':
       if (!cnpjValido(s)) throw new Erro('CNPJ inválido (dígito verificador não confere).');

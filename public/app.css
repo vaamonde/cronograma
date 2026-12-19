@@ -22,3 +22,13 @@ body { background: #f5f7fa; }
   table.cartoes td::before { content: attr(data-r); font-weight: 600; text-align: left; color: #567; }
 }
 @media print { .menu, .topo, .nao-imprime { display: none !important; } body { background: #fff; } }
+
+/* Alunos (carômetro) */
+.cartao-aluno { cursor: pointer; transition: box-shadow .15s; }
+.cartao-aluno:hover, .cartao-aluno:focus-visible { box-shadow: 0 0 0 .2rem rgba(0,69,135,.25); }
+.cartao-aluno .retrato { width: 88px; height: 88px; object-fit: cover; border-radius: 50%; border: 3px solid #dde; background: #e9edf3; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; color: #556; }
+.cartao-aluno.saiu { opacity: .6; }
+.matriz-ucs { font-size: .85rem; }
+.matriz-ucs th, .matriz-ucs td { white-space: nowrap; }
+.matriz-ucs td:first-child, .matriz-ucs th:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
+.matriz-ucs select { min-width: 6.5rem; }

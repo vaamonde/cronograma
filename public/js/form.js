@@ -2,10 +2,10 @@ import { h, dataBR } from './base.js';
 
 // Monta um formulário a partir da definição de campos do servidor
 export function campos(defs, valores = {}, prefixo = 'f') {
-  return h('div', { class: 'row g-3' }, defs.map((c) => {
+  const raiz = h('div', { class: 'row g-3' }, defs.map((c) => {
     const id = `${prefixo}_${c.nome}`;
     const v = valores[c.nome] ?? c.inicial ?? '';
-    const col = { class: `col-12 col-md-${c.col || (c.tipo === 'bool' ? 4 : 12)}` };
+    const col = { class: `col-12 col-md-${c.col || (c.tipo === 'bool' ? 4 : 12)}`, ...(c.se ? { 'data-se': c.se.campo, 'data-contem': c.se.contem } : {}) };
     const comum = { id, name: c.nome, required: c.obrig && c.tipo !== 'set' };
     if (c.tipo === 'bool') {
       return h('div', col, h('div', { class: 'form-check form-switch' },
@@ -31,6 +31,15 @@ export function campos(defs, valores = {}, prefixo = 'f') {
     }
     return h('div', col, h('label', { class: 'form-label mb-1', for: id }, c.rotulo, c.obrig ? ' *' : ''), entrada, c.dica ? h('div', { class: 'form-text' }, c.dica) : null);
   }));
+  // Campos que só aparecem conforme outro campo (ex.: local externo quando o tipo da sala é Externa)
+  for (const el of raiz.querySelectorAll('[data-se]')) {
+    const origem = raiz.querySelector(`[name="${el.dataset.se}"]`);
+    if (!origem) continue;
+    const atualizar = () => { el.hidden = !String(origem.value).toLocaleLowerCase('pt-BR').includes(el.dataset.contem); };
+    origem.addEventListener('change', atualizar);
+    atualizar();
+  }
+  return raiz;
 }
 
 export function ler(form, defs) {
@@ -47,6 +56,7 @@ export function texto(c, v) {
   if (c.tipo === 'bool') return Number(v) ? 'Sim' : 'Não';
   if (v === null || v === undefined) return '';
   if (c.tipo === 'data') return dataBR(v);
+  if (c.tipo === 'enum') { const o = c.opcoes.find((x) => typeof x === 'object' && String(x.valor) === String(v)); if (o) return o.texto; }
   if (c.tipo === 'set') return String(v).split(',').length === c.opcoes.length ? 'Todos' : String(v).replaceAll(',', ', ');
   if (c.tipo === 'cnpj') return String(v).replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5');
   return String(v);

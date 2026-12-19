@@ -5,6 +5,7 @@ const { exigir, auditar, pode } = require('../auth');
 const { Erro, validar, dataValida } = require('../lib/validacao');
 const { resumoAno, intervalo, PERIODOS } = require('../lib/calendario');
 const entidades = require('../entidades');
+const { resolver } = require('../lib/listas');
 
 const GENERICOS = ['anos', 'unidades', 'feriados', 'salas', 'documentos', 'feedbacks'];
 const COM_UNIDADE_OPCIONAL = ['feriados', 'documentos', 'feedbacks']; // unidade_id NULL = todas as unidades
@@ -30,7 +31,7 @@ function protegerGlobal(nome, registro, u) {
 }
 
 const feriadosDoAno = (ano, unidade) => q(
-  'SELECT * FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) ORDER BY data',
+  'SELECT * FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL ORDER BY data',
   [`${ano}-01-01`, `${ano}-12-31`, unidade]);
 
 router.get('/anos/:ano/resumo', async (req, res) => {
@@ -45,7 +46,7 @@ router.get('/anos/:ano/resumo', async (req, res) => {
 router.post('/feriados/lote', async (req, res) => {
   exigir(req.u, 'feriados', 2);
   const b = req.body || {};
-  const dados = validar(entidades.feriados.campos.filter((c) => c.nome !== 'data'), b);
+  const dados = validar(await resolver(entidades.feriados.campos.filter((c) => c.nome !== 'data'), req.u.unidade_id), b);
   if (!dataValida(b.inicio) || !dataValida(b.fim) || b.fim < b.inicio) throw new Erro('Informe um intervalo de datas válido.');
   if ((Date.parse(b.fim) - Date.parse(b.inicio)) / 86400000 > 366) throw new Erro('Intervalo máximo de um ano.');
   const unidade = b.geral && req.u.todas_unidades ? null : req.u.unidade_id;
@@ -57,7 +58,7 @@ router.post('/feriados/lote', async (req, res) => {
     for (const data of intervalo(b.inicio, b.fim, dias)) {
       const sabado = new Date(data).getUTCDay() === 6;
       let livres = periodos.filter((p) => (p === 'Sábado') === sabado);
-      const existentes = await tq('SELECT periodos FROM feriados WHERE data=? AND (unidade_id IS NULL OR unidade_id <=> ?)', [data, unidade]);
+      const existentes = await tq('SELECT periodos FROM feriados WHERE data=? AND (unidade_id IS NULL OR unidade_id <=> ?) AND turma_id <=> ?', [data, unidade, dados.turma_id]);
       livres = livres.filter((p) => !existentes.some((e) => e.periodos.split(',').includes(p)));
       if (!livres.length) { ignorados++; continue; }
       await tq('INSERT INTO feriados SET ?', [{ ...dados, periodos: livres.join(','), data, unidade_id: unidade }]);
@@ -82,7 +83,7 @@ router.get('/:cadastro', async (req, res) => {
 
 async function preparar(nome, req, atual) {
   const e = entidades[nome];
-  const dados = validar(e.campos, req.body);
+  const dados = validar(await resolver(e.campos, req.u.unidade_id), req.body);
   if (nome === 'unidades') dados.acronimo = dados.acronimo.toUpperCase();
   if (nome === 'unidades' && !dados.ativo && (atual?.id === req.u.unidade_id || !req.u.unidade_id)) {
     throw new Erro('A unidade em uso precisa ficar ativa.');
@@ -92,8 +93,8 @@ async function preparar(nome, req, atual) {
     dados.unidade_id = req.body?.geral && req.u.todas_unidades ? null : req.u.unidade_id;
   }
   if (nome === 'feriados') {
-    const outros = await q('SELECT periodos FROM feriados WHERE data=? AND id<>? AND (unidade_id IS NULL OR ? IS NULL OR unidade_id=?)',
-      [dados.data, atual?.id || 0, dados.unidade_id, dados.unidade_id]);
+    const outros = await q('SELECT periodos FROM feriados WHERE data=? AND id<>? AND (unidade_id IS NULL OR ? IS NULL OR unidade_id=?) AND turma_id <=> ?',
+      [dados.data, atual?.id || 0, dados.unidade_id, dados.unidade_id, dados.turma_id]);
     const usados = new Set(outros.flatMap((o) => o.periodos.split(',')));
     const repetidos = PERIODOS.filter((x) => usados.has(x) && dados.periodos.split(',').includes(x));
     if (repetidos.length) throw new Erro(`Já existe lançamento nesta data para: ${repetidos.join(', ')}.`, 409);
@@ -134,6 +135,7 @@ router.delete('/:cadastro/:id', async (req, res) => {
     throw new Erro('Não é possível excluir esta unidade.', 403);
   }
   await q(`DELETE FROM ${entidades[nome].tabela} WHERE id=?`, [atual.id]);
+  if (nome === 'salas') await require('./salas').limparArquivos(atual.id);
   await auditar(req, 'excluir', nome, atual.id);
   res.json({ ok: true });
 });

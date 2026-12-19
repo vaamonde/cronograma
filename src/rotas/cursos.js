@@ -5,6 +5,7 @@ const { exigir, pode, auditar } = require('../auth');
 const { Erro, validar } = require('../lib/validacao');
 const { calcularUc, normalizarCorrequisito, formatarCorrequisito, dec, horas } = require('../lib/carga');
 const E = require('../entidades');
+const { resolver } = require('../lib/listas');
 
 const sem = (campos, ...nomes) => campos.filter((c) => !nomes.includes(c.nome));
 const fk = (v) => (Number(v) > 0 ? Number(v) : null);
@@ -28,8 +29,8 @@ async function registro(tabela, id, u) {
 }
 
 // ---------- curso ----------
-function prepararCurso(corpo) {
-  const d = validar(E.cursos.campos, corpo);
+function prepararCurso(corpo, campos) {
+  const d = validar(campos, corpo);
   d.acronimo = d.acronimo.toUpperCase();
   d.ch_ead = d.ch_ead ?? 0;
   if (d.ch_ead > d.ch_total) throw new Erro('A carga horária EAD não pode passar da total.');
@@ -52,14 +53,14 @@ router.get('/cursos', async (req, res) => {
 });
 router.post('/cursos', async (req, res) => {
   exigir(req.u, 'cursos', 2);
-  const r = await q('INSERT INTO cursos SET ?', [{ ...prepararCurso(req.body), unidade_id: req.u.unidade_id }]);
+  const r = await q('INSERT INTO cursos SET ?', [{ ...prepararCurso(req.body, await resolver(E.cursos.campos, req.u.unidade_id)), unidade_id: req.u.unidade_id }]);
   await auditar(req, 'incluir', 'cursos', r.insertId);
   res.status(201).json({ id: r.insertId });
 });
 router.put('/cursos/:id', async (req, res) => {
   exigir(req.u, 'cursos', 2);
   const c = await cursoDe(req.params.id, req.u);
-  await q('UPDATE cursos SET ? WHERE id=?', [prepararCurso(req.body), c.id]);
+  await q('UPDATE cursos SET ? WHERE id=?', [prepararCurso(req.body, await resolver(E.cursos.campos, req.u.unidade_id)), c.id]);
   await auditar(req, 'alterar', 'cursos', c.id);
   res.json({ id: c.id });
 });
@@ -327,7 +328,7 @@ const lista = (v, rot, max) => {
 };
 async function importar(corpo, u, simular) {
   if (!corpo || corpo.formato !== FORMATO) throw new Erro(`Arquivo inválido: o campo "formato" deve ser "${FORMATO}".`);
-  const cursoDados = prepararCurso(corpo.curso || {});
+  const cursoDados = prepararCurso(corpo.curso || {}, await resolver(E.cursos.campos, u.unidade_id));
   const camposUc = sem(E.ucs.campos, 'saida_id');
   const camposCont = sem(E.conteudos.campos, 'docente_id');
   const camposInd = sem(E.indicadores.campos, 'conteudo_id');

@@ -4,7 +4,9 @@ const { q, um, transacao } = require('../db');
 const { exigir, auditar } = require('../auth');
 const { Erro, validar } = require('../lib/validacao');
 const { diasPara } = require('../lib/carga');
+const { previsaoTermino } = require('../lib/calendario');
 const E = require('../entidades');
+const { resolver } = require('../lib/listas');
 
 const nivelDe = (u, modulo) => u.permissoes?.[modulo] || 0;
 const fk = (v) => (Number(v) > 0 ? Number(v) : null);
@@ -23,17 +25,57 @@ async function docenteDaUnidade(id, unidadeId, run = q) {
 
 // ---------- turmas ----------
 async function prepararTurma(corpo, u) {
-  const d = validar(E.turmas.campos, corpo);
+  const d = validar(await resolver(E.turmas.campos, u.unidade_id), corpo);
   const curso = (await q('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [d.curso_id, u.unidade_id]))[0];
   if (!curso) throw new Erro('Curso não encontrado nesta unidade.');
   d.horas_dia ??= Number(d.periodo === 'Noite' ? curso.horas_dia_noturno : curso.horas_dia_diurno);
   return d;
 }
+// Dias de aula que o curso pede para a turma (mesma regra do Plano Coletivo: conteúdo ÷ horas por dia, para cima)
+async function diasPrevistos(turmas) {
+  const cursos = [...new Set(turmas.map((t) => t.curso_id))];
+  if (!cursos.length) return new Map();
+  const ucs = await q('SELECT id, curso_id, ch, ch_ead FROM ucs WHERE curso_id IN (?)', [cursos]);
+  const conts = await q('SELECT uc_id, ch FROM conteudos WHERE uc_id IN (SELECT id FROM ucs WHERE curso_id IN (?))', [cursos]);
+  return new Map(turmas.map((t) => {
+    const h = Number(t.horas_dia);
+    const meus = ucs.filter((u) => u.curso_id === t.curso_id);
+    let total = 0;
+    for (const u of meus) {
+      const ks = conts.filter((k) => k.uc_id === u.id);
+      total += ks.length ? ks.reduce((x, k) => x + diasPara(k.ch, h), 0) : diasPara(Math.max(0, Number(u.ch) - Number(u.ch_ead || 0)), h);
+    }
+    if (!total && t.ch_presencial) total = diasPara(Number(t.ch_presencial), h);
+    return [t.id, total];
+  }));
+}
+const SELECT_TURMA = `SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome, c.ch_total, c.ch_presencial,
+    (SELECT COUNT(*) FROM plano_aulas WHERE turma_id=t.id) aulas_cadastradas,
+    (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao='Ativo') alunos_ativos,
+    (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao<>'Fila de espera') alunos_cadastrados
+    FROM turmas t JOIN cursos c ON c.id=t.curso_id`;
+async function enriquecer(turmas, unidadeId) {
+  const dias = await diasPrevistos(turmas);
+  const inicios = turmas.map((t) => t.data_inicio).filter(Boolean).sort();
+  const feriados = inicios.length ? await q('SELECT data, periodos, turma_id FROM feriados WHERE data>=? AND (unidade_id IS NULL OR unidade_id=?)', [inicios[0], unidadeId]) : [];
+  for (const t of turmas) {
+    t.dias_previstos = dias.get(t.id) || 0;
+    const p = previsaoTermino({ inicio: t.data_inicio, diasSemana: t.dias_semana, periodo: t.periodo, totalDias: t.dias_previstos,
+      feriados: feriados.filter((f) => f.turma_id === null || f.turma_id === t.id) });
+    t.termino_previsto = p?.termino || null;
+    t.dias_bloqueados = p?.dias_bloqueados ?? null;
+  }
+  return turmas;
+}
 router.get('/turmas', async (req, res) => {
   exigir(req.u, 'turmas');
-  res.json(await q(`SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome, c.ch_total,
-    (SELECT COUNT(*) FROM plano_aulas WHERE turma_id=t.id) aulas_cadastradas
-    FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? ORDER BY t.codigo`, [req.u.unidade_id]));
+  res.json(await enriquecer(await q(`${SELECT_TURMA} WHERE t.unidade_id=? ORDER BY t.codigo`, [req.u.unidade_id]), req.u.unidade_id));
+});
+router.get('/turmas/:id', async (req, res) => {
+  exigir(req.u, 'turmas');
+  const t = await q(`${SELECT_TURMA} WHERE t.id=? AND t.unidade_id=?`, [Number(req.params.id) || 0, req.u.unidade_id]);
+  if (!t.length) throw new Erro('Turma não encontrada.', 404);
+  res.json((await enriquecer(t, req.u.unidade_id))[0]);
 });
 router.post('/turmas', async (req, res) => {
   exigir(req.u, 'turmas', 2);

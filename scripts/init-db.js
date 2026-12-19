@@ -5,6 +5,7 @@ const mysql = require('mysql2/promise');
 const config = require('../src/config');
 const { pool, q, um } = require('../src/db');
 const { gerarHash, MODULOS } = require('../src/auth');
+const { PADROES } = require('../src/lib/listas-padrao');
 
 const GRUPOS = {
   Administrador: ['Acesso total', Object.fromEntries(Object.keys(MODULOS).map((m) => [m, 3]))],
@@ -41,6 +42,33 @@ async function main() {
   }
   await c.query(fs.readFileSync(path.join(__dirname, '../db/schema.sql'), 'utf8'));
   await c.end();
+
+  // v1.3: colunas novas em tabelas que já existiam (bancos da 1.0 a 1.2) e listas personalizáveis
+  const coluna = async (tabela, nome, definicao) => {
+    if (!await um('SELECT 1 x FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?', [tabela, nome])) {
+      await q(`ALTER TABLE ?? ADD COLUMN ?? ${definicao}`, [tabela, nome]);
+    }
+  };
+  await coluna('unidades', 'gerente_nome', 'VARCHAR(120)'); await coluna('unidades', 'gerente_email', 'VARCHAR(160)');
+  await coluna('funcionarios', 'linkedin', 'VARCHAR(500)'); await coluna('funcionarios', 'instagram', 'VARCHAR(500)'); await coluna('funcionarios', 'escolaridade', 'VARCHAR(255)');
+  await coluna('turmas', 'id_ss', 'VARCHAR(30)'); await coluna('turmas', 'qtd_alunos_inicio', 'INT');
+  await coluna('salas', 'externo_local', 'VARCHAR(120)'); await coluna('salas', 'externo_contato', 'VARCHAR(120)'); await coluna('salas', 'externo_endereco', 'VARCHAR(200)');
+  if (!await um("SELECT 1 x FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='feriados' AND column_name='turma_id'")) {
+    await q('ALTER TABLE feriados ADD COLUMN turma_id INT NULL, ADD INDEX (turma_id), ADD CONSTRAINT fk_feriados_turma FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE');
+  }
+  if (!await um("SELECT nome FROM migracoes WHERE nome='listas-1.3'")) {
+    // ENUMs viram texto para a unidade poder criar novos tipos, perfis e situações
+    await q('ALTER TABLE feriados MODIFY tipo VARCHAR(60) NOT NULL');
+    await q('ALTER TABLE funcionarios MODIFY perfil VARCHAR(60) NOT NULL');
+    await q('ALTER TABLE salas MODIFY tipo VARCHAR(60) NOT NULL');
+    await q('ALTER TABLE cursos MODIFY tipo VARCHAR(60) NOT NULL, MODIFY situacao VARCHAR(60) NOT NULL DEFAULT \'Em cadastro\'');
+    await q('ALTER TABLE turmas MODIFY situacao VARCHAR(60) NOT NULL DEFAULT \'Planejada\'');
+    await q("INSERT INTO migracoes (nome) VALUES ('listas-1.3')");
+  }
+  if (!await um('SELECT id FROM listas_opcoes LIMIT 1')) {
+    const linhas = Object.entries(PADROES).flatMap(([chave, p]) => p.itens.map((v, i) => [chave, v, i, null]));
+    await q('INSERT INTO listas_opcoes (chave, valor, ordem, unidade_id) VALUES ?', [linhas]);
+  }
 
   if (!await um('SELECT id FROM grupos LIMIT 1')) {
     for (const [nome, [descricao, perms]] of Object.entries(GRUPOS)) {
@@ -83,6 +111,18 @@ async function main() {
     }
     await q("INSERT INTO migracoes (nome) VALUES ('perm-turmas-1.2')");
   }
+  // v1.3: listas, alunos e informações restritas nos grupos padrão (uma única vez)
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-alunos-1.3'")) {
+    // [listas, alunos, alunos_restrito]
+    const NIVEIS = { Administrador: [3, 3, 2], 'Coordenação': [3, 3, 2], Docente: [0, 2, 0], 'Secretaria e Apoio': [0, 2, 0], 'Recepção': [0, 1, 0] };
+    for (const [grupo, n] of Object.entries(NIVEIS)) {
+      const g = await um('SELECT id FROM grupos WHERE nome=?', [grupo]);
+      if (!g) continue;
+      const mods = ['listas', 'alunos', 'alunos_restrito'].map((m, i) => [g.id, m, n[i]]).filter((x) => x[2] > 0);
+      if (mods.length) await q('INSERT IGNORE INTO grupo_permissoes VALUES ?', [mods]);
+    }
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-alunos-1.3')");
+  }
   const NOVOS_DOCS = [
     ['Cursos', 'Como cadastrar um curso (PO/PC)', 'Abra Cursos e UCs > Novo. Preencha identificação, carga horária total (presencial + EAD), quantidades previstas de UCs, Projetos Integradores e saídas intermediárias, e as regras de cálculo.\n\nDepois cadastre, nesta ordem: Saídas intermediárias, UCs, Conteúdos/competências e Indicadores. A tela do curso mostra conferências (soma das UCs x carga do curso, saídas x PC, conteúdos x UC).'],
     ['Cursos', 'Dias de aula, faltas e arredondamento', 'Dias = carga horária ÷ horas por dia (4h manhã/tarde, 3,5h noite, configurável no curso e depois na turma), sempre arredondado para cima para não ficar abaixo do que foi vendido.\n\nFaltas: pelo MEC o aluno reprova na UC ao passar de 25% da carga. O sistema mostra quantas horas e dias ele pode faltar. Projeto Integrador não controla frequência.\n\nArredondamento "Por conteúdo" fecha cada conteúdo em dias inteiros (pode sobrar carga, principalmente à noite); "Por UC" soma tudo e arredonda uma vez. A tolerância de excesso gera alerta quando sobra mais horas que o permitido.'],
@@ -92,6 +132,12 @@ async function main() {
     ['Turmas', 'Turmas e Plano Coletivo (PCTD)', 'Cadastre a turma (curso, período, horas por dia, dias de aula). Na turma, o Plano Coletivo lista cada aula de cada conteúdo: gere as aulas (quantidade = carga do conteúdo ÷ horas por dia, arredondado para cima), escolha o docente de cada conteúdo e lance Aula planejada, Aula executada, Recursos e Observações. Se a executada foi igual à planejada, use Copiar planejado. O sistema confere se as aulas fecham a carga horária da UC.'],
     ['Turmas', 'Afinidades dos docentes', 'Cada docente marca seu nível (Básico, Intermediário ou Avançado) em cada conteúdo. Nada é proibido: ao escolher o docente de um conteúdo sem afinidade, o sistema só avisa a coordenação e o docente. A coordenação enxerga onde faltam docentes aptos.'],
     ['Turmas', 'Projeto Integrador e modelos de Feedback', 'O Projeto Integrador (problematização, desenvolvimento e síntese) fica ligado à UC de projeto do curso e vale para todas as turmas; se quiser, crie uma versão só para uma turma. Os modelos de feedback têm trechos [entre colchetes] para o docente completar; use Copiar.'],
+  );
+  NOVOS_DOCS.push(
+    ['Cadastros', 'Listas personalizáveis', 'Em Listas Personalizadas a coordenação cria novos tipos de feriado, perfis da equipe, níveis de escolaridade, tipos e situações de curso e de turma, tipos de sala, sexo/gênero e situações do aluno. Azul: da unidade; cinza: padrão do sistema. Um item em uso não pode ser removido.'],
+    ['Alunos', 'Alunos da turma (carômetro)', 'Os alunos não acessam o sistema: é uma consulta para docentes, coordenação e apoio. Cadastre pela turma ou use "Colar chamada do SS" (ID-SS, nome, nascimento, e-mail). Alunos nunca são apagados na rotina: mude a Situação (Desistente, Cancelado, Transferido, Trancado...) para manter o volume da turma. Quando um desistente sai no início, cadastre o próximo da Fila de espera e mude a situação dele para Ativo.'],
+    ['Alunos', 'Situação por UC, QP e evasão', 'Aluno regular entra ativo em todas as UCs. Para QP (qualificação profissional, só algumas UCs), marque QP e escolha em "Situação por UC" apenas as UCs que ele cursa. Ao mudar a situação para desistente, informe a partir de qual UC; o histórico fica registrado. A evasão da turma = saídas ÷ alunos no início do curso (campo da turma). O campo "Outras informações" é visível só para a coordenação.'],
+    ['Turmas', 'Término previsto da turma', 'O término é sempre uma previsão: o sistema conta os dias de aula do curso a partir do início, pulando feriados, emendas e dias sem aula (da unidade ou só daquela turma). Cada novo dia sem aula lançado empurra a data.'],
   );
   for (const d of NOVOS_DOCS) {
     if (!await um('SELECT id FROM documentos WHERE titulo=?', [d[1]])) await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES (?)', [d]);

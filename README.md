@@ -1,4 +1,4 @@
-# Sistema de Cronogramas de Aulas - v1.2.0
+# Sistema de Cronogramas de Aulas - v1.3.0
 
 Login por unidade e os cadastros de Ano Letivo, Unidades, Feriados/Emendas, Docentes e Equipe (com grupos, permissões e férias) e Salas/Laboratórios.
 
@@ -135,3 +135,14 @@ Menu **Cursos e UCs**. Ordem de cadastro: Curso > Saídas intermediárias > UCs 
 - **Afinidades**: matriz docente × conteúdo (Sem, Básico, Intermediário, Avançado). Nunca impede a alocação, apenas avisa coordenação e docente e mostra a cobertura da equipe. Cada docente altera a própria linha.
 - **Modelos de Feedback**: modelos por tipo (Avaliativo, Construtivo, Formativo, Positivo, Negativo, Geral, Outro), globais ou da unidade, com botão Copiar e destaque dos [campos].
 - Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (a migração `perm-turmas-1.2` roda uma vez e cria permissões e 4 modelos de feedback). Faça backup com `mysqldump` antes.
+
+## Versão 1.3 - Checklist de validação, Turmas completas e Alunos
+
+- **Listas personalizáveis** (menu Listas Personalizadas): tipos de feriado, perfis da equipe, escolaridade, tipos/situações de curso, situação de turma, tipos de sala, sexo/gênero e situações do aluno. Os campos ENUM do banco viraram texto (migração `listas-1.3`).
+- **Unidades**: responsável (Gerente Geral) e e-mail. **Docentes**: LinkedIn, Instagram e escolaridade (várias opções).
+- **Feriados**: dia sem aula pode valer só para uma turma (não entra no calendário geral da unidade).
+- **Salas**: local externo (nome, endereço, contato) quando o tipo é Externa; upload de planta baixa (PDF/imagem) e até 12 fotos.
+- **Turmas**: ID do curso no Sistema SS, alunos no início do curso, término previsto calculado com feriados, emendas e dias sem aula.
+- **Alunos**: carômetro, situação por UC, QP, histórico, importação da chamada do SS, evasão, informações restritas à coordenação (módulo `alunos_restrito`). Alunos não são excluídos na rotina.
+- **Painel por perfil**: "Minhas turmas e aulas" para docentes, turmas em andamento com evasão para a coordenação.
+- Atualização: backup (`mysqldump`), `git pull` e `deploy/instalar.sh`. As migrações `listas-1.3` e `perm-alunos-1.3` rodam uma única vez.
