@@ -1,53 +1,76 @@
-## Checklsit de validação do ambiente
+## Checklsit de validação do ambiente - atualizado: 19/12/2026 - 18:00
+
+0) Tela de Login adicionar os créditos do desenvolvimento.
+- Desenvolvedor: Robson Vaamonde
+- Projeto Bora para Prática
+- LikedIn: https://www.linkedin.com/in/robson-vaamonde-0b029028/
+- Github: https://github.com/vaamonde
+- Adicionar as opções de diretos de uso conforme a lei.
 
 1) Painel (Dashboard);
-- Perfil por tipo de usuário, melhorar as principais informações do sistema.
+- OK
+- Melhorias só futuras.
+---
 
 2) Ano Letivo;
-- OK.
+- Calculo desconsiderar os dias de lançamento de Férias dos Cursos, somente feriados e emendas.
+- Cursos Livres geralmente começa antes do início retornor das férias dos tecnicos.
+---
 
 3) Unidades;
-- Criar um campo com o nome do responsável da unidade (Gerente Geral) + email.
 - OK.
+---
 
 4) Feriados e Emendas;
-- Em tipo permitir personalização e criação de novos tipos;
-- Sem aula permitir para todos ou escolher a turma, aplicar só na quela turma.
+- OK
+---
 
 5) Docentes e Equipe;
-- Adicionar campos para rede social: LinkedIn e Instagram (somente esses dois);
-- Adiconar campos de nível de escolaridade (marcar mais de uma opção, exemplo Superior, Pós-Graduação, etc...);
-- Em Perfil permitir personalização e criação de novos perfils;
+- OK
+---
 
 6) Cursos e UCs;
-- Em Tipo permitir personalização e criação de novos tipos;
-- Em Situação permitir personalização e criação de novos situações;
+- OK
+---
 
 7) Turmas e Plano Coletivo;
-- Em Situação permitir personalização e criação de novos situações;
-- Criar um campo com a quantidade de alunos da turma do ínicio do curso.
+- OK
+---
 
-8) Afinidades;
-- Em análise.
+8) Alunos;
+- OK
+---
 
-9) Modelos de Feedbacks;
+9) Afinidades;
+- OK
+---
+
+10) Modelos de Feedbacks;
 - OK.
+---
 
-10) Salas e Laboratórios;
-- Em Tipos permitir personalização e criação de novos tipos;
-- Quando for Externo/Externa abrir opções para informar onde é o local fora observação;
-- Possibilidade de fazer Upload da Planta Baixa do Laboratório;
-- Possibilidade de fazer Upload de Fotos os Laboratório;
+11) Salas e Laboratórios;
+- OK
 - Futuro depois vai ser integrado com o Inventário de Equipamentos por Laboratório.
+---
+---
 
-11) Grupos e Permissões;
-- OK.
+12) Listas Personalizadas;
+- OK
+---
 
-12) Aparência do Login
+13) Grupos e Permissões;
 - OK.
+---
 
-13) Documentação;
+14) Aparência do Login
 - OK.
+---
 
-14) Meu Perfil;
+15) Documentação;
 - OK.
+---
+
+16) Meu Perfil;
+- OK.
+---
