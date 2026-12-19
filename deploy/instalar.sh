@@ -38,6 +38,11 @@ else
   fi
   mv .env.novo .env
 fi
+# Atualização de sistema já instalado: faz o backup antes de mexer no banco; se falhar, não continua
+if [ -f .env ] && [ "${PULAR_BACKUP:-0}" != "1" ] && "$NODE" --env-file=.env -e 'require("mysql2/promise").createConnection(require("./src/config").db).then(c=>c.query("SELECT 1 FROM funcionarios LIMIT 1").then(()=>c.end())).catch(()=>process.exit(1))' 2>/dev/null; then
+  echo "Fazendo backup antes de atualizar..."
+  "$DESTINO/deploy/backup.sh" || { echo "O backup falhou; a atualização foi cancelada. Corrija o problema ou use PULAR_BACKUP=1."; exit 1; }
+fi
 "$NODE" --env-file=.env scripts/init-db.js   # idempotente: não apaga dados
 
 mkdir -p uploads
