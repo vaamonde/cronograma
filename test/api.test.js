@@ -210,6 +210,87 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await admin('DELETE', `/api/cursos/${cid}`)).s, 200);
       assert.strictEqual(Number((await um('SELECT COUNT(*) n FROM ucs WHERE curso_id=?', [cid])).n), 0);
     });
+
+    await t.test('turmas, plano coletivo, projeto integrador, feedbacks e afinidades', async () => {
+      assert.strictEqual((await entrar(admin, 'admin', 'Definitiva123', tit)).s, 200);
+      const cursoId = (await admin('GET', '/api/cursos')).d.find((c) => c.acronimo === 'TEI').id;
+      const est = (await admin('GET', `/api/cursos/${cursoId}/estrutura`)).d;
+      const ucA = est.ucs.find((x) => x.numero === 1), ucPi = est.ucs.find((x) => x.numero === 4);
+      const [k1, k2, k3] = est.conteudos.map((k) => k.id);
+      const turma = { codigo: 'TEI-02-2025', codigo_oferta: '9900326316', curso_id: cursoId, periodo: 'Noite', data_inicio: '2025-08-04', situacao: 'Em andamento', dias_semana: ['Segunda', 'Terça'], hora_entrada: '19:00', hora_saida: '22:30' };
+      assert.strictEqual((await admin('POST', '/api/turmas', { ...turma, curso_id: 999999 })).s, 400);
+      assert.strictEqual((await admin('POST', '/api/turmas', { ...turma, hora_entrada: '7h' })).s, 400);
+      assert.strictEqual((await doc('POST', '/api/turmas', turma)).s, 403);
+      const tr = await admin('POST', '/api/turmas', turma);
+      assert.strictEqual(tr.s, 201);
+      const tid = tr.d.id;
+      assert.strictEqual((await admin('POST', '/api/turmas', turma)).s, 409);
+      assert.strictEqual((await admin('GET', '/api/turmas')).d[0].horas_dia, 3.5); // noite: padrão do curso
+      // gerar aulas: 30h, 14h e 40h em aulas de 3,5h = 9 + 4 + 12
+      assert.strictEqual((await doc('POST', `/api/turmas/${tid}/plano/gerar`, {})).s, 403);
+      assert.deepStrictEqual((await admin('POST', `/api/turmas/${tid}/plano/gerar`, {})).d, { criadas: 25 });
+      assert.deepStrictEqual((await admin('POST', `/api/turmas/${tid}/plano/gerar`, {})).d, { criadas: 0 });
+      let p = (await admin('GET', `/api/turmas/${tid}/plano`)).d;
+      const conts = p.ucs.find((x) => x.numero === 1).conteudos;
+      assert.deepStrictEqual(conts.map((k) => [k.previstas, k.aulas.length]), [[9, 9], [4, 4], [12, 12]]);
+      assert.ok(!p.avisos.some((a) => a.nivel === 'danger'));
+      // docente sem afinidade: avisa mas aceita
+      const ap = await admin('PUT', `/api/turmas/${tid}/plano/docente`, { conteudo_id: k1, docente_id: docenteId });
+      assert.strictEqual(ap.s, 200);
+      assert.strictEqual(ap.d.avisos.length, 1);
+      assert.ok((await admin('GET', `/api/turmas/${tid}/plano`)).d.avisos.some((a) => a.nivel === 'warning' && a.texto.includes('afinidade')));
+      assert.strictEqual((await admin('PUT', `/api/turmas/${tid}/plano/docente`, { conteudo_id: k1, docente_id: 999999 })).s, 400);
+      // afinidades: docente só mexe na própria
+      assert.strictEqual((await doc('PUT', '/api/afinidades', { funcionario_id: docenteId, conteudo_id: k1, nivel: 2 })).s, 200);
+      assert.strictEqual((await doc('PUT', '/api/afinidades', { funcionario_id: coordId, conteudo_id: k1, nivel: 2 })).s, 403);
+      assert.strictEqual((await doc('PUT', '/api/afinidades', { funcionario_id: docenteId, conteudo_id: k1, nivel: 4 })).s, 400);
+      assert.strictEqual((await coord('PUT', '/api/afinidades', { funcionario_id: docenteId, conteudo_id: k2, nivel: 3 })).s, 200);
+      const af = (await coord('GET', `/api/cursos/${cursoId}/afinidades`)).d;
+      assert.deepStrictEqual(af.matriz.map((m) => [m.f, m.c, m.n]).sort(), [[docenteId, k1, 2], [docenteId, k2, 3]].sort());
+      assert.strictEqual(af.conteudos.find((k) => k.id === k3).aptos, 0);
+      assert.deepStrictEqual((await admin('PUT', `/api/turmas/${tid}/plano/docente`, { conteudo_id: k1, docente_id: docenteId })).d.avisos, []);
+      // aulas: o docente edita as suas, a coordenação edita todas
+      p = (await admin('GET', `/api/turmas/${tid}/plano`)).d;
+      const minha = p.ucs[0].conteudos[0].aulas[0].id, alheia = p.ucs[0].conteudos[2].aulas[0].id;
+      assert.strictEqual((await doc('PUT', `/api/plano/${minha}`, { planejada: 'Conceitos de eletricidade', recursos: 'Simuladores On-Line' })).s, 200);
+      assert.strictEqual((await doc('PUT', `/api/plano/${alheia}`, { planejada: 'x' })).s, 403);
+      assert.strictEqual((await coord('PUT', `/api/plano/${alheia}`, { planejada: 'Hardware', docente_id: docenteId })).s, 200);
+      assert.strictEqual((await doc('PUT', `/api/plano/${minha}`, { planejada: 'Conceitos de eletricidade', docente_id: coordId })).s, 200); // docente_id ignorado
+      assert.strictEqual((await um('SELECT docente_id d FROM plano_aulas WHERE id=?', [minha])).d, docenteId);
+      assert.strictEqual((await doc('POST', `/api/plano/${minha}/copiar`)).s, 200);
+      assert.strictEqual((await um('SELECT executada e FROM plano_aulas WHERE id=?', [minha])).e, 'Conceitos de eletricidade');
+      assert.strictEqual((await doc('POST', `/api/turmas/${tid}/plano/copiar`, {})).d.copiadas, 1); // a que a coordenação passou para ele
+      assert.strictEqual((await admin('POST', `/api/turmas/${tid}/plano/copiar`, {})).d.copiadas, 0); // nada mais pendente
+      assert.strictEqual((await coord('GET', `/api/turmas/${tid}/plano`)).s, 200);
+      // faltando uma aula, o sistema acusa que a carga não fecha
+      await admin('DELETE', `/api/plano/${alheia}`);
+      p = (await admin('GET', `/api/turmas/${tid}/plano`)).d;
+      assert.ok(p.avisos.some((a) => a.nivel === 'danger' && a.texto.includes('pede 12')));
+      assert.strictEqual((await admin('DELETE', `/api/conteudos/${k1}`)).s, 409); // há plano ligado ao conteúdo
+      assert.strictEqual((await admin('POST', `/api/turmas/${tid}/plano/aula`, { conteudo_id: k3 })).s, 201);
+      // projeto integrador
+      const pj = (await admin('GET', `/api/cursos/${cursoId}/projetos`)).d;
+      assert.deepStrictEqual([pj.ucs.length, pj.ucs[0].abrange], [1, [1, 2, 3]]);
+      const corpoPi = { titulo: 'Lan-House com software livre', problematizacao: 'Tema gerador...', desenvolvimento: '1. Grupos', sintese: 'Reflexão' };
+      assert.strictEqual((await admin('POST', `/api/ucs/${ucA.id}/projetos`, corpoPi)).s, 400); // UC 1 não é de projeto
+      const novoPi = await doc('POST', `/api/ucs/${ucPi.id}/projetos`, corpoPi);
+      assert.strictEqual(novoPi.s, 201);
+      assert.strictEqual((await doc('POST', `/api/ucs/${ucPi.id}/projetos`, { ...corpoPi, turma_id: 999999 })).s, 400);
+      assert.strictEqual((await coord('POST', `/api/ucs/${ucPi.id}/projetos`, { ...corpoPi, titulo: 'Versão da turma', turma_id: tid })).s, 201);
+      assert.strictEqual((await doc('PUT', `/api/projetos/${novoPi.d.id}`, { ...corpoPi, sintese: 'Nova síntese' })).s, 200);
+      assert.strictEqual((await doc('DELETE', `/api/projetos/${novoPi.d.id}`)).s, 403);
+      assert.strictEqual((await admin('GET', `/api/cursos/${cursoId}/projetos`)).d.projetos.length, 2);
+      // feedbacks: modelos gerais vêm prontos, docente cria o seu e não altera os gerais
+      const fb = (await doc('GET', '/api/feedbacks')).d;
+      assert.strictEqual(fb.length, 4);
+      assert.strictEqual((await doc('PUT', `/api/feedbacks/${fb[0].id}`, { tipo: 'Geral', titulo: 'x', descricao: 'y', ativo: true })).s, 403);
+      assert.strictEqual((await doc('POST', '/api/feedbacks', { tipo: 'Geral', titulo: 'Feedback geral', descricao: 'Parabéns pela [conquista].', ativo: true })).s, 201);
+      assert.strictEqual((await doc('POST', '/api/feedbacks', { tipo: 'Inexistente', titulo: 'x', descricao: 'y' })).s, 400);
+      // excluir a turma leva o plano junto
+      assert.strictEqual((await admin('DELETE', `/api/turmas/${tid}`)).s, 200);
+      assert.strictEqual(Number((await um('SELECT COUNT(*) n FROM plano_aulas')).n), 0);
+      assert.strictEqual((await admin('GET', '/api/painel')).s, 200);
+    });
   } finally {
     srv.close();
     await pool.end();

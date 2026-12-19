@@ -62,11 +62,37 @@ async function main() {
   if (!await um('SELECT id FROM documentos LIMIT 1')) {
     await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES ?', [DOCS]);
   }
+  // v1.2: novos módulos nos grupos padrão (uma única vez) e modelos de feedback iniciais
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-turmas-1.2'")) {
+    // [turmas, planos, projetos, feedbacks, afinidades]; Docente edita o que é seu (planos e afinidades nível 2)
+    const NIVEIS = { Administrador: [3, 3, 3, 3, 3], 'Coordenação': [3, 3, 3, 3, 3], Docente: [1, 2, 2, 2, 2], 'Secretaria e Apoio': [2, 1, 1, 1, 1] };
+    for (const [grupo, n] of Object.entries(NIVEIS)) {
+      const g = await um('SELECT id FROM grupos WHERE nome=?', [grupo]);
+      if (!g) continue;
+      const mods = ['turmas', 'planos', 'projetos', 'feedbacks', 'afinidades'].map((m, i) => [g.id, m, n[i]]);
+      await q('INSERT IGNORE INTO grupo_permissoes VALUES ?', [mods]);
+    }
+    if (!await um('SELECT id FROM feedbacks LIMIT 1')) {
+      const MODELOS = [
+        ['Avaliativo', 'Resultado da UC com base nos indicadores', 'Com base nos indicadores de desempenho desta UC, seu resultado foi classificado como [nível de desempenho]. Você demonstrou [pontos fortes], mas também apresentou limitações em [pontos fracos]. A avaliação considerou sua participação, entrega de atividades, domínio dos conteúdos e aplicação prática. Recomendamos revisar [conteúdo ou estratégia] para consolidar o aprendizado e garantir melhor desempenho nas próximas unidades.'],
+        ['Construtivo', 'Bom entendimento com pontos a aprimorar', 'Você demonstrou um bom entendimento dos conceitos de [conteúdo da UC], especialmente ao aplicar [exemplo de aplicação]. No entanto, observamos que há espaço para aprimorar sua abordagem em [indicador específico], principalmente ao lidar com [situação prática]. Para avançar, sugerimos revisar [recurso didático] e praticar com [estratégia de aprendizagem], o que pode fortalecer sua trajetória rumo aos objetivos de aprendizagem desta UC.'],
+        ['Formativo', 'Evolução ao longo da unidade', 'Ao longo desta unidade, você demonstrou evolução significativa em [indicador ou habilidade], especialmente ao aplicar [estratégia de aprendizagem]. Ainda que alguns pontos, como [conteúdo específico], exijam mais atenção, seu progresso é evidente. Continue utilizando os recursos disponíveis e participando ativamente das atividades, pois isso contribui diretamente para o alcance dos objetivos de aprendizagem.'],
+        ['Negativo', 'Dificuldades na assimilação', 'Durante esta UC, percebemos dificuldades na assimilação de [conteúdo ou indicador], o que impactou seu desempenho em [atividade ou avaliação]. É importante retomar os conceitos abordados em [recurso didático] e buscar apoio com o professor para esclarecer dúvidas. Acreditamos no seu potencial e estamos disponíveis para ajudá-lo a superar esses desafios e retomar sua trajetória de forma positiva.'],
+      ];
+      for (const [tipo, titulo, descricao] of MODELOS) await q('INSERT INTO feedbacks (unidade_id, tipo, titulo, descricao) VALUES (NULL,?,?,?)', [tipo, titulo, descricao]);
+    }
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-turmas-1.2')");
+  }
   const NOVOS_DOCS = [
     ['Cursos', 'Como cadastrar um curso (PO/PC)', 'Abra Cursos e UCs > Novo. Preencha identificação, carga horária total (presencial + EAD), quantidades previstas de UCs, Projetos Integradores e saídas intermediárias, e as regras de cálculo.\n\nDepois cadastre, nesta ordem: Saídas intermediárias, UCs, Conteúdos/competências e Indicadores. A tela do curso mostra conferências (soma das UCs x carga do curso, saídas x PC, conteúdos x UC).'],
     ['Cursos', 'Dias de aula, faltas e arredondamento', 'Dias = carga horária ÷ horas por dia (4h manhã/tarde, 3,5h noite, configurável no curso e depois na turma), sempre arredondado para cima para não ficar abaixo do que foi vendido.\n\nFaltas: pelo MEC o aluno reprova na UC ao passar de 25% da carga. O sistema mostra quantas horas e dias ele pode faltar. Projeto Integrador não controla frequência.\n\nArredondamento "Por conteúdo" fecha cada conteúdo em dias inteiros (pode sobrar carga, principalmente à noite); "Por UC" soma tudo e arredonda uma vez. A tolerância de excesso gera alerta quando sobra mais horas que o permitido.'],
     ['Cursos', 'Importar PO/PC com apoio de IA', 'Em Cursos e UCs > Importar PO/PC: copie o prompt, cole na IA com o texto do PO/PC, confira o JSON gerado e use Prévia (não grava) antes de Importar. Importar de novo o mesmo curso/versão atualiza sem apagar. Revise sempre: a IA pode errar números e textos.'],
   ];
+  NOVOS_DOCS.push(
+    ['Turmas', 'Turmas e Plano Coletivo (PCTD)', 'Cadastre a turma (curso, período, horas por dia, dias de aula). Na turma, o Plano Coletivo lista cada aula de cada conteúdo: gere as aulas (quantidade = carga do conteúdo ÷ horas por dia, arredondado para cima), escolha o docente de cada conteúdo e lance Aula planejada, Aula executada, Recursos e Observações. Se a executada foi igual à planejada, use Copiar planejado. O sistema confere se as aulas fecham a carga horária da UC.'],
+    ['Turmas', 'Afinidades dos docentes', 'Cada docente marca seu nível (Básico, Intermediário ou Avançado) em cada conteúdo. Nada é proibido: ao escolher o docente de um conteúdo sem afinidade, o sistema só avisa a coordenação e o docente. A coordenação enxerga onde faltam docentes aptos.'],
+    ['Turmas', 'Projeto Integrador e modelos de Feedback', 'O Projeto Integrador (problematização, desenvolvimento e síntese) fica ligado à UC de projeto do curso e vale para todas as turmas; se quiser, crie uma versão só para uma turma. Os modelos de feedback têm trechos [entre colchetes] para o docente completar; use Copiar.'],
+  );
   for (const d of NOVOS_DOCS) {
     if (!await um('SELECT id FROM documentos WHERE titulo=?', [d[1]])) await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES (?)', [d]);
   }

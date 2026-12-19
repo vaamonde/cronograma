@@ -2,6 +2,7 @@ import { h, icone, api, tentar, aviso, dataBR, definirExpiracao } from './base.j
 import { ctx, pode, cadastro, anos, feriados, documentos, ligarConsultas } from './telas.js';
 import { campos, ler } from './form.js';
 import { cursos } from './cursos.js';
+import { turmas, afinidades, feedbacks } from './docencia.js';
 import { equipe, funcionario, grupos, tabelaFerias, formFerias, envioFoto } from './equipe.js';
 
 const app = document.getElementById('app');
@@ -167,6 +168,9 @@ const MENU = [
   ['feriados', 'Feriados e Emendas', 'calendar-x', 'feriados', feriados],
   ['funcionarios', 'Docentes e Equipe', 'people', 'funcionarios', (x) => (x ? funcionario(x) : equipe())],
   ['cursos', 'Cursos e UCs', 'mortarboard', 'cursos', cursos],
+  ['turmas', 'Turmas e Plano Coletivo', 'collection', 'turmas', turmas],
+  ['afinidades', 'Afinidades', 'diagram-3', 'afinidades', afinidades],
+  ['feedbacks', 'Modelos de Feedback', 'chat-square-text', 'feedbacks', feedbacks],
   ['salas', 'Salas e Laboratórios', 'pc-display', 'salas', () => cadastro('salas')],
   ['grupos', 'Grupos e Permissões', 'shield-lock', 'acessos', grupos],
   ['aparencia', 'Aparência do Login', 'palette', 'aparencia', aparencia],

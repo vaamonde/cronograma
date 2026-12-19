@@ -17,9 +17,9 @@ function botaoExcluir(url, depois) {
 }
 
 // ---------- Edição genérica (unidades, anos, feriados, salas, documentos) ----------
-function editar(nome, reg) {
+export function editar(nome, reg) {
   const e = ctx.eu.entidades[nome];
-  const comEscopo = ['feriados', 'documentos'].includes(nome);
+  const comEscopo = ['feriados', 'documentos', 'feedbacks'].includes(nome);
   const bloqueado = !pode(nome, 2) || (comEscopo && reg && reg.unidade_id === null && !ctx.eu.usuario.todas_unidades);
   const corpo = campos(e.campos, reg || {});
   const geral = comEscopo && ctx.eu.usuario.todas_unidades ? h('div', { class: 'form-check form-switch mt-3' },

@@ -38,6 +38,8 @@ api.use(acesso.router);
 api.use(require('./rotas/sistema'));
 api.use(require('./rotas/equipe'));
 api.use(require('./rotas/cursos').router);
+api.use(require('./rotas/turmas').router);
+api.use(require('./rotas/docencia').router);
 api.use(require('./rotas/cadastros'));
 api.use((req, res) => res.status(404).json({ erro: 'Recurso não encontrado.' }));
 app.use('/api', api);

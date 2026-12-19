@@ -32,10 +32,17 @@ const urlValida = (s) => {
 
 function converter(campo, bruto) {
   const rot = campo.rotulo;
+  if (bruto === undefined && campo.inicial !== undefined && ['enum', 'set'].includes(campo.tipo)) bruto = campo.inicial; // omitido: valor padrão
   if (campo.tipo === 'bool') {
     if (bruto === undefined && campo.inicial !== undefined) return Number(campo.inicial) ? 1 : 0; // campo omitido: valor padrão
   }
   if (campo.tipo === 'bool') return bruto === true || bruto === 1 || bruto === '1' || bruto === 'true' ? 1 : 0;
+  if (campo.tipo === 'hora') {
+    const t = String(bruto ?? '').trim();
+    if (!t) { if (campo.obrig) throw new Erro(`${rot} é obrigatório.`); return null; }
+    if (!/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(t)) throw new Erro(`${rot}: use HH:MM.`);
+    return t.slice(0, 5);
+  }
   if (campo.tipo === 'set') {
     const lista = Array.isArray(bruto) ? bruto : String(bruto ?? '').split(',').filter(Boolean);
     if (lista.some((x) => !campo.opcoes.includes(x))) throw new Erro(`${rot}: opção inválida.`);

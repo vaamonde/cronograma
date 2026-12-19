@@ -6,8 +6,8 @@ const { Erro, validar, dataValida } = require('../lib/validacao');
 const { resumoAno, intervalo, PERIODOS } = require('../lib/calendario');
 const entidades = require('../entidades');
 
-const GENERICOS = ['anos', 'unidades', 'feriados', 'salas', 'documentos'];
-const COM_UNIDADE_OPCIONAL = ['feriados', 'documentos']; // unidade_id NULL = todas as unidades
+const GENERICOS = ['anos', 'unidades', 'feriados', 'salas', 'documentos', 'feedbacks'];
+const COM_UNIDADE_OPCIONAL = ['feriados', 'documentos', 'feedbacks']; // unidade_id NULL = todas as unidades
 
 // Restringe os registros à unidade da sessão
 function filtro(nome, u) {

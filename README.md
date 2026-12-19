@@ -1,4 +1,4 @@
-# Sistema de Cronogramas de Aulas - v1.1.0
+# Sistema de Cronogramas de Aulas - v1.2.0
 
 Login por unidade e os cadastros de Ano Letivo, Unidades, Feriados/Emendas, Docentes e Equipe (com grupos, permissões e férias) e Salas/Laboratórios.
 
@@ -125,3 +125,13 @@ Menu **Cursos e UCs**. Ordem de cadastro: Curso > Saídas intermediárias > UCs 
 - **Indicadores**: por UC, com conhecimentos e correlação.
 - **Importar PO/PC (JSON)**: arquivos em `public/modelos/` (modelo, exemplo do PC 316 e prompt para IA). Há prévia que não grava.
 - Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (o banco é atualizado sozinho; os grupos Administrador e Coordenação ganham os novos módulos).
+
+## Versão 1.2 - Turmas, Plano Coletivo, Projeto Integrador, Afinidades e Feedback
+
+- **Turmas** (pré-requisito do plano): curso, período, código (ex.: TEI-02-2025), horas por dia (3,5h/4h), horários, dias da semana e início.
+- **Plano Coletivo (PCTD)**: uma linha por aula, gerada a partir da carga dos conteúdos (aulas = CH ÷ horas por dia, arredondado para cima). Campos: docente, planejadas, executadas ("Executadas = planejadas" copia a coluna), recursos e observações. Vários docentes podem dividir a mesma UC. Conferências avisam quando a carga não fecha.
+  - Coordenação (nível 3) gera, atribui docentes e edita tudo; docente (nível 2) edita apenas as aulas atribuídas a ele.
+- **Projeto Integrador**: aba na página do curso; Problematização, Desenvolvimento e Síntese por UC do tipo Projeto Integrador, padrão do curso ou específico de uma turma.
+- **Afinidades**: matriz docente × conteúdo (Sem, Básico, Intermediário, Avançado). Nunca impede a alocação, apenas avisa coordenação e docente e mostra a cobertura da equipe. Cada docente altera a própria linha.
+- **Modelos de Feedback**: modelos por tipo (Avaliativo, Construtivo, Formativo, Positivo, Negativo, Geral, Outro), globais ou da unidade, com botão Copiar e destaque dos [campos].
+- Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (a migração `perm-turmas-1.2` roda uma vez e cria permissões e 4 modelos de feedback). Faça backup com `mysqldump` antes.

@@ -4,7 +4,7 @@ import { campos, ler, texto } from './form.js';
 import { lista } from './lista.js';
 import { ctx, pode } from './telas.js';
 
-const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+export const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 const ent = (n) => ctx.eu.entidades[n];
 const dec = (n) => Math.round(Number(n) * 10);
 const fmt = (n) => (n === null || n === undefined ? '' : String(Number(n)).replace('.', ','));
@@ -12,7 +12,7 @@ const COR = { Completo: 'success', Incompleto: 'danger', Excedente: 'warning', '
 const selo = (t, cor) => h('span', { class: `badge text-bg-${cor}` }, t);
 
 // Janela de edição genérica: salvar, excluir e ajustes específicos
-function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExcluir, depois, extra, secoes }) {
+export function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExcluir, depois, extra, secoes }) {
   let m;
   const fechar = () => { m.hide(); (depois || recarregar)(); };
   const corpo = secoes
@@ -128,8 +128,8 @@ function importacao() {
 async function curso(id, aba) {
   const d = await api(`/cursos/${id}/estrutura`);
   const c = d.curso;
-  const abas = [['ucs', 'UCs', 'ucs'], ['saidas', 'Saídas intermediárias', 'cursos'], ['conteudos', 'Conteúdos / competências', 'conteudos'], ['indicadores', 'Indicadores', 'indicadores']].filter((a) => pode(a[2]));
-  const corpo = { ucs: () => abaUcs(d), saidas: () => abaSaidas(d), conteudos: () => abaConteudos(d), indicadores: () => abaIndicadores(d) }[aba] || (() => abaUcs(d));
+  const abas = [['ucs', 'UCs', 'ucs'], ['saidas', 'Saídas intermediárias', 'cursos'], ['conteudos', 'Conteúdos / competências', 'conteudos'], ['indicadores', 'Indicadores', 'indicadores'], ['projetos', 'Projeto Integrador', 'projetos']].filter((a) => pode(a[2]));
+  const corpo = { ucs: () => abaUcs(d), saidas: () => abaSaidas(d), conteudos: () => abaConteudos(d), indicadores: () => abaIndicadores(d), projetos: () => abaProjetos(d) }[aba] || (() => abaUcs(d));
   const unidades = ctx.eu.usuario.todas_unidades ? await api('/publico/unidades') : [];
   const copiar = () => {
     const sel = h('select', { class: 'form-select', 'aria-label': 'Unidade de destino' }, unidades.filter((u) => u.id !== c.unidade_id).map((u) => h('option', { value: u.id }, `${u.acronimo} - ${u.nome}`)));
@@ -153,7 +153,7 @@ async function curso(id, aba) {
       h('summary', { class: 'fw-semibold' }, icone('bell'), ` Conferências do PC (${alertas.length} alerta(s), ${infos.length} informação(ões))`),
       h('ul', { class: 'mb-0 mt-2 small' }, [...alertas, ...infos].map((a) => h('li', { class: a.nivel === 'danger' ? 'text-danger' : a.nivel === 'warning' ? 'text-warning-emphasis' : 'text-muted' }, a.texto)))) : null,
     h('ul', { class: 'nav nav-pills mb-3 flex-wrap' }, abas.map(([r, t]) => h('li', { class: 'nav-item' }, h('a', { class: `nav-link ${r === aba ? 'active' : ''}`, href: `#/cursos/${c.id}/${r}` }, t)))),
-    corpo());
+    await corpo());
 }
 
 const tabela = (cabecalhos, linhas, vazio) => h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-hover align-middle bg-white cartoes' },
@@ -301,4 +301,30 @@ function abaIndicadores(d) {
   }));
   desenhar();
   return h('div', {}, sel, area);
+}
+
+// ---------- Projeto Integrador ----------
+async function abaProjetos(d) {
+  const r = await api(`/cursos/${d.curso.id}/projetos`);
+  const formProjeto = (uc, p) => {
+    const turma = { nome: 'turma_id', rotulo: 'Turma (em branco = padrão do curso, vale para todas)', tipo: 'enum', col: 12,
+      opcoes: [{ valor: '', texto: 'Padrão do curso' }, ...r.turmas.map((t) => ({ valor: t.id, texto: t.codigo }))] };
+    return editor({ titulo: p ? `Projeto - ${uc.chave}` : `Novo projeto - ${uc.chave}`, defs: [turma, ...ent('projetos').campos],
+      valores: p || {}, url: p ? `/projetos/${p.id}` : `/ucs/${uc.id}/projetos`, existe: Boolean(p), nivel: 'projetos',
+      podeExcluir: 'Excluir este projeto?' });
+  };
+  const bloco = (t, v) => (v ? h('div', { class: 'mb-2' }, h('div', { class: 'fw-semibold small text-uppercase text-muted' }, t), h('p', { class: 'pre mb-0' }, v)) : null);
+  if (!r.ucs.length) return h('p', { class: 'text-muted' }, 'Este curso não tem UC do tipo Projeto Integrador. Cadastre a UC (tipo "Projeto Integrador") na aba UCs.');
+  return h('div', {}, h('p', { class: 'small text-muted' }, 'O projeto fica ligado à UC de projeto e vale para todas as turmas. Cada docente pode ajustá-lo quando quiser; se preferir, crie uma versão só para uma turma. Etapas conforme o PO/PC: problematização, desenvolvimento e síntese.'),
+    r.ucs.map((uc) => h('div', { class: 'card mb-3' }, h('div', { class: 'card-body' },
+      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
+        h('div', { class: 'me-auto' }, h('strong', {}, uc.chave), ` ${uc.nome} · ${fmt(uc.ch)}h`,
+          h('div', { class: 'small text-muted' }, uc.abrange.length ? `Reúne as competências e conteúdos das UCs ${uc.abrange.join(', ')}` : 'Informe o correquisito da UC para ver quais UCs o projeto reúne')),
+        pode('projetos', 2) ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => formProjeto(uc, null) }, icone('plus-lg'), ' Projeto') : null),
+      r.projetos.filter((p) => p.uc_id === uc.id).map((p) => h('details', { class: 'border-top py-2' },
+        h('summary', {}, h('strong', {}, p.titulo), ' ', selo(p.turma_codigo ? `Turma ${p.turma_codigo}` : 'Padrão do curso', p.turma_codigo ? 'info' : 'primary'), ' ', p.situacao === 'Arquivado' ? selo('Arquivado', 'secondary') : null,
+          h('small', { class: 'text-muted ms-2' }, p.atualizado_por_nome ? `atualizado por ${p.atualizado_por_nome}` : '')),
+        h('div', { class: 'mt-2' }, bloco('Problematização', p.problematizacao), bloco('Desenvolvimento', p.desenvolvimento), bloco('Síntese', p.sintese), bloco('Observações', p.observacoes),
+          pode('projetos', 2) ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => formProjeto(uc, p) }, 'Editar') : null))),
+      r.projetos.some((p) => p.uc_id === uc.id) ? null : h('p', { class: 'text-muted mb-0' }, 'Nenhum projeto cadastrado.')))));
 }

@@ -1,0 +1,207 @@
+// Turmas e Plano Coletivo de Trabalho Docente (PCTD)
+const router = require('express').Router();
+const { q, um, transacao } = require('../db');
+const { exigir, auditar } = require('../auth');
+const { Erro, validar } = require('../lib/validacao');
+const { diasPara } = require('../lib/carga');
+const E = require('../entidades');
+
+const nivelDe = (u, modulo) => u.permissoes?.[modulo] || 0;
+const fk = (v) => (Number(v) > 0 ? Number(v) : null);
+
+async function turmaDe(id, u, run = q) {
+  const t = (await run('SELECT * FROM turmas WHERE id=? AND unidade_id=?', [Number(id) || 0, u.unidade_id]))[0];
+  if (!t) throw new Erro('Turma não encontrada.', 404);
+  return t;
+}
+async function docenteDaUnidade(id, unidadeId, run = q) {
+  const d = (await run(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=?
+    WHERE f.id=? AND f.ativo=1 AND f.perfil IN ('Docente','Coordenador')`, [unidadeId, id]))[0];
+  if (!d) throw new Erro('Docente inválido para esta unidade.');
+  return d;
+}
+
+// ---------- turmas ----------
+async function prepararTurma(corpo, u) {
+  const d = validar(E.turmas.campos, corpo);
+  const curso = (await q('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [d.curso_id, u.unidade_id]))[0];
+  if (!curso) throw new Erro('Curso não encontrado nesta unidade.');
+  d.horas_dia ??= Number(d.periodo === 'Noite' ? curso.horas_dia_noturno : curso.horas_dia_diurno);
+  return d;
+}
+router.get('/turmas', async (req, res) => {
+  exigir(req.u, 'turmas');
+  res.json(await q(`SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome, c.ch_total,
+    (SELECT COUNT(*) FROM plano_aulas WHERE turma_id=t.id) aulas_cadastradas
+    FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? ORDER BY t.codigo`, [req.u.unidade_id]));
+});
+router.post('/turmas', async (req, res) => {
+  exigir(req.u, 'turmas', 2);
+  const r = await q('INSERT INTO turmas SET ?', [{ ...await prepararTurma(req.body, req.u), unidade_id: req.u.unidade_id }]);
+  await auditar(req, 'incluir', 'turmas', r.insertId);
+  res.status(201).json({ id: r.insertId });
+});
+router.put('/turmas/:id', async (req, res) => {
+  exigir(req.u, 'turmas', 2);
+  const t = await turmaDe(req.params.id, req.u);
+  const d = await prepararTurma(req.body, req.u);
+  if (d.curso_id !== t.curso_id && (await um('SELECT 1 x FROM plano_aulas WHERE turma_id=? LIMIT 1', [t.id]))) {
+    throw new Erro('Esta turma já tem Plano Coletivo; não dá para trocar o curso.');
+  }
+  await q('UPDATE turmas SET ? WHERE id=?', [d, t.id]);
+  await auditar(req, 'alterar', 'turmas', t.id);
+  res.json({ id: t.id });
+});
+router.delete('/turmas/:id', async (req, res) => {
+  exigir(req.u, 'turmas', 3);
+  const t = await turmaDe(req.params.id, req.u);
+  await q('DELETE FROM turmas WHERE id=?', [t.id]); // apaga junto o Plano Coletivo da turma
+  await auditar(req, 'excluir', 'turmas', t.id);
+  res.json({ ok: true });
+});
+
+// ---------- Plano Coletivo ----------
+async function plano(turma, run = q) {
+  const curso = (await run('SELECT * FROM cursos WHERE id=?', [turma.curso_id]))[0];
+  const ucs = await run('SELECT id, numero, nome, tipo, ch FROM ucs WHERE curso_id=? ORDER BY numero', [curso.id]);
+  const conteudos = await run('SELECT k.* FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ORDER BY u.numero, k.numero', [curso.id]);
+  const aulas = await run('SELECT * FROM plano_aulas WHERE turma_id=? ORDER BY conteudo_id, numero', [turma.id]);
+  const docentes = await run(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=?
+    WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador') ORDER BY f.nome`, [turma.unidade_id]);
+  const afin = new Map((await run(`SELECT a.funcionario_id, a.conteudo_id, a.nivel FROM afinidades a JOIN conteudos k ON k.id=a.conteudo_id
+    JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=?`, [curso.id])).map((a) => [`${a.funcionario_id}-${a.conteudo_id}`, a.nivel]));
+  const nomeDoc = new Map(docentes.map((d) => [d.id, d.nome]));
+  const h = Number(turma.horas_dia);
+  const avisos = [];
+  const vazias = [];
+  for (const uc of ucs) {
+    uc.chave = `${curso.acronimo}-${uc.numero}`;
+    uc.conteudos = conteudos.filter((k) => k.uc_id === uc.id);
+    let total = 0;
+    for (const k of uc.conteudos) {
+      k.chave = `${uc.chave}-${k.numero}`;
+      k.previstas = diasPara(k.ch, h);
+      k.aulas = aulas.filter((a) => a.conteudo_id === k.id);
+      total += k.aulas.length;
+      k.docentes = [...new Set(k.aulas.map((a) => a.docente_id).filter(Boolean))];
+      k.sem_docente = k.aulas.filter((a) => !a.docente_id).length;
+      k.planejadas = k.aulas.filter((a) => a.planejada).length;
+      k.executadas = k.aulas.filter((a) => a.executada).length;
+      k.afinidades = k.docentes.map((d) => ({ docente_id: d, nome: nomeDoc.get(d) || '?', nivel: afin.get(`${d}-${k.id}`) || 0 }));
+      for (const f of k.afinidades.filter((x) => x.nivel === 0)) avisos.push({ nivel: 'warning', texto: `${k.chave}: ${f.nome} não tem afinidade registrada com este conteúdo.` });
+      if (k.aulas.length && k.aulas.length !== k.previstas) avisos.push({ nivel: 'danger', texto: `${k.chave}: ${k.aulas.length} aula(s) lançada(s); a carga de ${k.ch}h pede ${k.previstas} aula(s) de ${h}h.` });
+      if (k.sem_docente) avisos.push({ nivel: 'info', texto: `${k.chave}: ${k.sem_docente} aula(s) sem docente.` });
+    }
+    uc.aulas_total = total; uc.horas_total = total * h;
+    if (total && uc.horas_total < uc.ch) avisos.push({ nivel: 'danger', texto: `${uc.chave}: as aulas somam ${uc.horas_total}h, abaixo das ${uc.ch}h da UC.` });
+    if (!uc.conteudos.length && uc.tipo === 'Competência') vazias.push(uc.chave);
+  }
+  if (vazias.length) avisos.push({ nivel: 'info', texto: `Sem conteúdos cadastrados (nada a planejar): ${vazias.join(', ')}.` });
+  return { turma, curso, ucs, docentes, avisos };
+}
+router.get('/turmas/:id/plano', async (req, res) => {
+  exigir(req.u, 'planos');
+  res.json(await plano(await turmaDe(req.params.id, req.u)));
+});
+
+// Cria as aulas que faltam (n = carga do conteúdo ÷ horas por dia da turma, para cima)
+router.post('/turmas/:id/plano/gerar', async (req, res) => {
+  exigir(req.u, 'planos', 3);
+  const t = await turmaDe(req.params.id, req.u);
+  const so = fk(req.body?.conteudo_id);
+  const lista = await q(`SELECT k.* FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ${so ? 'AND k.id=?' : ''} ORDER BY u.numero, k.numero`, so ? [t.curso_id, so] : [t.curso_id]);
+  if (so && !lista.length) throw new Erro('Conteúdo não encontrado neste curso.', 404);
+  let criadas = 0;
+  await transacao(async (tq) => {
+    for (const k of lista) {
+      const n = diasPara(k.ch, Number(t.horas_dia));
+      const ja = new Set((await tq('SELECT numero FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [t.id, k.id])).map((x) => x.numero));
+      for (let i = 1; i <= n; i++) {
+        if (ja.has(i)) continue;
+        await tq('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, docente_id) VALUES (?,?,?,?)', [t.id, k.id, i, k.docente_id]);
+        criadas++;
+      }
+    }
+  });
+  await auditar(req, 'gerar', 'plano_aulas', t.id);
+  res.json({ criadas });
+});
+router.post('/turmas/:id/plano/aula', async (req, res) => {
+  exigir(req.u, 'planos', 3);
+  const t = await turmaDe(req.params.id, req.u);
+  const k = (await q('SELECT k.id FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE k.id=? AND u.curso_id=?', [fk(req.body?.conteudo_id), t.curso_id]))[0];
+  if (!k) throw new Erro('Conteúdo não encontrado neste curso.', 404);
+  const prox = (await q('SELECT COALESCE(MAX(numero),0)+1 n FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [t.id, k.id]))[0].n;
+  const ult = (await q('SELECT docente_id FROM plano_aulas WHERE turma_id=? AND conteudo_id=? ORDER BY numero DESC LIMIT 1', [t.id, k.id]))[0];
+  const r = await q('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, docente_id) VALUES (?,?,?,?)', [t.id, k.id, prox, ult?.docente_id ?? null]);
+  res.status(201).json({ id: r.insertId });
+});
+// Docente de um conteúdo na turma (vale para todas as aulas dele). Falta de afinidade só avisa.
+router.put('/turmas/:id/plano/docente', async (req, res) => {
+  exigir(req.u, 'planos', 3);
+  const t = await turmaDe(req.params.id, req.u);
+  const kid = fk(req.body?.conteudo_id);
+  const k = (await q('SELECT k.id, k.numero, u.numero uc FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE k.id=? AND u.curso_id=?', [kid, t.curso_id]))[0];
+  if (!k) throw new Erro('Conteúdo não encontrado neste curso.', 404);
+  const did = fk(req.body?.docente_id);
+  const avisos = [];
+  if (did) {
+    const d = await docenteDaUnidade(did, t.unidade_id);
+    const a = (await q('SELECT nivel FROM afinidades WHERE funcionario_id=? AND conteudo_id=?', [did, k.id]))[0];
+    if (!a) avisos.push(`${d.nome} não registrou afinidade com este conteúdo. A coordenação e o docente foram avisados na tela; a escolha continua valendo.`);
+    else if (a.nivel === 1) avisos.push(`${d.nome} marcou afinidade básica com este conteúdo.`);
+  }
+  await q('UPDATE plano_aulas SET docente_id=? WHERE turma_id=? AND conteudo_id=?', [did, t.id, k.id]);
+  await auditar(req, 'docente', 'plano_aulas', t.id);
+  res.json({ avisos });
+});
+
+async function aulaDe(id, u) {
+  const a = await um(`SELECT a.*, t.unidade_id FROM plano_aulas a JOIN turmas t ON t.id=a.turma_id WHERE a.id=? AND t.unidade_id=?`, [Number(id) || 0, u.unidade_id]);
+  if (!a) throw new Erro('Aula não encontrada.', 404);
+  return a;
+}
+// Nível 3 (coordenação) altera qualquer aula; nível 2 (docente) só as suas
+function podeEditarAula(u, a) {
+  const n = nivelDe(u, 'planos');
+  if (n >= 3) return true;
+  return n >= 2 && a.docente_id === u.id;
+}
+router.put('/plano/:id', async (req, res) => {
+  const a = await aulaDe(req.params.id, req.u);
+  exigir(req.u, 'planos', 2);
+  if (!podeEditarAula(req.u, a)) throw new Erro('Você só edita as aulas em que é o docente.', 403);
+  const d = validar(E.aulas.campos, req.body);
+  if (req.body?.docente_id !== undefined && nivelDe(req.u, 'planos') >= 3) {
+    d.docente_id = fk(req.body.docente_id);
+    if (d.docente_id) await docenteDaUnidade(d.docente_id, a.unidade_id);
+  }
+  await q('UPDATE plano_aulas SET ? WHERE id=?', [d, a.id]);
+  res.json({ id: a.id });
+});
+router.post('/plano/:id/copiar', async (req, res) => {
+  const a = await aulaDe(req.params.id, req.u);
+  exigir(req.u, 'planos', 2);
+  if (!podeEditarAula(req.u, a)) throw new Erro('Você só edita as aulas em que é o docente.', 403);
+  await q('UPDATE plano_aulas SET executada=planejada WHERE id=?', [a.id]);
+  res.json({ ok: true });
+});
+// "Foi como planejado": copia planejada para executada nas aulas ainda sem executada
+router.post('/turmas/:id/plano/copiar', async (req, res) => {
+  exigir(req.u, 'planos', 2);
+  const t = await turmaDe(req.params.id, req.u);
+  const so = fk(req.body?.conteudo_id);
+  const todas = nivelDe(req.u, 'planos') >= 3;
+  const r = await q(`UPDATE plano_aulas SET executada=planejada WHERE turma_id=? AND planejada IS NOT NULL AND planejada<>'' AND (executada IS NULL OR executada='')
+    ${so ? 'AND conteudo_id=?' : ''} ${todas ? '' : 'AND docente_id=?'}`, [t.id, ...(so ? [so] : []), ...(todas ? [] : [req.u.id])]);
+  res.json({ copiadas: r.affectedRows });
+});
+router.delete('/plano/:id', async (req, res) => {
+  exigir(req.u, 'planos', 3);
+  const a = await aulaDe(req.params.id, req.u);
+  await q('DELETE FROM plano_aulas WHERE id=?', [a.id]);
+  await auditar(req, 'excluir', 'plano_aulas', a.id);
+  res.json({ ok: true });
+});
+
+module.exports = { router };

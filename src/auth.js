@@ -9,6 +9,7 @@ const MODULOS = {
   anos: 'Ano Letivo', unidades: 'Unidades', feriados: 'Feriados/Emendas', funcionarios: 'Docentes e Equipe',
   salas: 'Salas e Laboratórios', documentos: 'Documentação', aparencia: 'Aparência do Login', acessos: 'Usuários e Grupos',
   cursos: 'Cursos', ucs: 'Unidades Curriculares', conteudos: 'Conteúdos e Competências', indicadores: 'Indicadores',
+  turmas: 'Turmas', planos: 'Plano Coletivo (PCTD)', projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades dos Docentes',
 };
 
 async function gerarHash(senha) {

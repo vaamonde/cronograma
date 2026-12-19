@@ -1,0 +1,196 @@
+// Turmas, Plano Coletivo (PCTD), Afinidades e Modelos de Feedback
+import { h, icone, api, tentar, aviso, modal } from './base.js';
+import { campos, ler } from './form.js';
+import { lista } from './lista.js';
+import { ctx, pode, editar } from './telas.js';
+import { editor, recarregar } from './cursos.js';
+
+const ent = (n) => ctx.eu.entidades[n];
+const fmt = (n) => (n === null || n === undefined ? '' : String(Number(n)).replace('.', ','));
+const selo = (t, cor) => h('span', { class: `badge text-bg-${cor}` }, t);
+const resumo = (t, n = 70) => { const s = String(t || ''); return s.length > n ? `${s.slice(0, n)}…` : s; };
+const hm = (t) => (t ? String(t).slice(0, 5) : '');
+
+// ---------- Turmas ----------
+export async function turmas(id, aba) {
+  return id ? plano(Number(id)) : listaTurmas();
+}
+async function formTurma(reg) {
+  const cursos = await api('/cursos');
+  const defs = ent('turmas').campos.map((x) => (x.nome === 'curso_id'
+    ? { ...x, tipo: 'enum', opcoes: cursos.filter((c) => c.situacao !== 'Encerrado' || c.id === reg?.curso_id).map((c) => ({ valor: c.id, texto: `${c.acronimo} - ${c.nome} (v${c.versao})` })) } : x));
+  return editor({ titulo: reg ? `Editar turma ${reg.codigo}` : 'Nova turma', defs, valores: reg || {}, url: reg ? `/turmas/${reg.id}` : '/turmas',
+    existe: Boolean(reg), nivel: 'turmas', podeExcluir: 'Excluir a turma apaga também o Plano Coletivo dela. Confirma?',
+    depois: () => { if (reg && !window.location.hash.endsWith(String(reg.id))) window.location.hash = '#/turmas'; recarregar(); } });
+}
+async function listaTurmas() {
+  const linhas = await api('/turmas');
+  const cols = [
+    { chave: 'codigo', rotulo: 'Turma', texto: (l) => l.codigo },
+    { chave: 'curso_nome', rotulo: 'Curso', texto: (l) => `${l.curso_acronimo} - ${l.curso_nome}` },
+    { chave: 'periodo', rotulo: 'Período', texto: (l) => l.periodo },
+    { chave: 'horas_dia', rotulo: 'Horas/dia', texto: (l) => `${fmt(l.horas_dia)}h` },
+    { chave: 'data_inicio', rotulo: 'Início', texto: (l) => (l.data_inicio ? String(l.data_inicio).slice(0, 10).split('-').reverse().join('/') : '') },
+    { chave: 'situacao', rotulo: 'Situação', texto: (l) => l.situacao },
+    { chave: 'aulas_cadastradas', rotulo: 'Aulas no plano', texto: (l) => l.aulas_cadastradas },
+  ];
+  return lista({ titulo: `Turmas - ${ctx.eu.usuario.unidade_acronimo}`, arquivo: 'turmas', colunas: cols, linhas,
+    novo: pode('turmas', 2) ? () => formTurma(null) : null, abrir: (l) => { window.location.hash = `#/turmas/${l.id}`; } });
+}
+
+// ---------- Plano Coletivo da turma ----------
+async function plano(id) {
+  const d = await api(`/turmas/${id}/plano`);
+  const t = d.turma;
+  const coord = pode('planos', 3);
+  const alertas = d.avisos.filter((a) => a.nivel !== 'info'), infos = d.avisos.filter((a) => a.nivel === 'info');
+  const sel = h('select', { class: 'form-select mw-100 w-auto mb-3', 'aria-label': 'Filtrar UC', onchange: () => desenhar() },
+    h('option', { value: '' }, 'Todas as UCs'), d.ucs.filter((u) => u.conteudos.length).map((u) => h('option', { value: u.id }, `${u.chave} - ${resumo(u.nome)}`)));
+  const area = h('div');
+  const nomeDoc = (i) => d.docentes.find((x) => x.id === i)?.nome || '';
+  const aulaForm = (k, a) => {
+    const defs = [...(coord ? [{ nome: 'docente_id', rotulo: 'Docente', tipo: 'enum', col: 12,
+      opcoes: [{ valor: '', texto: 'A definir' }, ...d.docentes.map((x) => ({ valor: x.id, texto: x.nome }))] }] : []), ...ent('aulas').campos];
+    return editor({ titulo: `Aula ${a.numero}/${k.previstas} - ${k.chave} ${k.nome}`, defs, valores: a, url: `/plano/${a.id}`, existe: true, nivel: 'planos',
+      extra: (f) => h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary mt-3', onclick: () => { f.elements.executada.value = f.elements.planejada.value; } },
+        icone('clipboard-check'), ' Executada = planejada') });
+  };
+  const gerar = (conteudo_id) => tentar(async () => {
+    const r = await api(`/turmas/${t.id}/plano/gerar`, { method: 'POST', body: conteudo_id ? { conteudo_id } : {} });
+    aviso(r.criadas ? `${r.criadas} aula(s) criada(s).` : 'Nenhuma aula nova: o plano já está completo.');
+    recarregar();
+  });
+  const copiar = (conteudo_id) => tentar(async () => {
+    const r = await api(`/turmas/${t.id}/plano/copiar`, { method: 'POST', body: conteudo_id ? { conteudo_id } : {} });
+    aviso(`${r.copiadas} aula(s) marcada(s) como executadas conforme o planejado.`);
+    recarregar();
+  });
+  const trocarDocente = (k, valor) => tentar(async () => {
+    const r = await api(`/turmas/${t.id}/plano/docente`, { method: 'PUT', body: { conteudo_id: k.id, docente_id: valor } });
+    r.avisos.forEach((x) => aviso(x, 'warning'));
+    recarregar();
+  });
+  const desenhar = () => area.replaceChildren(...d.ucs.filter((u) => u.conteudos.length && (!sel.value || String(u.id) === sel.value)).map((u) => {
+    const fecha = u.aulas_total === 0 ? null : u.horas_total >= Number(u.ch);
+    return h('div', { class: 'card mb-3' }, h('div', { class: 'card-body' },
+      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
+        h('div', { class: 'me-auto' }, h('strong', {}, u.chave), ` ${u.nome}`),
+        h('span', { class: 'small' }, `${u.aulas_total} aula(s) × ${fmt(t.horas_dia)}h = ${fmt(u.horas_total)}h de ${fmt(u.ch)}h`),
+        fecha === null ? selo('Sem aulas', 'secondary') : selo(fecha ? 'Fecha a carga' : 'Abaixo da carga', fecha ? 'success' : 'danger')),
+      u.conteudos.map((k) => h('details', { class: 'border-top py-2', open: Boolean(sel.value) },
+        h('summary', {}, h('strong', {}, k.chave), ` ${k.nome} · ${fmt(k.ch)}h`, ' ',
+          selo(`${k.aulas.length}/${k.previstas} aulas`, k.aulas.length === k.previstas ? 'success' : k.aulas.length ? 'danger' : 'secondary'), ' ',
+          h('small', { class: 'text-muted' }, `planejadas ${k.planejadas}, executadas ${k.executadas}`),
+          k.docentes.length ? h('small', { class: 'ms-2' }, k.docentes.map(nomeDoc).join(', ')) : null,
+          k.afinidades.some((a) => a.nivel === 0) ? h('span', { class: 'ms-2', title: 'Docente sem afinidade registrada com este conteúdo' }, selo('sem afinidade', 'warning')) : null),
+        h('div', { class: 'd-flex flex-wrap gap-2 align-items-center my-2' },
+          coord ? h('select', { class: 'form-select form-select-sm w-auto', 'aria-label': `Docente de ${k.chave}`, onchange: (ev) => trocarDocente(k, ev.target.value)(ev) },
+            h('option', { value: '' }, 'Docente a definir'), d.docentes.map((x) => h('option', { value: x.id, selected: k.docentes.length === 1 && k.docentes[0] === x.id }, x.nome))) : null,
+          coord && !k.aulas.length ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: gerar(k.id) }, icone('magic'), ` Gerar ${k.previstas} aulas`) : null,
+          coord && k.aulas.length ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: tentar(async () => { await api(`/turmas/${t.id}/plano/aula`, { method: 'POST', body: { conteudo_id: k.id } }); recarregar(); }) }, icone('plus-lg'), ' Aula') : null,
+          pode('planos', 2) && k.aulas.length ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: copiar(k.id) }, icone('clipboard-check'), ' Executadas = planejadas') : null),
+        k.aulas.length ? h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-hover align-middle bg-white cartoes mb-0' },
+          h('thead', {}, h('tr', {}, ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'].map((x) => h('th', {}, x)))),
+          h('tbody', {}, k.aulas.map((a) => h('tr', { role: 'button', onclick: () => aulaForm(k, a) },
+            [`${a.numero}/${k.previstas}`, resumo(a.planejada, 60), resumo(a.executada, 60), resumo(a.recursos, 40), resumo(a.observacoes, 40), nomeDoc(a.docente_id)]
+              .map((v, i) => h('td', { 'data-r': ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'][i] }, v))))))) : h('p', { class: 'text-muted small mb-0' }, 'Sem aulas lançadas.')))));
+  }));
+  desenhar();
+  return h('section', {},
+    h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
+      h('a', { href: '#/turmas', class: 'btn btn-sm btn-outline-secondary' }, icone('arrow-left'), ' Turmas'),
+      h('h1', { class: 'h4 mb-0 me-auto' }, `${t.codigo} - Plano Coletivo`),
+      pode('turmas', 2) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => formTurma(t) }, icone('pencil-square'), ' Dados da turma') : null,
+      coord ? h('button', { class: 'btn btn-primary', onclick: gerar(null) }, icone('magic'), ' Gerar aulas que faltam') : null,
+      pode('planos', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: copiar(null) }, icone('clipboard-check'), ' Executadas = planejadas') : null),
+    h('p', { class: 'text-muted' }, [`${d.curso.acronimo} - ${d.curso.nome}`, t.periodo, `${fmt(t.horas_dia)}h por dia`, t.dias_semana.replaceAll(',', ', '),
+      t.hora_entrada ? `${hm(t.hora_entrada)} às ${hm(t.hora_saida)}` : '', t.situacao].filter(Boolean).join(' · ')),
+    alertas.length || infos.length ? h('details', { class: 'card card-body mb-3', open: alertas.length > 0 },
+      h('summary', { class: 'fw-semibold' }, icone('bell'), ` Conferências (${alertas.length} alerta(s), ${infos.length} informação(ões))`),
+      h('ul', { class: 'mb-0 mt-2 small' }, [...alertas, ...infos].map((a) => h('li', { class: a.nivel === 'danger' ? 'text-danger' : a.nivel === 'warning' ? 'text-warning-emphasis' : 'text-muted' }, a.texto)))) : null,
+    sel, area);
+}
+
+// ---------- Afinidades ----------
+const NIVEIS = ['Sem afinidade', 'Básico', 'Intermediário', 'Avançado'];
+const COR_N = ['light', 'info', 'primary', 'success'];
+export async function afinidades(cursoId, visao = 'matriz') {
+  const cursos = await api('/cursos');
+  if (!cursos.length) return h('p', { class: 'text-muted' }, 'Cadastre um curso, suas UCs e conteúdos para registrar afinidades.');
+  const id = Number(cursoId) || cursos[0].id;
+  const d = await api(`/cursos/${id}/afinidades`);
+  const nivel = (f, k) => d.matriz.find((m) => m.f === f && m.c === k)?.n || 0;
+  const salvar = async (f, k, n) => {
+    await api('/afinidades', { method: 'PUT', body: { funcionario_id: f, conteudo_id: k, nivel: n } });
+    const i = d.matriz.findIndex((m) => m.f === f && m.c === k);
+    if (i >= 0) d.matriz.splice(i, 1);
+    if (n) d.matriz.push({ f, c: k, n });
+    const ko = d.conteudos.find((x) => x.id === k); ko.aptos = d.matriz.filter((m) => m.c === k).length;
+  };
+  const edita = (f) => d.pode_todos || (pode('afinidades', 2) && f === d.eu);
+  const cursoSel = h('select', { class: 'form-select mw-100 w-auto', 'aria-label': 'Curso', onchange: (ev) => { window.location.hash = `#/afinidades/${ev.target.value}/${visao}`; } },
+    cursos.map((c) => h('option', { value: c.id, selected: c.id === id }, `${c.acronimo} - ${c.nome} (v${c.versao})`)));
+  const abas = h('ul', { class: 'nav nav-pills' }, [['matriz', 'Matriz da equipe'], ['docente', 'Por docente']].map(([r, t]) =>
+    h('li', { class: 'nav-item' }, h('a', { class: `nav-link ${visao === r ? 'active' : ''}`, href: `#/afinidades/${id}/${r}` }, t))));
+  const legenda = h('p', { class: 'small text-muted' }, 'Afinidade não proíbe ninguém de lecionar: serve para avisar o docente e a coordenação e facilitar a alocação. Níveis: ',
+    NIVEIS.slice(1).map((n, i) => selo(n, COR_N[i + 1])), '. Na matriz, clique na célula para mudar o nível.');
+  let corpo;
+  if (!d.conteudos.length) corpo = h('p', { class: 'text-muted' }, 'Este curso ainda não tem conteúdos cadastrados.');
+  else if (visao === 'docente') {
+    const lista = d.docentes.filter((x) => d.pode_todos || x.id === d.eu);
+    const docSel = h('select', { class: 'form-select mw-100 w-auto mb-3', 'aria-label': 'Docente', onchange: () => desenhar() },
+      lista.map((x) => h('option', { value: x.id, selected: x.id === d.eu }, x.nome)));
+    const area = h('div');
+    const desenhar = () => {
+      const f = Number(docSel.value);
+      area.replaceChildren(...d.ucs.filter((u) => d.conteudos.some((k) => k.uc_id === u.id)).map((u) => h('div', { class: 'card mb-3' }, h('div', { class: 'card-body' },
+        h('div', { class: 'mb-2' }, h('strong', {}, u.chave), ` ${u.nome}`),
+        d.conteudos.filter((k) => k.uc_id === u.id).map((k) => h('div', { class: 'd-flex flex-wrap gap-2 align-items-center border-top py-2' },
+          h('div', { class: 'me-auto' }, `${k.numero}. ${k.nome}`, h('span', { class: 'small text-muted ms-2' }, `${k.aptos} docente(s) apto(s)`)),
+          h('select', { class: 'form-select form-select-sm w-auto', 'aria-label': `Afinidade com ${k.nome}`, disabled: !edita(f),
+            onchange: tentar(async (ev) => { await salvar(f, k.id, Number(ev.target.value)); aviso('Afinidade salva.'); desenhar(); }) },
+            NIVEIS.map((n, i) => h('option', { value: i, selected: nivel(f, k.id) === i }, n)))))))));
+    };
+    corpo = lista.length ? h('div', {}, docSel, area) : h('p', { class: 'text-muted' }, 'Você não está na lista de docentes desta unidade.');
+    if (lista.length) desenhar();
+  } else {
+    const ucs = d.ucs.filter((u) => d.conteudos.some((k) => k.uc_id === u.id));
+    const cel = (f, k) => {
+      const b = h('button', { type: 'button', class: 'btn btn-sm w-100 py-0', disabled: !edita(f), 'aria-label': `${k.nome}` });
+      const pinta = () => { const n = nivel(f, k.id); b.className = `btn btn-sm w-100 py-0 btn-${n ? COR_N[n] : 'outline-secondary'}`; b.textContent = ['·', 'B', 'I', 'A'][n]; b.title = NIVEIS[n]; };
+      b.onclick = tentar(async () => { await salvar(f, k.id, (nivel(f, k.id) + 1) % 4); pinta(); const c = document.getElementById(`apt${k.id}`); if (c) { c.textContent = k.aptos; c.className = k.aptos ? '' : 'text-danger fw-bold'; } });
+      pinta();
+      return h('td', { class: 'text-center p-0' }, b);
+    };
+    corpo = h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-bordered bg-white align-middle mb-0 text-nowrap' },
+      h('thead', {}, h('tr', {}, h('th', { rowspan: 2, class: 'position-sticky start-0 bg-white' }, 'Docente'),
+        ucs.map((u) => h('th', { colspan: d.conteudos.filter((k) => k.uc_id === u.id).length, class: 'text-center', title: u.nome }, u.chave))),
+      h('tr', {}, ucs.flatMap((u) => d.conteudos.filter((k) => k.uc_id === u.id).map((k) => h('th', { class: 'text-center small fw-normal', title: k.nome, style: 'min-width:3.2rem' }, `${u.numero}.${k.numero}`))))),
+      h('tbody', {}, d.docentes.map((f) => h('tr', {}, h('th', { class: `position-sticky start-0 bg-white ${f.id === d.eu ? 'text-primary' : ''}` }, f.nome),
+        ucs.flatMap((u) => d.conteudos.filter((k) => k.uc_id === u.id).map((k) => cel(f.id, k)))))),
+      h('tfoot', {}, h('tr', {}, h('th', { class: 'position-sticky start-0 bg-white' }, 'Docentes aptos'),
+        ucs.flatMap((u) => d.conteudos.filter((k) => k.uc_id === u.id).map((k) => h('td', { class: 'text-center' }, h('span', { id: `apt${k.id}`, class: k.aptos ? '' : 'text-danger fw-bold' }, k.aptos))))))));
+  }
+  return h('section', {}, h('h1', { class: 'h4' }, 'Afinidades dos docentes'),
+    h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3' }, cursoSel, abas), legenda, corpo);
+}
+
+// ---------- Modelos de Feedback ----------
+const marcar = (texto) => String(texto).split(/(\[[^\]]+\])/).map((p) => (/^\[[^\]]+\]$/.test(p) ? h('mark', { class: 'px-1' }, p) : p));
+export async function feedbacks() {
+  const lista = await api('/feedbacks');
+  const tipos = [...new Set(lista.map((f) => f.tipo))];
+  const sel = h('select', { class: 'form-select mw-100 w-auto', 'aria-label': 'Tipo', onchange: () => desenhar() }, h('option', { value: '' }, 'Todos os tipos'), tipos.map((t) => h('option', { value: t }, t)));
+  const area = h('div', { class: 'row g-3' });
+  const desenhar = () => area.replaceChildren(...lista.filter((f) => !sel.value || f.tipo === sel.value).map((f) => h('div', { class: 'col-12 col-lg-6' },
+    h('div', { class: `card h-100 ${f.ativo ? '' : 'opacity-50'}` }, h('div', { class: 'card-body d-flex flex-column' },
+      h('div', { class: 'd-flex gap-2 align-items-center mb-2' }, h('strong', { class: 'me-auto' }, f.titulo), selo(f.tipo, 'primary'), f.unidade_id === null ? selo('Geral', 'secondary') : null, f.ativo ? null : selo('Inativo', 'dark')),
+      h('p', { class: 'mb-3' }, marcar(f.descricao)),
+      h('div', { class: 'mt-auto d-flex gap-2' },
+        h('button', { class: 'btn btn-sm btn-primary', onclick: tentar(async () => { await navigator.clipboard.writeText(f.descricao); aviso('Texto copiado. Complete os trechos entre [colchetes].'); }) }, icone('clipboard'), ' Copiar'),
+        h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => editar('feedbacks', f) }, pode('feedbacks', 2) ? 'Editar' : 'Ver')))))));
+  desenhar();
+  return h('section', {}, h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3' }, h('h1', { class: 'h4 mb-0 me-auto' }, 'Modelos de Feedback'), sel,
+    pode('feedbacks', 2) ? h('button', { class: 'btn btn-primary', onclick: () => editar('feedbacks') }, icone('plus-lg'), ' Novo modelo') : null),
+  h('p', { class: 'small text-muted' }, 'Modelos para o feedback do Sistema SS. Os trechos entre [colchetes] são para o docente completar antes de lançar.'), lista.length ? area : h('p', { class: 'text-muted' }, 'Nenhum modelo.'));
+}

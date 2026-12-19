@@ -246,3 +246,75 @@ CREATE TABLE IF NOT EXISTS indicadores (
   FOREIGN KEY (uc_id) REFERENCES ucs(id) ON DELETE CASCADE,
   FOREIGN KEY (conteudo_id) REFERENCES conteudos(id) ON DELETE SET NULL
 );
+
+-- ===== Versão 1.2: Turmas, Plano Coletivo, Projeto Integrador, Feedback e Afinidades =====
+CREATE TABLE IF NOT EXISTS turmas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  curso_id INT NOT NULL,
+  codigo VARCHAR(40) NOT NULL,
+  codigo_oferta VARCHAR(30),
+  periodo VARCHAR(10) NOT NULL,
+  horas_dia DECIMAL(3,1) NOT NULL,
+  hora_entrada TIME, hora_intervalo TIME, hora_saida TIME,
+  data_inicio DATE,
+  dias_semana VARCHAR(40) NOT NULL DEFAULT 'Segunda,Terça,Quarta,Quinta,Sexta',
+  situacao VARCHAR(20) NOT NULL DEFAULT 'Planejada',
+  observacoes TEXT,
+  UNIQUE (unidade_id, codigo),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT,
+  FOREIGN KEY (curso_id) REFERENCES cursos(id) ON DELETE RESTRICT
+);
+
+-- Plano Coletivo de Trabalho Docente (PCTD): uma linha por aula de cada conteúdo da turma
+CREATE TABLE IF NOT EXISTS plano_aulas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  turma_id INT NOT NULL,
+  conteudo_id INT NOT NULL,
+  numero INT NOT NULL,
+  docente_id INT NULL,
+  planejada TEXT, executada TEXT,
+  recursos VARCHAR(500), observacoes VARCHAR(1000),
+  UNIQUE (turma_id, conteudo_id, numero),
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE,
+  FOREIGN KEY (conteudo_id) REFERENCES conteudos(id) ON DELETE RESTRICT,
+  FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE SET NULL
+);
+
+-- Projeto Integrador: um padrão por UC de projeto (turma_id NULL) e, se quiser, versões por turma
+CREATE TABLE IF NOT EXISTS projetos_integradores (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  uc_id INT NOT NULL,
+  turma_id INT NULL,
+  titulo VARCHAR(200) NOT NULL,
+  situacao VARCHAR(20) NOT NULL DEFAULT 'Ativo',
+  problematizacao TEXT, desenvolvimento TEXT, sintese TEXT,
+  observacoes VARCHAR(2000),
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  atualizado_por INT NULL,
+  FOREIGN KEY (uc_id) REFERENCES ucs(id) ON DELETE CASCADE,
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE,
+  FOREIGN KEY (atualizado_por) REFERENCES funcionarios(id) ON DELETE SET NULL
+);
+
+-- Modelos de feedback (unidade_id NULL = todas as unidades)
+CREATE TABLE IF NOT EXISTS feedbacks (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NULL,
+  tipo VARCHAR(30) NOT NULL,
+  titulo VARCHAR(120) NOT NULL,
+  descricao TEXT NOT NULL,
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+);
+
+-- Afinidade do docente com cada conteúdo: 1 Básico, 2 Intermediário, 3 Avançado (sem linha = sem afinidade)
+CREATE TABLE IF NOT EXISTS afinidades (
+  funcionario_id INT NOT NULL,
+  conteudo_id INT NOT NULL,
+  nivel TINYINT NOT NULL,
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (funcionario_id, conteudo_id),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (conteudo_id) REFERENCES conteudos(id) ON DELETE CASCADE
+);

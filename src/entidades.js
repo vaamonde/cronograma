@@ -163,6 +163,54 @@ module.exports = {
       c('observacoes', 'Observações', 'area', { max: 1000, col: 6 }),
     ],
   },
+
+  // ---- v1.2 ----
+  turmas: {
+    tabela: 'turmas', titulo: 'Turmas', ordem: 'codigo', escopo: 'unidade_id',
+    campos: [
+      c('codigo', 'Turma', 'texto', { obrig: true, max: 40, lista: true, col: 4, dica: 'Ex.: TEI-02-2025' }),
+      c('codigo_oferta', 'Código da oferta', 'texto', { max: 30, col: 4, lista: true }),
+      c('curso_id', 'Curso', 'int', { obrig: true, col: 4, min: 1, maxv: 2147483647 }), // lista montada na tela
+      c('periodo', 'Período', 'enum', { obrig: true, lista: true, col: 3, opcoes: ['Manhã', 'Tarde', 'Noite'] }),
+      c('horas_dia', 'Horas por dia de aula', 'dec', { col: 3, min: 1, maxv: 12, lista: true, dica: 'Em branco: usa 4h (manhã/tarde) ou 3,5h (noite) do curso.' }),
+      c('data_inicio', 'Início do curso', 'data', { col: 3, lista: true }),
+      c('situacao', 'Situação', 'enum', { obrig: true, lista: true, col: 3, inicial: 'Planejada', opcoes: ['Planejada', 'Em andamento', 'Encerrada'] }),
+      c('hora_entrada', 'Entrada', 'hora', { col: 4 }),
+      c('hora_intervalo', 'Intervalo', 'hora', { col: 4 }),
+      c('hora_saida', 'Saída', 'hora', { col: 4 }),
+      c('dias_semana', 'Dias de aula', 'set', { obrig: true, col: 12, inicial: 'Segunda,Terça,Quarta,Quinta,Sexta', opcoes: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'] }),
+      c('observacoes', 'Observações', 'area', { max: 3000 }),
+    ],
+  },
+  aulas: { // Plano Coletivo: campos editados pelo docente
+    tabela: 'plano_aulas', titulo: 'Aula', ordem: 'numero',
+    campos: [
+      c('planejada', 'Aula planejada', 'area', { max: 5000 }),
+      c('executada', 'Aula executada', 'area', { max: 5000 }),
+      c('recursos', 'Recursos necessários', 'area', { max: 500 }),
+      c('observacoes', 'Observações', 'area', { max: 1000 }),
+    ],
+  },
+  projetos: {
+    tabela: 'projetos_integradores', titulo: 'Projeto Integrador', ordem: 'titulo',
+    campos: [
+      c('titulo', 'Título do projeto', 'texto', { obrig: true, max: 200, lista: true, col: 8 }),
+      c('situacao', 'Situação', 'enum', { obrig: true, lista: true, col: 4, inicial: 'Ativo', opcoes: ['Ativo', 'Arquivado'] }),
+      c('problematizacao', 'Problematização (tema gerador, contexto e situação-problema)', 'area', { max: 20000 }),
+      c('desenvolvimento', 'Desenvolvimento (plano de trabalho e etapas)', 'area', { max: 20000 }),
+      c('sintese', 'Síntese (avaliação, resultados e produto final)', 'area', { max: 20000 }),
+      c('observacoes', 'Observações', 'area', { max: 2000 }),
+    ],
+  },
+  feedbacks: {
+    tabela: 'feedbacks', titulo: 'Modelos de Feedback', ordem: 'tipo, titulo',
+    campos: [
+      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 4, opcoes: ['Avaliativo', 'Construtivo', 'Formativo', 'Positivo', 'Negativo', 'Geral', 'Outro'] }),
+      c('titulo', 'Título do modelo', 'texto', { obrig: true, max: 120, lista: true, col: 8 }),
+      c('descricao', 'Texto do feedback', 'area', { obrig: true, max: 5000, dica: 'Use [colchetes] onde o docente deve completar: [conteúdo da UC], [indicador]...' }),
+      c('ativo', 'Ativo', 'bool', { inicial: 1 }),
+    ],
+  },
   // Funcionários tem rotas próprias (unidades, jornada, acesso e férias)
   funcionarios: {
     tabela: 'funcionarios', titulo: 'Docentes e Equipe',

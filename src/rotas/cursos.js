@@ -76,6 +76,8 @@ async function estrutura(curso, run = q) {
   const saidas = await run('SELECT * FROM saidas_intermediarias WHERE curso_id=? ORDER BY ordem', [curso.id]);
   const ucs = await run('SELECT * FROM ucs WHERE curso_id=? ORDER BY numero', [curso.id]);
   const conteudos = await run(`SELECT x.* FROM conteudos x JOIN ucs p ON p.id=x.uc_id WHERE p.curso_id=? ORDER BY x.uc_id, x.numero`, [curso.id]);
+  const cob = new Map((await run('SELECT a.conteudo_id, COUNT(*) n FROM afinidades a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? GROUP BY a.conteudo_id', [curso.id])).map((x) => [x.conteudo_id, x.n]));
+  for (const k of conteudos) k.cobertura = cob.get(k.id) ?? 0;
   const indicadores = await run(`SELECT x.* FROM indicadores x JOIN ucs p ON p.id=x.uc_id WHERE p.curso_id=? ORDER BY x.uc_id, x.numero`, [curso.id]);
   const avisos = [];
   const add = (nivel, texto) => avisos.push({ nivel, texto });
@@ -114,6 +116,8 @@ async function estrutura(curso, run = q) {
     }
     if (!s.ucs.length) add('info', `Saída ${s.ordem} (${s.nome}) ainda não tem UCs associadas.`);
   }
+  const semApto = conteudos.filter((k) => k.cobertura === 0).length;
+  if (semApto) add('info', `${semApto} conteúdo(s) sem nenhum docente com afinidade (veja Afinidades).`);
   return { curso, saidas, ucs, conteudos, indicadores, avisos };
 }
 
