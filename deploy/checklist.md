@@ -24,7 +24,8 @@
 - Em Situação permitir personalização e criação de novos situações;
 
 7) Turmas e Plano Coletivo;
-- Em Situação permitir personalização e criação de novos situações;.
+- Em Situação permitir personalização e criação de novos situações;
+- Criar um campo com a quantidade de alunos da turma do ínicio do curso.
 
 8) Afinidades;
 - Em análise.
