@@ -1,6 +1,7 @@
 import { h, icone, api, tentar, aviso, dataBR, definirExpiracao } from './base.js';
 import { ctx, pode, cadastro, anos, feriados, documentos, ligarConsultas } from './telas.js';
 import { campos, ler } from './form.js';
+import { cursos } from './cursos.js';
 import { equipe, funcionario, grupos, tabelaFerias, formFerias, envioFoto } from './equipe.js';
 
 const app = document.getElementById('app');
@@ -165,6 +166,7 @@ const MENU = [
   ['unidades', 'Unidades', 'building', 'unidades', () => cadastro('unidades')],
   ['feriados', 'Feriados e Emendas', 'calendar-x', 'feriados', feriados],
   ['funcionarios', 'Docentes e Equipe', 'people', 'funcionarios', (x) => (x ? funcionario(x) : equipe())],
+  ['cursos', 'Cursos e UCs', 'mortarboard', 'cursos', cursos],
   ['salas', 'Salas e Laboratórios', 'pc-display', 'salas', () => cadastro('salas')],
   ['grupos', 'Grupos e Permissões', 'shield-lock', 'acessos', grupos],
   ['aparencia', 'Aparência do Login', 'palette', 'aparencia', aparencia],
@@ -175,13 +177,13 @@ let conteudo, menu, vez = 0;
 
 async function rota() {
   if (!ctx.eu || !conteudo) return;
-  const [nome = 'painel', param] = window.location.hash.replace(/^#\/?/, '').split('/');
+  const [nome = 'painel', param, extra] = window.location.hash.replace(/^#\/?/, '').split('/');
   const item = MENU.find((m) => m[0] === nome && (!m[3] || pode(m[3]))) || MENU[0];
   menu.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.r === item[0]));
   window.bootstrap.Offcanvas.getInstance(menu.parentElement)?.hide();
   const minha = ++vez;
   try {
-    const tela = await item[4](param);
+    const tela = await item[4](param, extra);
     if (minha === vez) conteudo.replaceChildren(tela);
   } catch (e) { aviso(e.message, 'danger'); }
 }

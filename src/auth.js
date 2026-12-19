@@ -8,6 +8,7 @@ const scrypt = promisify(crypto.scrypt);
 const MODULOS = {
   anos: 'Ano Letivo', unidades: 'Unidades', feriados: 'Feriados/Emendas', funcionarios: 'Docentes e Equipe',
   salas: 'Salas e Laboratórios', documentos: 'Documentação', aparencia: 'Aparência do Login', acessos: 'Usuários e Grupos',
+  cursos: 'Cursos', ucs: 'Unidades Curriculares', conteudos: 'Conteúdos e Competências', indicadores: 'Indicadores',
 };
 
 async function gerarHash(senha) {
@@ -83,7 +84,7 @@ async function exigirLogin(req, res, next) {
   next();
 }
 
-const pode = (u, modulo, nivel) => (u.permissoes[modulo] || 0) >= nivel;
+const pode = (u, modulo, nivel = 1) => (u.permissoes[modulo] || 0) >= nivel;
 const exigir = (u, modulo, nivel = 1) => {
   if (!pode(u, modulo, nivel)) throw new Erro('Você não tem permissão para esta ação.', 403);
 };

@@ -36,3 +36,22 @@ test('datas e links', () => {
   assert.ok(!dataValida('2026-02-30'));
   assert.ok(!urlValida('javascript:alert(1)'));
 });
+
+test('carga horária: dias, faltas e correquisitos', () => {
+  const { calcularUc, normalizarCorrequisito, formatarCorrequisito, diasPara } = require('../src/lib/carga');
+  const curso = { acronimo: 'TEI', horas_dia_diurno: 4, horas_dia_noturno: 3.5, frequencia_minima: 75, arredondamento: 'Por conteúdo' };
+  assert.strictEqual(diasPara(84, 3.5), 24);
+  assert.strictEqual(diasPara(14, 4), 4); // nunca abaixo da carga do PC
+  const k = calcularUc({ numero: 1, ch: 84, controla_frequencia: 1 }, [{ ch: 30 }, { ch: 14 }, { ch: 40 }], curso);
+  assert.deepStrictEqual([k.chave, k.dias_diurno, k.dias_noturno, k.excesso_noturno, k.situacao], ['TEI-1', 22, 25, 3.5, 'Completo']);
+  const porUc = calcularUc({ numero: 1, ch: 84, controla_frequencia: 1 }, [{ ch: 30 }, { ch: 14 }, { ch: 40 }], { ...curso, arredondamento: 'Por UC' });
+  assert.deepStrictEqual([porUc.dias_diurno, porUc.dias_noturno], [21, 24]);
+  assert.deepStrictEqual([k.limite_falta_h, k.limite_falta_dias_diurno, k.limite_falta_dias_noturno], [21, 5, 6]);
+  assert.strictEqual(calcularUc({ numero: 2, ch: 24, controla_frequencia: 1 }, [{ ch: 20 }], curso).situacao, 'Incompleto');
+  assert.strictEqual(calcularUc({ numero: 2, ch: 24, controla_frequencia: 1 }, [{ ch: 25 }], curso).situacao, 'Excedente');
+  assert.strictEqual(normalizarCorrequisito('1, 2 e 3', 4), '1,2,3');
+  assert.strictEqual(normalizarCorrequisito('Nenhum', 4), '');
+  assert.strictEqual(normalizarCorrequisito('1-4, 9', 10), '1,2,3,4,9');
+  assert.strictEqual(normalizarCorrequisito('4', 4), null);
+  assert.strictEqual(formatarCorrequisito('9,10,11'), '9, 10 e 11');
+});

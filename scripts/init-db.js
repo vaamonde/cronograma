@@ -14,7 +14,7 @@ const GRUPOS = {
   'Recepção': ['Consulta', { feriados: 1, salas: 1 }],
 };
 const DOCS = [
-  ['Primeiros passos', 'Ordem de cadastro', '1. Unidades (a primeira é pedida no primeiro acesso)\n2. Ano letivo\n3. Feriados, emendas, férias e reuniões\n4. Salas e laboratórios\n5. Docentes e equipe (com jornada, unidades e acesso)\n\nConfira os alertas no Painel.'],
+  ['Primeiros passos', 'Ordem de cadastro', '1. Unidades (a primeira é pedida no primeiro acesso)\n2. Ano letivo\n3. Feriados, emendas, férias e reuniões\n4. Salas e laboratórios\n5. Docentes e equipe (com jornada, unidades e acesso)\n6. Cursos (saídas intermediárias, UCs, conteúdos e indicadores)\n\nConfira os alertas no Painel.'],
   ['Calendário', 'Como lançar férias ou recesso', 'Abra Feriados e Emendas > Período. Informe a data inicial, a final, o tipo, a descrição e os períodos sem aula. Fins de semana são ignorados (sábado entra se o período Sábado estiver marcado).'],
   ['Calendário', 'Como são calculados os dias úteis', 'Segunda a sexta, descontando os lançamentos da unidade em cada período (manhã, tarde, noite). Semanas são as semanas de segunda a domingo com dias no mês.'],
   ['Equipe', 'Férias dos docentes', 'O docente solicita em Meu perfil. A coordenação aprova em Docentes e Equipe (há um alerta no Painel).'],
@@ -48,8 +48,27 @@ async function main() {
       await q('INSERT INTO grupo_permissoes VALUES ?', [Object.entries(perms).map(([m, n]) => [insertId, m, n])]);
     }
   }
+  // v1.1: novos módulos entram nos grupos padrão uma única vez (não desfaz ajustes feitos depois)
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-cursos-1.1'")) {
+    const NOVOS = { Administrador: 3, 'Coordenação': 3, Docente: 1, 'Secretaria e Apoio': 1 };
+    for (const [grupo, nivel] of Object.entries(NOVOS)) {
+      const g = await um('SELECT id FROM grupos WHERE nome=?', [grupo]);
+      if (!g) continue;
+      const mods = ['cursos', 'ucs', 'conteudos', 'indicadores'].map((m) => [g.id, m, nivel]);
+      await q('INSERT IGNORE INTO grupo_permissoes VALUES ?', [mods]);
+    }
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-cursos-1.1')");
+  }
   if (!await um('SELECT id FROM documentos LIMIT 1')) {
     await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES ?', [DOCS]);
+  }
+  const NOVOS_DOCS = [
+    ['Cursos', 'Como cadastrar um curso (PO/PC)', 'Abra Cursos e UCs > Novo. Preencha identificação, carga horária total (presencial + EAD), quantidades previstas de UCs, Projetos Integradores e saídas intermediárias, e as regras de cálculo.\n\nDepois cadastre, nesta ordem: Saídas intermediárias, UCs, Conteúdos/competências e Indicadores. A tela do curso mostra conferências (soma das UCs x carga do curso, saídas x PC, conteúdos x UC).'],
+    ['Cursos', 'Dias de aula, faltas e arredondamento', 'Dias = carga horária ÷ horas por dia (4h manhã/tarde, 3,5h noite, configurável no curso e depois na turma), sempre arredondado para cima para não ficar abaixo do que foi vendido.\n\nFaltas: pelo MEC o aluno reprova na UC ao passar de 25% da carga. O sistema mostra quantas horas e dias ele pode faltar. Projeto Integrador não controla frequência.\n\nArredondamento "Por conteúdo" fecha cada conteúdo em dias inteiros (pode sobrar carga, principalmente à noite); "Por UC" soma tudo e arredonda uma vez. A tolerância de excesso gera alerta quando sobra mais horas que o permitido.'],
+    ['Cursos', 'Importar PO/PC com apoio de IA', 'Em Cursos e UCs > Importar PO/PC: copie o prompt, cole na IA com o texto do PO/PC, confira o JSON gerado e use Prévia (não grava) antes de Importar. Importar de novo o mesmo curso/versão atualiza sem apagar. Revise sempre: a IA pode errar números e textos.'],
+  ];
+  for (const d of NOVOS_DOCS) {
+    if (!await um('SELECT id FROM documentos WHERE titulo=?', [d[1]])) await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES (?)', [d]);
   }
   if (!await um('SELECT id FROM funcionarios WHERE sistema=1')) {
     // Senha inicial "admin": o sistema obriga a troca no primeiro acesso

@@ -1,0 +1,304 @@
+// Cursos, saídas intermediárias, UCs, conteúdos/competências e indicadores
+import { h, icone, api, tentar, aviso, modal } from './base.js';
+import { campos, ler, texto } from './form.js';
+import { lista } from './lista.js';
+import { ctx, pode } from './telas.js';
+
+const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+const ent = (n) => ctx.eu.entidades[n];
+const dec = (n) => Math.round(Number(n) * 10);
+const fmt = (n) => (n === null || n === undefined ? '' : String(Number(n)).replace('.', ','));
+const COR = { Completo: 'success', Incompleto: 'danger', Excedente: 'warning', 'Sem conteúdos': 'secondary' };
+const selo = (t, cor) => h('span', { class: `badge text-bg-${cor}` }, t);
+
+// Janela de edição genérica: salvar, excluir e ajustes específicos
+function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExcluir, depois, extra, secoes }) {
+  let m;
+  const fechar = () => { m.hide(); (depois || recarregar)(); };
+  const corpo = secoes
+    ? secoes.map(([t, nomes, aberta]) => h('details', { class: 'mb-3', open: aberta },
+      h('summary', { class: 'fw-semibold mb-2' }, t), campos(defs.filter((c) => nomes.includes(c.nome)), valores)))
+    : campos(defs, valores);
+  const lugarExtra = h('div');
+  const form = h('form', { onsubmit: tentar(async () => {
+    await api(url, { method: existe ? 'PUT' : 'POST', body: ler(form, defs) });
+    aviso('Salvo.');
+    fechar();
+  }) }, h('fieldset', { disabled: !pode(nivel, 2) }, corpo, lugarExtra,
+    h('div', { class: 'd-flex gap-2 justify-content-end mt-4' },
+      existe && podeExcluir && pode(nivel, 3) ? h('button', { type: 'button', class: 'btn btn-outline-danger me-auto', onclick: tentar(async () => {
+        if (!window.confirm(podeExcluir)) return;
+        await api(url, { method: 'DELETE' });
+        aviso('Registro excluído.');
+        fechar();
+      }) }, icone('trash'), ' Excluir') : null,
+      h('button', { class: 'btn btn-primary' }, 'Salvar'))));
+  if (extra) lugarExtra.replaceWith(extra(form));
+  m = modal(titulo, form, { largo: true });
+  return form;
+}
+
+// ---------- Lista de cursos ----------
+export async function cursos(id, aba) {
+  return id ? curso(Number(id), aba || 'ucs') : listaCursos();
+}
+
+async function listaCursos() {
+  const e = ent('cursos');
+  const linhas = await api('/cursos');
+  const cols = [
+    { chave: 'acronimo', rotulo: 'Acrônimo', texto: (l) => `${l.acronimo} (v${l.versao})` },
+    { chave: 'nome', rotulo: 'Curso', texto: (l) => l.nome },
+    { chave: 'tipo', rotulo: 'Tipo', texto: (l) => l.tipo },
+    { chave: 'situacao', rotulo: 'Situação', texto: (l) => l.situacao },
+    { chave: 'ch_total', rotulo: 'CH total', texto: (l) => `${fmt(l.ch_total)}h` },
+    { chave: 'ch_presencial', rotulo: 'Presencial / EAD', texto: (l) => `${fmt(l.ch_presencial)}h / ${fmt(l.ch_ead)}h` },
+    { chave: 'ucs_cadastradas', rotulo: 'UCs', texto: (l) => `${l.ucs_cadastradas}${l.qtd_ucs === null ? '' : ` de ${l.qtd_ucs}`}` },
+    { chave: 'pi_cadastrados', rotulo: 'PIs', texto: (l) => `${l.pi_cadastrados}${l.qtd_pi === null ? '' : ` de ${l.qtd_pi}`}` },
+    { chave: 'saidas_cadastradas', rotulo: 'Saídas', texto: (l) => `${l.saidas_cadastradas}${l.qtd_saidas === null ? '' : ` de ${l.qtd_saidas}`}` },
+  ];
+  const novo = () => formCurso(null, e);
+  return lista({
+    titulo: `Cursos - ${ctx.eu.usuario.unidade_acronimo}`, arquivo: 'cursos', colunas: cols, linhas,
+    novo: pode('cursos', 2) ? novo : null, abrir: (l) => { window.location.hash = `#/cursos/${l.id}`; },
+    extras: [pode('cursos', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: importacao }, icone('upload'), ' Importar PO/PC (JSON)') : null],
+  });
+}
+
+const SECOES_CURSO = [
+  ['Identificação', ['nome', 'acronimo', 'versao', 'tipo', 'situacao', 'formato_oferta'], true],
+  ['Carga horária e estrutura', ['ch_total', 'ch_presencial', 'ch_ead', 'qtd_ucs', 'qtd_pi', 'qtd_saidas'], true],
+  ['Regras de cálculo (dias, faltas e arredondamento)', ['horas_dia_diurno', 'horas_dia_noturno', 'frequencia_minima', 'arredondamento', 'tolerancia_excesso'], true],
+  ['Dados do Plano de Curso', ['numero_plano', 'ficha_tecnica', 'cbo', 'area_negocio', 'subarea', 'eixo', 'resolucao', 'vigencia_inicio', 'escolaridade_minima', 'estagio', 'curso_experimental'], false],
+  ['Textos do PC', ['requisitos_acesso', 'perfil_profissional', 'perfil_docente', 'instalacoes', 'observacoes'], false],
+];
+function formCurso(reg, e = ent('cursos')) {
+  const form = editor({
+    titulo: reg ? `Editar curso ${reg.acronimo}` : 'Novo curso', defs: e.campos, valores: reg || {}, url: reg ? `/cursos/${reg.id}` : '/cursos',
+    existe: Boolean(reg), nivel: 'cursos', secoes: SECOES_CURSO,
+    podeExcluir: 'Excluir o curso apaga também UCs, conteúdos, indicadores e saídas dele. Confirma?',
+    depois: () => { if (reg && !window.location.hash.endsWith(String(reg.id))) window.location.hash = '#/cursos'; recarregar(); },
+  });
+  // presencial = total - EAD, enquanto o usuário não digitar outro valor
+  const { ch_total: t, ch_ead: ea, ch_presencial: p } = form.elements;
+  const calc = () => { if (t.value) p.value = fmt(dec(t.value) / 10 - dec(ea.value || 0) / 10).replace(',', '.'); };
+  t.addEventListener('input', calc); ea.addEventListener('input', calc);
+  return form;
+}
+
+// ---------- Importação de PO/PC ----------
+function importacao() {
+  const area = h('textarea', { class: 'form-control font-monospace', rows: 10, placeholder: 'Cole aqui o JSON do curso (formato cronograma-curso/1)', 'aria-label': 'JSON do curso' });
+  const saida = h('div', { class: 'mt-3' });
+  const arquivo = h('input', { type: 'file', class: 'form-control', accept: '.json,application/json', 'aria-label': 'Arquivo JSON', onchange: (ev) => {
+    const f = ev.target.files[0];
+    if (f) f.text().then((t) => { area.value = t; });
+  } });
+  const enviar = (simular) => tentar(async () => {
+    let doc;
+    try { doc = JSON.parse(area.value); } catch { throw new Error('O texto não é um JSON válido.'); }
+    const r = await api(`/cursos/importar${simular ? '?simular=1' : ''}`, { method: 'POST', body: doc });
+    const x = r.resumo;
+    saida.replaceChildren(
+      h('div', { class: `alert alert-${simular ? 'info' : 'success'}` },
+        `${simular ? 'Prévia (nada foi gravado): ' : 'Importado: '}curso ${x.curso}, ${x.saidas} saída(s), ${x.ucs} UC(s), ${x.conteudos} conteúdo(s), ${x.indicadores} indicador(es).`),
+      r.avisos.length ? h('ul', { class: 'small' }, r.avisos.map((a) => h('li', {}, a.texto))) : null);
+    if (!simular) { aviso('Importação concluída.'); recarregar(); }
+  });
+  const copiarPrompt = tentar(async () => {
+    const r = await fetch('/modelos/prompt-ia.txt');
+    await navigator.clipboard.writeText(await r.text());
+    aviso('Prompt copiado. Cole na IA junto com o texto do PO/PC.');
+  });
+  const m = modal('Importar PO/PC (JSON)', h('div', {},
+    h('p', { class: 'small text-muted' }, 'Use uma IA para converter o texto do PO/PC neste formato, confira a prévia e importe. Importar de novo o mesmo curso/versão atualiza os dados, sem apagar nada. Descrições e textos entram exatamente como estiverem no arquivo.'),
+    h('div', { class: 'd-flex flex-wrap gap-2 mb-2' },
+      h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: copiarPrompt }, icone('clipboard'), ' Copiar prompt para a IA'),
+      h('a', { class: 'btn btn-sm btn-outline-secondary', href: '/modelos/modelo-curso.json', download: 'modelo-curso.json' }, icone('download'), ' Modelo de JSON'),
+      h('a', { class: 'btn btn-sm btn-outline-secondary', href: '/modelos/exemplo-316-seguranca-cibernetica.json', download: 'exemplo-316.json' }, icone('download'), ' Exemplo (PC 316)')),
+    arquivo, h('div', { class: 'mt-2' }, area),
+    h('div', { class: 'd-flex gap-2 justify-content-end mt-2' },
+      h('button', { type: 'button', class: 'btn btn-outline-primary', onclick: enviar(true) }, 'Prévia (não grava)'),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: enviar(false) }, 'Importar')),
+    saida), { largo: true });
+  return m;
+}
+
+// ---------- Tela de um curso ----------
+async function curso(id, aba) {
+  const d = await api(`/cursos/${id}/estrutura`);
+  const c = d.curso;
+  const abas = [['ucs', 'UCs', 'ucs'], ['saidas', 'Saídas intermediárias', 'cursos'], ['conteudos', 'Conteúdos / competências', 'conteudos'], ['indicadores', 'Indicadores', 'indicadores']].filter((a) => pode(a[2]));
+  const corpo = { ucs: () => abaUcs(d), saidas: () => abaSaidas(d), conteudos: () => abaConteudos(d), indicadores: () => abaIndicadores(d) }[aba] || (() => abaUcs(d));
+  const unidades = ctx.eu.usuario.todas_unidades ? await api('/publico/unidades') : [];
+  const copiar = () => {
+    const sel = h('select', { class: 'form-select', 'aria-label': 'Unidade de destino' }, unidades.filter((u) => u.id !== c.unidade_id).map((u) => h('option', { value: u.id }, `${u.acronimo} - ${u.nome}`)));
+    const m = modal('Copiar curso para outra unidade', h('div', {}, h('p', { class: 'small' }, 'Copia o curso com saídas, UCs, conteúdos e indicadores. Os docentes habilitados não são copiados.'), sel,
+      h('div', { class: 'text-end mt-3' }, h('button', { class: 'btn btn-primary', onclick: tentar(async () => {
+        await api(`/cursos/${c.id}/copiar`, { method: 'POST', body: { unidade_id: Number(sel.value) } });
+        aviso('Curso copiado. Troque de unidade para vê-lo.'); m.hide();
+      }) }, 'Copiar'))));
+  };
+  const alertas = d.avisos.filter((a) => a.nivel !== 'info');
+  const infos = d.avisos.filter((a) => a.nivel === 'info');
+  return h('section', {},
+    h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
+      h('a', { href: '#/cursos', class: 'btn btn-sm btn-outline-secondary' }, icone('arrow-left'), ' Cursos'),
+      h('h1', { class: 'h4 mb-0 me-auto' }, `${c.acronimo} - ${c.nome}`),
+      pode('cursos', 2) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => formCurso(c) }, icone('pencil-square'), ' Dados do curso') : null,
+      pode('cursos', 2) && unidades.length > 1 ? h('button', { class: 'btn btn-outline-secondary', onclick: copiar }, icone('copy'), ' Copiar') : null),
+    h('p', { class: 'text-muted' }, [c.tipo, `versão ${c.versao}`, c.situacao, `${fmt(c.ch_total)}h (${fmt(c.ch_presencial)}h presencial + ${fmt(c.ch_ead)}h EAD)`,
+      `${fmt(c.horas_dia_diurno)}h/dia manhã e tarde, ${fmt(c.horas_dia_noturno)}h/dia noite`, `frequência mínima ${c.frequencia_minima}%`, `arredonda ${c.arredondamento.toLowerCase()}`].join(' · ')),
+    alertas.length || infos.length ? h('details', { class: 'card card-body mb-3', open: alertas.length > 0 },
+      h('summary', { class: 'fw-semibold' }, icone('bell'), ` Conferências do PC (${alertas.length} alerta(s), ${infos.length} informação(ões))`),
+      h('ul', { class: 'mb-0 mt-2 small' }, [...alertas, ...infos].map((a) => h('li', { class: a.nivel === 'danger' ? 'text-danger' : a.nivel === 'warning' ? 'text-warning-emphasis' : 'text-muted' }, a.texto)))) : null,
+    h('ul', { class: 'nav nav-pills mb-3 flex-wrap' }, abas.map(([r, t]) => h('li', { class: 'nav-item' }, h('a', { class: `nav-link ${r === aba ? 'active' : ''}`, href: `#/cursos/${c.id}/${r}` }, t)))),
+    corpo());
+}
+
+const tabela = (cabecalhos, linhas, vazio) => h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-hover align-middle bg-white cartoes' },
+  h('thead', {}, h('tr', {}, cabecalhos.map((t) => h('th', {}, t)))),
+  h('tbody', {}, linhas.length ? linhas : h('tr', {}, h('td', { colspan: cabecalhos.length, class: 'text-muted' }, vazio)))));
+const linha = (cabecalhos, celulas, abrir) => h('tr', { role: abrir ? 'button' : null, onclick: abrir }, celulas.map((v, i) => h('td', { 'data-r': cabecalhos[i] }, v)));
+
+// ---------- Saídas intermediárias ----------
+function abaSaidas(d) {
+  const cab = ['Ordem', 'Certificado', 'CH no PC', 'UCs', 'CH das UCs', 'Conferência'];
+  const abrir = (s) => editor({ titulo: s ? `Saída ${s.ordem}` : 'Nova saída intermediária', defs: ent('saidas').campos,
+    valores: s || { ordem: d.saidas.length + 1 }, url: s ? `/saidas/${s.id}` : `/cursos/${d.curso.id}/saidas`, existe: Boolean(s), nivel: 'cursos',
+    podeExcluir: 'Excluir esta saída? As UCs ficam sem saída associada.' });
+  return h('div', {},
+    pode('cursos', 2) ? h('button', { class: 'btn btn-primary mb-3', onclick: () => abrir(null) }, icone('plus-lg'), ' Nova saída') : null,
+    h('p', { class: 'small text-muted' }, 'Cada saída é um certificado de qualificação entregue ao concluir suas UCs (incluindo o Projeto Integrador). Associe as UCs na edição de cada UC.'),
+    tabela(cab, d.saidas.map((s) => linha(cab, [s.ordem, s.nome, s.ch_prevista === null ? '' : `${fmt(s.ch_prevista)}h`, s.ucs.join(', ') || '-', `${fmt(s.ch_ucs)}h`,
+      !s.ucs.length ? selo('Sem UCs', 'secondary') : s.ch_prevista !== null && s.ch_ucs !== Number(s.ch_prevista) ? selo('Diverge do PC', 'warning') : selo('OK', 'success')], () => abrir(s))),
+    'Nenhuma saída intermediária cadastrada.'));
+}
+
+// ---------- UCs ----------
+function calculoAoVivo(form, c) {
+  const alvo = h('div', { class: 'alert alert-light border small mt-3 mb-0' });
+  const atualizar = () => {
+    const ch = Number(String(form.elements.ch.value).replace(',', '.'));
+    if (!ch) { alvo.textContent = 'Informe a carga horária para ver o cálculo.'; return; }
+    const dias = (p) => Math.ceil(dec(ch) / dec(p));
+    const lim = Math.floor(dec(ch) * (100 - c.frequencia_minima) / 100) / 10;
+    const f = (p) => Math.floor(dec(lim) / dec(p));
+    alvo.textContent = `${dias(c.horas_dia_diurno)} dias de ${fmt(c.horas_dia_diurno)}h (manhã/tarde) · ${dias(c.horas_dia_noturno)} dias de ${fmt(c.horas_dia_noturno)}h (noite). `
+      + `Pode faltar até ${fmt(lim)}h (${f(c.horas_dia_diurno)} dias diurnos ou ${f(c.horas_dia_noturno)} noturnos); acima disso reprova por falta.`;
+  };
+  form.elements.ch.addEventListener('input', atualizar);
+  atualizar();
+  return alvo;
+}
+function formUc(d, uc) {
+  const c = d.curso;
+  const defs = ent('ucs').campos.map((x) => (x.nome === 'saida_id'
+    ? { ...x, tipo: 'enum', opcoes: [{ valor: '', texto: 'Nenhuma' }, ...d.saidas.map((s) => ({ valor: s.id, texto: `${s.ordem} - ${s.nome}` }))] } : x));
+  const proximo = (d.ucs.at(-1)?.numero ?? 0) + 1;
+  const form = editor({ titulo: uc ? `Editar UC ${uc.numero}` : 'Nova unidade curricular', defs, valores: uc || { numero: proximo },
+    url: uc ? `/ucs/${uc.id}` : `/cursos/${c.id}/ucs`, existe: Boolean(uc), nivel: 'ucs',
+    podeExcluir: 'Excluir a UC apaga seus conteúdos e indicadores. Confirma?', extra: (f) => calculoAoVivo(f, c) });
+  const t = form.elements.tipo;
+  t.addEventListener('change', () => { form.elements.controla_frequencia.checked = t.value !== 'Projeto Integrador' && t.value !== 'Palestra/Evento'; });
+  return form;
+}
+function abaUcs(d) {
+  const cab = ['Chave', 'UC', 'CH', 'Dias (manhã-tarde / noite)', 'Pode faltar', 'Correquisito', 'Saída', 'Indic.', 'Conteúdos'];
+  const saida = (id) => d.saidas.find((s) => s.id === id)?.ordem ?? '';
+  return h('div', {},
+    pode('ucs', 2) ? h('button', { class: 'btn btn-primary mb-3', onclick: () => formUc(d, null) }, icone('plus-lg'), ' Nova UC') : null,
+    h('p', { class: 'small text-muted' }, `Dias = carga horária ÷ horas por dia, arredondado para cima. "Pode faltar" usa ${100 - d.curso.frequencia_minima}% da carga (MEC): acima disso o aluno reprova por falta na UC.`),
+    tabela(cab, d.ucs.map((u) => linha(cab, [u.calculo.chave,
+      h('div', {}, u.nome, u.tipo !== 'Competência' ? h('div', { class: 'small text-muted' }, u.tipo) : null),
+      `${fmt(u.ch)}h${u.ch_ead ? ` (${fmt(u.ch_ead)}h EAD)` : ''}`,
+      `${u.calculo.dias_diurno} / ${u.calculo.dias_noturno}`,
+      u.calculo.limite_falta_h === null ? 'Só menção' : `${fmt(u.calculo.limite_falta_h)}h (${u.calculo.limite_falta_dias_diurno} / ${u.calculo.limite_falta_dias_noturno} dias)`,
+      u.correquisito_texto, saida(u.saida_id), `${u.indicadores_cadastrados}${u.qtd_indicadores === null ? '' : `/${u.qtd_indicadores}`}`,
+      selo(u.calculo.situacao, COR[u.calculo.situacao])], () => formUc(d, u))), 'Nenhuma UC cadastrada.'));
+}
+
+// ---------- Conteúdos / competências ----------
+function formConteudo(d, uc, k) {
+  const defs = ent('conteudos').campos.map((x) => (x.nome === 'docente_id'
+    ? { ...x, tipo: 'enum', opcoes: [{ valor: '', texto: 'A definir' }, ...(d.docentes || []).map((p) => ({ valor: p.id, texto: p.nome }))] } : x));
+  const outros = d.conteudos.filter((x) => x.uc_id === uc.id && x.id !== k?.id);
+  const somaOutros = outros.reduce((s, x) => s + dec(x.ch), 0);
+  const saldo = Math.max(0, (dec(uc.ch) - somaOutros) / 10);
+  const form = editor({ titulo: k ? `Editar conteúdo ${uc.calculo.chave}-${k.numero}` : `Novo conteúdo - ${uc.calculo.chave}`, defs,
+    valores: k || { ch: saldo || '' }, url: k ? `/conteudos/${k.id}` : `/ucs/${uc.id}/conteudos`, existe: Boolean(k), nivel: 'conteudos',
+    podeExcluir: 'Excluir este conteúdo? Os indicadores ligados a ele ficam sem conteúdo.',
+    extra: (f) => {
+      const alvo = h('div', { class: 'alert alert-light border small mt-3 mb-0' });
+      const atualizar = () => {
+        const total = (somaOutros + dec(f.elements.ch.value || 0)) / 10;
+        const dif = (dec(total) - dec(uc.ch)) / 10;
+        alvo.textContent = `UC de ${fmt(uc.ch)}h; com este conteúdo os conteúdos somam ${fmt(total)}h. `
+          + (dif < 0 ? `Faltam ${fmt(-dif)}h: a soma nunca pode ficar abaixo da carga do PC.` : dif > 0 ? `Excede em ${fmt(dif)}h.` : 'Fecha exatamente a carga da UC.');
+      };
+      f.elements.ch.addEventListener('input', atualizar);
+      atualizar();
+      return alvo;
+    } });
+  return form;
+}
+function abaConteudos(d) {
+  const c = d.curso;
+  const comp = d.ucs.filter((u) => u.tipo !== 'Palestra/Evento');
+  const nomeDoc = (id) => d.docentes?.find((p) => p.id === id)?.nome || '';
+  const sel = h('select', { class: 'form-select w-auto mb-3', 'aria-label': 'Filtrar UC', onchange: () => desenhar() },
+    h('option', { value: '' }, 'Todas as UCs'), comp.map((u) => h('option', { value: u.id }, `${u.calculo.chave} - ${u.nome.slice(0, 70)}`)));
+  const area = h('div');
+  const desenhar = () => area.replaceChildren(...comp.filter((u) => !sel.value || String(u.id) === sel.value).map((u) => {
+    const k = u.calculo, lst = d.conteudos.filter((x) => x.uc_id === u.id);
+    const cab = ['Chave', 'Conteúdo / competência', 'CH', 'Dias manhã/tarde', 'Dias noite', 'Docente'];
+    return h('div', { class: 'card mb-3' }, h('div', { class: 'card-body' },
+      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
+        h('div', { class: 'me-auto' }, h('strong', {}, k.chave), ` ${u.nome}`),
+        selo(k.situacao, COR[k.situacao]), h('span', { class: 'small' }, `${fmt(k.soma_conteudos)}h de ${fmt(u.ch)}h`),
+        pode('conteudos', 2) ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => formConteudo(d, u, null) }, icone('plus-lg'), ' Conteúdo') : null),
+      h('p', { class: 'small text-muted mb-2' },
+        `Dias necessários (${c.arredondamento.toLowerCase()}): ${k.dias_diurno} manhã/tarde, ${k.dias_noturno} noite. `
+        + `Arredondando por conteúdo: ${k.por_conteudo.diurno}/${k.por_conteudo.noturno}; por UC: ${k.por_uc.diurno}/${k.por_uc.noturno}. `
+        + `Sobra no turno da noite: ${fmt(k.excesso_noturno)}h.`),
+      tabela(cab, lst.map((x) => {
+        const kk = calcularConteudo(x, c);
+        return linha(cab, [`${k.chave}-${x.numero}`, x.nome, `${fmt(x.ch)}h`, kk.d, kk.n, nomeDoc(x.docente_id)], () => formConteudo(d, u, x));
+      }), 'Sem conteúdos.')));
+  }));
+  desenhar();
+  return h('div', {}, sel, area);
+}
+function calcularConteudo(x, c) {
+  return { d: Math.ceil(dec(x.ch) / dec(c.horas_dia_diurno)), n: Math.ceil(dec(x.ch) / dec(c.horas_dia_noturno)) };
+}
+
+// ---------- Indicadores ----------
+function formIndicador(d, uc, i) {
+  const defs = ent('indicadores').campos.map((x) => (x.nome === 'conteudo_id'
+    ? { ...x, tipo: 'enum', opcoes: [{ valor: '', texto: 'Toda a UC' }, ...d.conteudos.filter((k) => k.uc_id === uc.id).map((k) => ({ valor: k.id, texto: `${k.numero} - ${k.nome}` }))] } : x));
+  return editor({ titulo: i ? `Indicador ${i.numero} - ${uc.calculo.chave}` : `Novo indicador - ${uc.calculo.chave}`, defs, valores: i || {},
+    url: i ? `/indicadores/${i.id}` : `/ucs/${uc.id}/indicadores`, existe: Boolean(i), nivel: 'indicadores', podeExcluir: 'Excluir este indicador?' });
+}
+function abaIndicadores(d) {
+  const comp = d.ucs.filter((u) => u.tipo !== 'Palestra/Evento');
+  const sel = h('select', { class: 'form-select w-auto mb-3', 'aria-label': 'Filtrar UC', onchange: () => desenhar() },
+    h('option', { value: '' }, 'Todas as UCs'), comp.map((u) => h('option', { value: u.id }, `${u.calculo.chave} - ${u.nome.slice(0, 70)}`)));
+  const area = h('div');
+  const desenhar = () => area.replaceChildren(...comp.filter((u) => !sel.value || String(u.id) === sel.value).map((u) => {
+    const lst = d.indicadores.filter((x) => x.uc_id === u.id);
+    return h('div', { class: 'card mb-3' }, h('div', { class: 'card-body' },
+      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
+        h('div', { class: 'me-auto' }, h('strong', {}, u.calculo.chave), ` ${u.nome}`),
+        selo(`${lst.length}${u.qtd_indicadores === null ? '' : ` de ${u.qtd_indicadores}`} indicador(es)`, u.qtd_indicadores !== null && lst.length !== u.qtd_indicadores ? 'warning' : 'success'),
+        pode('indicadores', 2) ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => formIndicador(d, u, null) }, icone('plus-lg'), ' Indicador') : null),
+      lst.length ? lst.map((i) => h('details', { class: 'border-top py-2' },
+        h('summary', {}, h('strong', {}, `${i.numero}. `), i.descricao, i.correlacao ? h('small', { class: 'text-muted' }, ` (correlação: ${i.correlacao})`) : null),
+        i.conteudo_id ? h('p', { class: 'small text-muted mb-1 mt-2' }, `Conteúdo: ${d.conteudos.find((k) => k.id === i.conteudo_id)?.nome || ''}`) : null,
+        h('p', { class: 'pre mt-2 mb-2' }, i.conhecimentos || 'Sem conhecimentos informados.'),
+        pode('indicadores', 2) ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => formIndicador(d, u, i) }, 'Editar') : null))
+        : h('p', { class: 'text-muted mb-0' }, 'Nenhum indicador.')));
+  }));
+  desenhar();
+  return h('div', {}, sel, area);
+}

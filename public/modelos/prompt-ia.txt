@@ -1,0 +1,106 @@
+Você vai converter o texto de um PO/PC (Plano de Curso Senac) em um JSON para importar no sistema de Cronogramas.
+
+REGRAS
+1. Responda APENAS com o JSON (sem explicações, sem ```).
+2. Use exatamente o formato do modelo abaixo ("formato": "cronograma-curso/1").
+3. NÃO altere, resuma ou corrija nomes de curso, descrições de UC e textos de indicadores: copie literalmente do documento.
+4. Cargas horárias em horas (número, ponto decimal). Datas em AAAA-MM-DD.
+5. "tipo" da UC: "Competência", "Projeto Integrador", "Palestra/Evento" ou "Outra". Projeto Integrador: "controla_frequencia": false.
+6. "correquisito": números das UCs separados por vírgula ("1, 2 e 3") ou "Nenhum".
+7. "saidas": uma por qualificação/certificado intermediário, com "ordem" 1..n. Em cada UC, "saida" = ordem da saída a que ela pertence.
+8. "indicadores": um por item numerado da UC ("1. Planeja..."), na ordem do documento. Em "conhecimentos", faça um RESUMO numerado dos grandes tópicos de CONHECIMENTOS da UC (ex.: "1. Arquiteturas de redes\n2. Cabeamento"), repetido em cada indicador. Deixe "correlacao" vazia se o documento não disser quais tópicos se ligam ao indicador.
+9. "habilidades" e "atitudes": um item por linha, texto literal. Bibliografia: uma referência por linha.
+10. Não invente conteúdos (partes da UC por docente): omita "conteudos" se o documento não trouxer.
+11. O sistema calcula dias de aula, limite de faltas e totais: não os informe.
+
+MODELO
+{
+ "formato": "cronograma-curso/1",
+ "curso": {
+  "nome": "Nome do curso exatamente como no PC",
+  "acronimo": "ACR",
+  "versao": "1",
+  "tipo": "Habilitação Técnica",
+  "situacao": "Em cadastro",
+  "formato_oferta": "Presencial",
+  "ch_total": 1000,
+  "ch_ead": 0,
+  "qtd_ucs": 16,
+  "qtd_pi": 3,
+  "qtd_saidas": 3,
+  "numero_plano": "",
+  "ficha_tecnica": "",
+  "cbo": "",
+  "area_negocio": "",
+  "subarea": "",
+  "eixo": "",
+  "resolucao": "",
+  "vigencia_inicio": "AAAA-MM-DD",
+  "escolaridade_minima": "",
+  "estagio": "Não tem",
+  "curso_experimental": false,
+  "horas_dia_diurno": 4,
+  "horas_dia_noturno": 3.5,
+  "frequencia_minima": 75,
+  "arredondamento": "Por conteúdo",
+  "tolerancia_excesso": 3.5,
+  "requisitos_acesso": "",
+  "perfil_profissional": "",
+  "perfil_docente": "",
+  "instalacoes": ""
+ },
+ "saidas": [
+  {
+   "ordem": 1,
+   "nome": "Nome da qualificação (certificado)",
+   "ch_prevista": 300
+  }
+ ],
+ "ucs": [
+  {
+   "numero": 1,
+   "tipo": "Competência",
+   "ch": 96,
+   "ch_ead": 0,
+   "nome": "Descrição da UC exatamente como no PO/PC",
+   "saida": 1,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 2,
+   "controla_frequencia": true,
+   "perfil_docente": "",
+   "apresentacao": "",
+   "habilidades": "",
+   "atitudes": "",
+   "bibliografia_basica": "",
+   "bibliografia_complementar": "",
+   "conteudos": [
+    {
+     "numero": 1,
+     "nome": "Conteúdo / competência",
+     "ch": 96,
+     "descricao": ""
+    }
+   ],
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Texto do indicador",
+     "conteudo": 1,
+     "conhecimentos": "1. Tópico\n2. Tópico",
+     "correlacao": "1, 2"
+    }
+   ]
+  },
+  {
+   "numero": 2,
+   "tipo": "Projeto Integrador",
+   "ch": 20,
+   "nome": "Projeto Integrador ...",
+   "saida": 1,
+   "correquisito": "1",
+   "controla_frequencia": false
+  }
+ ]
+}
+
+TEXTO DO PO/PC A CONVERTER:

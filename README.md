@@ -1,4 +1,4 @@
-# Sistema de Cronogramas de Aulas - v1.0.1
+# Sistema de Cronogramas de Aulas - v1.1.0
 
 Login por unidade e os cadastros de Ano Letivo, Unidades, Feriados/Emendas, Docentes e Equipe (com grupos, permissões e férias) e Salas/Laboratórios.
 
@@ -114,3 +114,14 @@ O `admin` só pode ser bloqueado ou desativado por outro administrador geral.
 ## Próximas etapas sugeridas
 - v1.1 Cursos, UCs, conteúdos e indicadores (importação de PC/PO) · v1.2 Turmas e alunos ·
 - v1.3 Cadastro de aulas (usa calendário, férias e salas) e relatórios · v2.0 2FA/TOTP, perfil personalizável, inventário por sala e containers.
+
+## Versão 1.1 - Cursos, UCs, Conteúdos e Indicadores
+
+Menu **Cursos e UCs**. Ordem de cadastro: Curso > Saídas intermediárias > UCs > Conteúdos/competências > Indicadores.
+
+- **Curso** (por unidade): carga horária total = presencial + EAD, quantidades previstas de UCs/PIs/saídas, dados do Plano de Curso, regras de cálculo (horas por dia, frequência mínima, arredondamento, tolerância).
+- **UC**: número, descrição (como no PO/PC), carga horária, tipo (Competência, Projeto Integrador...), correquisito e saída intermediária. O sistema calcula dias de aula (manhã/tarde e noite) e quanto o aluno pode faltar (25%).
+- **Conteúdos/competências**: partes da UC; a soma nunca pode ficar abaixo da carga da UC (alerta). Arredondamento por conteúdo ou por UC.
+- **Indicadores**: por UC, com conhecimentos e correlação.
+- **Importar PO/PC (JSON)**: arquivos em `public/modelos/` (modelo, exemplo do PC 316 e prompt para IA). Há prévia que não grava.
+- Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (o banco é atualizado sozinho; os grupos Administrador e Coordenação ganham os novos módulos).

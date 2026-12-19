@@ -46,8 +46,13 @@ router.get('/painel', async (req, res) => {
     div.forEach((d) => add('warning', d.ch_semanal === null ? `${d.nome}: carga horária semanal não informada.`
       : `${d.nome}: jornada diária soma ${d.soma}h, mas a carga semanal é ${d.ch_semanal}h.`, `funcionarios/${d.id}`));
   }
+  if (pode(u, 'cursos', 1)) {
+    const cursos = require('./cursos');
+    (await cursos.pendencias(un)).forEach((p) => add('warning', `Curso ${p.curso.acronimo} (${p.curso.versao}): ${p.qtd} pendência(s) na estrutura curricular.`, `cursos/${p.curso.id}`));
+  }
   const totais = {
     'Docentes ativos': await n("SELECT COUNT(*) n FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id WHERE x.unidade_id=? AND f.ativo=1 AND f.perfil='Docente'", [un]),
+    'Cursos em oferta': await n("SELECT COUNT(*) n FROM cursos WHERE unidade_id=? AND situacao<>'Encerrado'", [un]),
     'Salas e laboratórios': await n('SELECT COUNT(*) n FROM salas WHERE unidade_id=? AND ativo=1', [un]),
     'Lugares para alunos': await n('SELECT CAST(COALESCE(SUM(capacidade_alunos),0) AS SIGNED) n FROM salas WHERE unidade_id=? AND ativo=1', [un]),
     'Dias sem aula no ano': await n(`SELECT COUNT(DISTINCT data) n FROM feriados WHERE YEAR(data)=? AND ${geral}`, [ano, un]),

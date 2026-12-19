@@ -152,3 +152,97 @@ CREATE TABLE IF NOT EXISTS auditoria (
   acao VARCHAR(30) NOT NULL, entidade VARCHAR(30) NOT NULL, registro_id INT,
   ip VARCHAR(45)
 );
+
+-- ===== Versão 1.1: Cursos, Unidades Curriculares, Conteúdos e Indicadores =====
+CREATE TABLE IF NOT EXISTS migracoes (
+  nome VARCHAR(60) PRIMARY KEY,
+  feito_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Curso de uma unidade. O nome é o mesmo em todas as unidades; a chave de busca é o acrônimo.
+CREATE TABLE IF NOT EXISTS cursos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  nome VARCHAR(160) NOT NULL,
+  acronimo VARCHAR(20) NOT NULL,
+  tipo VARCHAR(40) NOT NULL,
+  versao VARCHAR(20) NOT NULL DEFAULT '1',
+  situacao VARCHAR(20) NOT NULL DEFAULT 'Em cadastro',
+  vigencia_inicio DATE,
+  numero_plano VARCHAR(20), ficha_tecnica VARCHAR(20), resolucao VARCHAR(160), cbo VARCHAR(20),
+  area_negocio VARCHAR(80), subarea VARCHAR(80), eixo VARCHAR(80),
+  formato_oferta VARCHAR(20), curso_experimental TINYINT(1) NOT NULL DEFAULT 0,
+  ch_total DECIMAL(7,1) NOT NULL,
+  ch_presencial DECIMAL(7,1) NOT NULL,
+  ch_ead DECIMAL(7,1) NOT NULL DEFAULT 0,
+  qtd_ucs INT, qtd_pi INT, qtd_saidas INT,
+  horas_dia_diurno DECIMAL(3,1) NOT NULL DEFAULT 4,
+  horas_dia_noturno DECIMAL(3,1) NOT NULL DEFAULT 3.5,
+  frequencia_minima INT NOT NULL DEFAULT 75,
+  arredondamento VARCHAR(20) NOT NULL DEFAULT 'Por conteúdo',
+  tolerancia_excesso DECIMAL(4,1) NOT NULL DEFAULT 3.5,
+  escolaridade_minima VARCHAR(160), estagio VARCHAR(20),
+  requisitos_acesso TEXT, perfil_profissional TEXT, perfil_docente TEXT, instalacoes TEXT, observacoes TEXT,
+  UNIQUE (unidade_id, acronimo, versao),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT
+);
+
+-- Saída intermediária: certificado de qualificação entregue ao concluir um grupo de UCs
+CREATE TABLE IF NOT EXISTS saidas_intermediarias (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  curso_id INT NOT NULL,
+  ordem INT NOT NULL,
+  nome VARCHAR(200) NOT NULL,
+  ch_prevista DECIMAL(7,1),
+  perfil VARCHAR(2000),
+  observacoes VARCHAR(1000),
+  UNIQUE (curso_id, ordem),
+  FOREIGN KEY (curso_id) REFERENCES cursos(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS ucs (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  curso_id INT NOT NULL,
+  numero INT NOT NULL,
+  nome VARCHAR(400) NOT NULL,
+  tipo VARCHAR(30) NOT NULL DEFAULT 'Competência',
+  ch DECIMAL(6,1) NOT NULL,
+  ch_ead DECIMAL(6,1) NOT NULL DEFAULT 0,
+  saida_id INT NULL,
+  correquisito VARCHAR(100) NOT NULL DEFAULT '',
+  qtd_indicadores INT,
+  controla_frequencia TINYINT(1) NOT NULL DEFAULT 1,
+  perfil_docente TEXT, apresentacao TEXT, habilidades TEXT, atitudes TEXT,
+  bibliografia_basica TEXT, bibliografia_complementar TEXT, observacoes TEXT,
+  UNIQUE (curso_id, numero),
+  FOREIGN KEY (curso_id) REFERENCES cursos(id) ON DELETE CASCADE,
+  FOREIGN KEY (saida_id) REFERENCES saidas_intermediarias(id) ON DELETE SET NULL
+);
+
+-- Conteúdo ou parte da competência (ex.: UC de 100h = 50h de Windows Server + 50h de Linux)
+CREATE TABLE IF NOT EXISTS conteudos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  uc_id INT NOT NULL,
+  numero INT NOT NULL,
+  nome VARCHAR(250) NOT NULL,
+  ch DECIMAL(6,1) NOT NULL,
+  docente_id INT NULL,
+  descricao TEXT, observacoes TEXT,
+  UNIQUE (uc_id, numero),
+  FOREIGN KEY (uc_id) REFERENCES ucs(id) ON DELETE CASCADE,
+  FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS indicadores (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  uc_id INT NOT NULL,
+  conteudo_id INT NULL,
+  numero INT NOT NULL,
+  descricao VARCHAR(1500) NOT NULL,
+  conhecimentos TEXT,
+  correlacao VARCHAR(100),
+  observacoes VARCHAR(1000),
+  UNIQUE (uc_id, numero),
+  FOREIGN KEY (uc_id) REFERENCES ucs(id) ON DELETE CASCADE,
+  FOREIGN KEY (conteudo_id) REFERENCES conteudos(id) ON DELETE SET NULL
+);

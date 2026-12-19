@@ -133,6 +133,83 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       for (let i = 0; i < 5; i++) await entrar(x, 'docente', 'errada', tit);
       assert.strictEqual((await entrar(x, 'docente', 'Definitiva123', tit)).s, 429);
     });
+    await t.test('cursos, UCs, conteúdos, indicadores e importação', async () => {
+      const curso = { nome: 'Técnico em Informática', acronimo: 'tei', tipo: 'Habilitação Técnica', versao: '1', situacao: 'Ativo', formato_oferta: 'Híbrido',
+        ch_total: 1200, ch_ead: 200, qtd_ucs: 2, qtd_pi: 1, qtd_saidas: 1, horas_dia_diurno: 4, horas_dia_noturno: 3.5, frequencia_minima: 75,
+        arredondamento: 'Por conteúdo', tolerancia_excesso: 2 };
+      assert.strictEqual((await admin('POST', '/api/cursos', { ...curso, ch_presencial: 900 })).s, 400); // 900 + 200 != 1200
+      assert.strictEqual((await admin('POST', '/api/cursos', { ...curso, formato_oferta: 'Presencial' })).s, 400);
+      const cr = await admin('POST', '/api/cursos', curso);
+      assert.strictEqual(cr.s, 201);
+      const cid = cr.d.id;
+      assert.strictEqual((await admin('POST', '/api/cursos', curso)).s, 409);
+      const st = await admin('POST', `/api/cursos/${cid}/saidas`, { ordem: 1, nome: 'Manutenção de Computadores', ch_prevista: 104 });
+      const uc1 = (await admin('POST', `/api/cursos/${cid}/ucs`, { numero: 1, tipo: 'Competência', ch: 84, nome: 'Planejar e executar a montagem de computadores', saida_id: st.d.id, correquisito: 'Nenhum', qtd_indicadores: 2 })).d.id;
+      const ucpi = (await admin('POST', `/api/cursos/${cid}/ucs`, { numero: 4, tipo: 'Projeto Integrador', ch: 20, nome: 'PI Suporte', saida_id: st.d.id, correquisito: '1, 2 e 3', controla_frequencia: false })).d.id;
+      assert.strictEqual((await admin('POST', `/api/cursos/${cid}/ucs`, { numero: 1, ch: 10, nome: 'Repetida', tipo: 'Competência' })).s, 409);
+      assert.strictEqual((await admin('POST', `/api/cursos/${cid}/ucs`, { numero: 5, ch: 10, nome: 'x', tipo: 'Competência', correquisito: '5' })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/cursos/${cid}/ucs`, { numero: 5, ch: 10, nome: 'x', tipo: 'Competência', saida_id: 999999 })).s, 400);
+      // conteúdos somam menos que a UC: aviso; completando, o aviso some
+      await admin('POST', `/api/ucs/${uc1}/conteudos`, { nome: 'Elétrica Básica', ch: 30 });
+      await admin('POST', `/api/ucs/${uc1}/conteudos`, { nome: 'Eletrônica para Arduino', ch: 14 });
+      let e = (await admin('GET', `/api/cursos/${cid}/estrutura`)).d;
+      assert.ok(e.avisos.some((a) => a.nivel === 'danger' && a.texto.includes('UC 1')));
+      assert.deepStrictEqual(e.conteudos.map((c) => c.numero), [1, 2]);
+      await admin('POST', `/api/ucs/${uc1}/conteudos`, { nome: 'Fundamentos de Hardware', ch: 40 });
+      e = (await admin('GET', `/api/cursos/${cid}/estrutura`)).d;
+      const u1 = e.ucs.find((x) => x.numero === 1).calculo;
+      assert.strictEqual(u1.situacao, 'Completo');
+      assert.deepStrictEqual([u1.dias_diurno, u1.dias_noturno, u1.limite_falta_h], [22, 25, 21]); // arredondando por conteúdo
+      assert.strictEqual(e.ucs.find((x) => x.numero === 4).calculo.limite_falta_h, null); // PI não controla frequência
+      assert.strictEqual(e.ucs.find((x) => x.numero === 4).correquisito, '1,2,3');
+      assert.strictEqual(e.saidas[0].ch_ucs, 104);
+      assert.ok(!e.avisos.some((a) => a.texto.includes('Saída 1: UCs somam')));
+      // indicadores
+      const k = (await admin('GET', `/api/cursos/${cid}/estrutura`)).d.conteudos[0].id;
+      assert.strictEqual((await admin('POST', `/api/ucs/${uc1}/indicadores`, { descricao: 'Planeja redes', conteudo_id: k, conhecimentos: '1. Redes\n2. Cabos', correlacao: '1 e 2' })).s, 201);
+      assert.strictEqual((await admin('POST', `/api/ucs/${ucpi}/indicadores`, { descricao: 'x', conteudo_id: k })).s, 400); // conteúdo de outra UC
+      assert.strictEqual((await admin('POST', `/api/ucs/${uc1}/indicadores`, { descricao: 'y', correlacao: 'abc' })).s, 400);
+      // isolamento entre unidades e permissões
+      assert.strictEqual((await coord('GET', `/api/cursos/${cid}/estrutura`)).s, 404);
+      assert.strictEqual((await coord('DELETE', `/api/ucs/${uc1}`)).s, 404);
+      assert.strictEqual((await doc('POST', '/api/cursos', curso)).s, 403);
+      // copia para outra unidade
+      assert.strictEqual((await admin('POST', `/api/cursos/${cid}/copiar`, { unidade_id: tat })).s, 400);
+      const copia = await admin('POST', `/api/cursos/${cid}/copiar`, { unidade_id: tit });
+      assert.strictEqual(copia.s, 201);
+      assert.strictEqual((await admin('POST', `/api/cursos/${cid}/copiar`, { unidade_id: tit })).s, 409);
+      assert.strictEqual(Number((await um('SELECT COUNT(*) n FROM indicadores i JOIN ucs u ON u.id=i.uc_id WHERE u.curso_id=?', [copia.d.id])).n), 1);
+      // importação por JSON: prévia não grava; confirmar grava; repetir atualiza
+      const doc1 = { formato: 'cronograma-curso/1', curso: { ...curso, acronimo: 'tsc', nome: 'Técnico em Segurança Cibernética', ch_total: 100, ch_ead: 0, qtd_ucs: 2, qtd_pi: 1, qtd_saidas: 1 },
+        saidas: [{ nome: 'Assistente', ch_prevista: 100 }],
+        ucs: [{ numero: 1, tipo: 'Competência', ch: 80, nome: 'UC um', saida: 1, indicadores: [{ descricao: 'i1', conhecimentos: 'a' }, { descricao: 'i2', conteudo: 1 }], conteudos: [{ nome: 'c1', ch: 80 }] },
+          { numero: 2, tipo: 'Projeto Integrador', ch: 20, nome: 'PI', saida: 1, correquisito: '1', controla_frequencia: false }] };
+      const previa = await admin('POST', '/api/cursos/importar?simular=1', doc1);
+      assert.strictEqual(previa.s, 200);
+      assert.deepStrictEqual(previa.d.resumo, { curso: 'novo', saidas: 1, ucs: 2, conteudos: 1, indicadores: 2 });
+      assert.strictEqual(Number((await um("SELECT COUNT(*) n FROM cursos WHERE acronimo='TSC'")).n), 0);
+      assert.strictEqual((await admin('POST', '/api/cursos/importar', doc1)).s, 200);
+      const de = await admin('POST', '/api/cursos/importar', doc1);
+      assert.strictEqual(de.d.resumo.curso, 'atualizado');
+      assert.strictEqual(Number((await um('SELECT COUNT(*) n FROM ucs u JOIN cursos c ON c.id=u.curso_id WHERE c.acronimo=?', ['TSC'])).n), 2);
+      assert.strictEqual((await admin('POST', '/api/cursos/importar', { ...doc1, formato: 'x' })).s, 400);
+      assert.strictEqual((await admin('POST', '/api/cursos/importar', { ...doc1, ucs: [{ ...doc1.ucs[0], saida: 9 }] })).s, 400);
+      assert.strictEqual((await admin('POST', '/api/cursos/importar', { ...doc1, ucs: [doc1.ucs[0], doc1.ucs[0]] })).s, 400);
+      assert.strictEqual((await doc('POST', '/api/cursos/importar', doc1)).s, 403);
+      // o exemplo do PC 316 entregue com o sistema precisa importar sem divergência de carga horária
+      const ex = JSON.parse(require('node:fs').readFileSync(path.join(raiz, 'public/modelos/exemplo-316-seguranca-cibernetica.json'), 'utf8'));
+      ex.curso.acronimo = 'T16';
+      const rx = await admin('POST', '/api/cursos/importar', ex);
+      assert.strictEqual(rx.s, 200);
+      assert.deepStrictEqual([rx.d.resumo.ucs, rx.d.resumo.indicadores], [16, 10]);
+      assert.deepStrictEqual(rx.d.avisos.filter((a) => a.nivel !== 'info'), []);
+      const modelo = JSON.parse(require('node:fs').readFileSync(path.join(raiz, 'public/modelos/modelo-curso.json'), 'utf8'));
+      assert.strictEqual((await admin('POST', '/api/cursos/importar?simular=1', { ...modelo, curso: { ...modelo.curso, vigencia_inicio: '2025-01-31' } })).s, 200);
+      // painel traz pendências do curso e excluir apaga a estrutura toda
+      assert.ok((await admin('GET', '/api/painel')).d.alertas.some((a) => a.rota === `cursos/${cid}`));
+      assert.strictEqual((await admin('DELETE', `/api/cursos/${cid}`)).s, 200);
+      assert.strictEqual(Number((await um('SELECT COUNT(*) n FROM ucs WHERE curso_id=?', [cid])).n), 0);
+    });
   } finally {
     srv.close();
     await pool.end();

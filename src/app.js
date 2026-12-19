@@ -29,12 +29,15 @@ api.use((req, res, next) => {
   }
   next();
 });
-api.use(express.json({ limit: '200kb' }));
+// A importação de PO/PC em JSON aceita arquivos maiores, mas só depois do login
+api.use((req, res, next) => (req.path === '/cursos/importar' ? next() : express.json({ limit: '200kb' })(req, res, next)));
 api.use('/publico', acesso.publico);
 api.use(auth.exigirLogin);
+api.post('/cursos/importar', express.json({ limit: '3mb' }));
 api.use(acesso.router);
 api.use(require('./rotas/sistema'));
 api.use(require('./rotas/equipe'));
+api.use(require('./rotas/cursos').router);
 api.use(require('./rotas/cadastros'));
 api.use((req, res) => res.status(404).json({ erro: 'Recurso não encontrado.' }));
 app.use('/api', api);

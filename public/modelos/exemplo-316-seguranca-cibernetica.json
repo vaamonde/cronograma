@@ -1,0 +1,249 @@
+{
+ "formato": "cronograma-curso/1",
+ "curso": {
+  "nome": "Técnico em Segurança Cibernética",
+  "acronimo": "TSC",
+  "versao": "1",
+  "tipo": "Habilitação Técnica",
+  "situacao": "Em cadastro",
+  "formato_oferta": "Presencial",
+  "ch_total": 1000,
+  "ch_ead": 0,
+  "qtd_ucs": 16,
+  "qtd_pi": 3,
+  "qtd_saidas": 3,
+  "numero_plano": "316",
+  "ficha_tecnica": "25947",
+  "cbo": "2123-20",
+  "area_negocio": "Tecnologia da Informação",
+  "subarea": "Redes e Infraestrutura",
+  "eixo": "Informação e Comunicação",
+  "resolucao": "Resolução nº 22/2023 de 27/06/2023, Conselho Regional do Senac São Paulo",
+  "vigencia_inicio": "2023-08-01",
+  "escolaridade_minima": "Cursando, no mínimo, o 2º ano do Ensino Médio",
+  "estagio": "Opcional",
+  "curso_experimental": true,
+  "horas_dia_diurno": 4,
+  "horas_dia_noturno": 3.5,
+  "frequencia_minima": 75,
+  "arredondamento": "Por conteúdo",
+  "tolerancia_excesso": 3.5
+ },
+ "saidas": [
+  {
+   "ordem": 1,
+   "nome": "Assistente de Operação de Redes de Computadores",
+   "ch_prevista": 308
+  },
+  {
+   "ordem": 2,
+   "nome": "Assistente em Segurança da Informação",
+   "ch_prevista": 324
+  },
+  {
+   "ordem": 3,
+   "nome": "Assistente em Segurança Cibernética de Computadores",
+   "ch_prevista": 368
+  }
+ ],
+ "ucs": [
+  {
+   "numero": 1,
+   "tipo": "Competência",
+   "ch": 96,
+   "nome": "Planejar e executar a instalação de redes locais de computadores",
+   "saida": 1,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true,
+   "qtd_indicadores": 8,
+   "indicadores": [
+    {
+     "descricao": "Planeja redes locais conforme as condições do ambiente.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional para redes locais\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes"
+    },
+    {
+     "descricao": "Interpreta requisitos pré-estabelecidos de acordo com projetos de rede.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional para redes locais\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes"
+    },
+    {
+     "descricao": "Instala fisicamente redes locais de acordo com as normas e os padrões dos fabricantes.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional para redes locais\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes"
+    },
+    {
+     "descricao": "Configura equipamentos de redes locais de computadores, de acordo com projeto ou documentação pré-definida.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional para redes locais\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes"
+    },
+    {
+     "descricao": "Configura a segurança da rede local de acordo com a política de segurança da organização.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional para redes locais\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes"
+    },
+    {
+     "descricao": "Testa e realiza correções no funcionamento dos equipamentos de redes locais utilizando ferramentas de diagnóstico de redes específicas conforme recomendação técnica.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional para redes locais\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes"
+    },
+    {
+     "descricao": "Instala e configura as ferramentas de monitoramento de redes conforme as especificações dos fabricantes.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional para redes locais\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes"
+    },
+    {
+     "descricao": "Realiza as etapas do processo de instalação de redes locais de computadores de acordo com as normas e os procedimentos técnicos.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional para redes locais\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes"
+    }
+   ],
+   "habilidades": "Comunicar-se de maneira assertiva.\nElaborar documentos técnicos.\nInterpretar textos técnicos.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.\nOrganizar materiais, ferramentas, instrumentos, documentos e local de trabalho.\nAdministrar as etapas do processo de instalação e os recursos disponíveis.\nMediar conflitos nas situações de trabalho.\nAnalisar as etapas do processo de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas no processo de manutenção de computadores.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "SOUSA, L. B. Redes de computadores: guia total. São Paulo: Érica, 2014.",
+   "bibliografia_complementar": "COMER, D. E. Redes de computadores e internet. Porto Alegre: Bookman, 2016.\nMARIN, P. S. Cabeamento estruturado: desvendando cada passo: do projeto à instalação. São Paulo: Érica, 2013."
+  },
+  {
+   "numero": 2,
+   "tipo": "Competência",
+   "ch": 96,
+   "nome": "Planejar e executar a manutenção de redes locais de computadores",
+   "saida": 1,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 3,
+   "tipo": "Competência",
+   "ch": 96,
+   "nome": "Planejar e executar a instalação, a configuração e o monitoramento de sistemas operacionais de redes locais (servidores)",
+   "saida": 1,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 4,
+   "tipo": "Projeto Integrador",
+   "ch": 20,
+   "nome": "Projeto Integrador Assistente de Operação de Redes de Computadores",
+   "saida": 1,
+   "correquisito": "1, 2 e 3",
+   "controla_frequencia": false
+  },
+  {
+   "numero": 5,
+   "tipo": "Competência",
+   "ch": 60,
+   "nome": "Planejar e executar a segurança cibernética em computadores",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true,
+   "qtd_indicadores": 2,
+   "indicadores": [
+    {
+     "descricao": "Propõe métodos de defesa cibernética em redes de computadores de acordo com as necessidades da empresa.",
+     "conhecimentos": "1. Segurança cibernética\n2. Hackers cibernéticos\n3. Ameaças virtuais\n4. Proteção de dados\n5. Práticas de segurança da informação"
+    },
+    {
+     "descricao": "Configura arquitetura de defesa cibernética considerando o perímetro lógico em uma rede de computadores.",
+     "conhecimentos": "1. Segurança cibernética\n2. Hackers cibernéticos\n3. Ameaças virtuais\n4. Proteção de dados\n5. Práticas de segurança da informação"
+    }
+   ],
+   "habilidades": "Comunicar-se de maneira assertiva.\nElaborar documentos técnicos.\nInterpretar textos técnicos.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.\nMediar conflitos nas situações de trabalho.",
+   "atitudes": "Atitude colaborativa com membros da equipe, parceiros e clientes.\nCordialidade no trato com as pessoas.\nProatividade na resolução de problemas.\nSigilo no tratamento de dados e informações.\nZelo na apresentação pessoal e postura profissional.\nZelo pela segurança e pela integridade dos dados.",
+   "bibliografia_basica": "PROKISCH, C. A. Segurança digital: prevenção e resposta a ataques cibernéticos. São Paulo: Senac, 2023. E-book.",
+   "bibliografia_complementar": "SANTOS, F. A. de O. Planejamento e prevenção a crimes cibernéticos. Curitiba: Contentus, 2020.\nVALLIM, A. P. de A. Forense computacional e criptografia. São Paulo: Senac, 2017."
+  },
+  {
+   "numero": 6,
+   "tipo": "Competência",
+   "ch": 84,
+   "nome": "Planejar e implementar segurança em sistemas operacionais de redes",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 7,
+   "tipo": "Competência",
+   "ch": 60,
+   "nome": "Implementar segurança em redes e no perímetro",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 8,
+   "tipo": "Competência",
+   "ch": 48,
+   "nome": "Planejar e executar auditoria de sistemas",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 9,
+   "tipo": "Competência",
+   "ch": 36,
+   "nome": "Planejar e implementar a segurança em redes sem fio",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 10,
+   "tipo": "Projeto Integrador",
+   "ch": 36,
+   "nome": "Projeto Integrador Assistente em Segurança da Informação",
+   "saida": 2,
+   "correquisito": "5, 6, 7, 8 e 9",
+   "controla_frequencia": false
+  },
+  {
+   "numero": 11,
+   "tipo": "Competência",
+   "ch": 60,
+   "nome": "Desenvolver algoritmos e programação estruturada para servidores",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 12,
+   "tipo": "Competência",
+   "ch": 84,
+   "nome": "Implementar espionagem cibernética",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 13,
+   "tipo": "Competência",
+   "ch": 60,
+   "nome": "Planejar e executar as normas de segurança e ethical hacking",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 14,
+   "tipo": "Competência",
+   "ch": 60,
+   "nome": "Desenvolver segurança em computação em nuvem",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 15,
+   "tipo": "Competência",
+   "ch": 60,
+   "nome": "Planejar e executar perícia forense em segurança da informação",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "controla_frequencia": true
+  },
+  {
+   "numero": 16,
+   "tipo": "Projeto Integrador",
+   "ch": 44,
+   "nome": "Projeto Integrador Assistente em Segurança Cibernética de Computadores",
+   "saida": 3,
+   "correquisito": "11, 12, 13, 14 e 15",
+   "controla_frequencia": false
+  }
+ ]
+}

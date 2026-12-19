@@ -1,0 +1,88 @@
+{
+ "formato": "cronograma-curso/1",
+ "curso": {
+  "nome": "Nome do curso exatamente como no PC",
+  "acronimo": "ACR",
+  "versao": "1",
+  "tipo": "Habilitação Técnica",
+  "situacao": "Em cadastro",
+  "formato_oferta": "Presencial",
+  "ch_total": 1000,
+  "ch_ead": 0,
+  "qtd_ucs": 16,
+  "qtd_pi": 3,
+  "qtd_saidas": 3,
+  "numero_plano": "",
+  "ficha_tecnica": "",
+  "cbo": "",
+  "area_negocio": "",
+  "subarea": "",
+  "eixo": "",
+  "resolucao": "",
+  "vigencia_inicio": "AAAA-MM-DD",
+  "escolaridade_minima": "",
+  "estagio": "Não tem",
+  "curso_experimental": false,
+  "horas_dia_diurno": 4,
+  "horas_dia_noturno": 3.5,
+  "frequencia_minima": 75,
+  "arredondamento": "Por conteúdo",
+  "tolerancia_excesso": 3.5,
+  "requisitos_acesso": "",
+  "perfil_profissional": "",
+  "perfil_docente": "",
+  "instalacoes": ""
+ },
+ "saidas": [
+  {
+   "ordem": 1,
+   "nome": "Nome da qualificação (certificado)",
+   "ch_prevista": 300
+  }
+ ],
+ "ucs": [
+  {
+   "numero": 1,
+   "tipo": "Competência",
+   "ch": 96,
+   "ch_ead": 0,
+   "nome": "Descrição da UC exatamente como no PO/PC",
+   "saida": 1,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 2,
+   "controla_frequencia": true,
+   "perfil_docente": "",
+   "apresentacao": "",
+   "habilidades": "",
+   "atitudes": "",
+   "bibliografia_basica": "",
+   "bibliografia_complementar": "",
+   "conteudos": [
+    {
+     "numero": 1,
+     "nome": "Conteúdo / competência",
+     "ch": 96,
+     "descricao": ""
+    }
+   ],
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Texto do indicador",
+     "conteudo": 1,
+     "conhecimentos": "1. Tópico\n2. Tópico",
+     "correlacao": "1, 2"
+    }
+   ]
+  },
+  {
+   "numero": 2,
+   "tipo": "Projeto Integrador",
+   "ch": 20,
+   "nome": "Projeto Integrador ...",
+   "saida": 1,
+   "correquisito": "1",
+   "controla_frequencia": false
+  }
+ ]
+}

@@ -32,6 +32,9 @@ const urlValida = (s) => {
 
 function converter(campo, bruto) {
   const rot = campo.rotulo;
+  if (campo.tipo === 'bool') {
+    if (bruto === undefined && campo.inicial !== undefined) return Number(campo.inicial) ? 1 : 0; // campo omitido: valor padrão
+  }
   if (campo.tipo === 'bool') return bruto === true || bruto === 1 || bruto === '1' || bruto === 'true' ? 1 : 0;
   if (campo.tipo === 'set') {
     const lista = Array.isArray(bruto) ? bruto : String(bruto ?? '').split(',').filter(Boolean);
