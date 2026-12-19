@@ -10,7 +10,7 @@ function aspas(v) {
 const e = process.env;
 const [, host, porta] = /^([^:]+)(?::(\d+))?$/.exec(e.CFG_HOST) || [null, e.CFG_HOST];
 const linhas = {
-  PORTA: '3000', HOST: '0.0.0.0',
+  PORTA: '20000', HOST: '0.0.0.0',
   DB_HOST: aspas(host), DB_PORT: porta || '3306', DB_NAME: aspas(e.CFG_BANCO),
   DB_USER: aspas(e.CFG_USUARIO), DB_PASSWORD: aspas(e.CFG_SENHA),
   COOKIE_SECURE: 'false', SESSAO_HORAS: '10', UPLOAD_DIR: e.CFG_UPLOADS || './uploads', CONSULTAS_EXTERNAS: 'true',
