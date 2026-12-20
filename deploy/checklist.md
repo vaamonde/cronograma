@@ -31,6 +31,8 @@
 ---
 
 6) Cursos e UCs;
+- Criar campo para fazer o Upload dos arquivos PDF de PO (Plano de Orerta) e PC (Plano do Curso);
+- Criar a possibilidade de visualizar o PO e PC diretamente no curso para facilitar a pesquisa;
 - OK
 ---
 
