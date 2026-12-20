@@ -9,6 +9,8 @@
 ---
 
 2) Ano Letivo;
+- Regra: o ano letivo sempre vai mostrar o ano que estamos, exemplo: 2026 mostra 2026, só que criar opção opção de fixar o ano para cada perfil de usuário escolher o ano que quer ver sempre que acessar o ano letivo, regra mostar o ano corresponder ou fixar o ano que quer ver para facilitar o planejamento, criar uma opção para visualizar esse calendário, sseguindo um padrão tipo o site: Calendário 365 (https://www.calendario-365.com.br/calend%C3%A1rio-2026.html) apenas para planejamento, seguindo só os feriados, emendas de feriados com o planejamento de Feriados e Emendas para o docente e coordenação ter uma visão geral do mês, trimestre, semestre e anual.
+- Regra: o recesso entra na contagem, pois esses dias a unidade não funciona, diferente das Férias das Turmas o recesso é para os funcionários.
 - OK
 ---
 
@@ -17,6 +19,7 @@
 ---
 
 4) Feriados e Emendas;
+- Regra: mesma regra do Ano Letivo criar opção de fixação.
 - OK
 ---
 
@@ -58,11 +61,13 @@
 ---
 
 12) Mensagens;
-- Adicionar os Grupos de Coordenação e Apoio;
+- Adicionar os Grupos de Coordenação e Apoio ou criar opções de Listas Persoanlizadas
+- Criar um ícone igual do alerta do lado do nome do usuário no topo da tela dizendo que tem mensagem;
 - OK
 ---
 
 13) Chat;
+- Criar um ícone igual do alerta do lado do nome do usuário no topo da tela dizendo que tem mensagem;
 - OK.
 ---
 
@@ -89,14 +94,20 @@
 - OK.
 ---
 
-19) Aparência do Login
+19) Aparência do Login;
+- Criar a opção de ocultar a barra lateral para melhorar/aumentar a visualização da tela;
+- Possibilidade de escolher a cor escura que muitos gostam para trabalhar em sistemas, fica menos cansativo;
+- Essa escolha pode ser geral ou cada perfil pode mudar o seu, escolhendo claro, escuro ou mesclado (dependendo da hora/dia ou do sistema);
 - OK.
 ---
 
 20) Documentação;
-- OK.
+- Evoluir na documentação dos procedimentos de como usar as opções para facilitar todos os apoiadores do sistema;
+- Adicionar campos de ajuda, exemplo ícone do lado do campo quando ele for complexo ou fora dos padrões (dificil de entender para leigos ou até profissionais que já trabalha a bastante tempo), criando uma mini janela de ajuda/explicação do que ele precisa fazer, verificar os campos que são obrigatórios com *, o conceito de exemplo embaixo dos campos está perfeito.
 ---
 
 21) Meu Perfil;
+- Criar as opções de personlização do funcionário no topo da página onde aparece o seu nome;
+- Opções principais asocciadas ao usuários, como perfil, alertas, chats, mensagens, etc.. para facilitar o acesso fora a barra lateral;
 - OK.
 ---
