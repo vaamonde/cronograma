@@ -65,9 +65,11 @@ async function main() {
     await q('ALTER TABLE turmas MODIFY situacao VARCHAR(60) NOT NULL DEFAULT \'Planejada\'');
     await q("INSERT INTO migracoes (nome) VALUES ('listas-1.3')");
   }
-  if (!await um('SELECT id FROM listas_opcoes LIMIT 1')) {
-    const linhas = Object.entries(PADROES).flatMap(([chave, p]) => p.itens.map((v, i) => [chave, v, i, null]));
-    await q('INSERT INTO listas_opcoes (chave, valor, ordem, unidade_id) VALUES ?', [linhas]);
+  // listas novas entram a cada versão, sem mexer nas que a unidade já personalizou
+  for (const [chave, p] of Object.entries(PADROES)) {
+    if (!await um('SELECT id FROM listas_opcoes WHERE chave=? LIMIT 1', [chave])) {
+      await q('INSERT INTO listas_opcoes (chave, valor, ordem, unidade_id) VALUES ?', [p.itens.map((v, i) => [chave, v, i, null])]);
+    }
   }
 
   if (!await um('SELECT id FROM grupos LIMIT 1')) {
@@ -123,6 +125,15 @@ async function main() {
     }
     await q("INSERT INTO migracoes (nome) VALUES ('perm-alunos-1.3')");
   }
+  // v1.4: módulo Aulas nos grupos padrão (uma única vez)
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-aulas-1.4'")) {
+    const NIVEIS = { Administrador: 3, 'Coordenação': 3, Docente: 2, 'Secretaria e Apoio': 1, 'Recepção': 1 };
+    for (const [grupo, n] of Object.entries(NIVEIS)) {
+      const g = await um('SELECT id FROM grupos WHERE nome=?', [grupo]);
+      if (g) await q('INSERT IGNORE INTO grupo_permissoes VALUES (?,?,?)', [g.id, 'aulas', n]);
+    }
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-aulas-1.4')");
+  }
   const NOVOS_DOCS = [
     ['Cursos', 'Como cadastrar um curso (PO/PC)', 'Abra Cursos e UCs > Novo. Preencha identificação, carga horária total (presencial + EAD), quantidades previstas de UCs, Projetos Integradores e saídas intermediárias, e as regras de cálculo.\n\nDepois cadastre, nesta ordem: Saídas intermediárias, UCs, Conteúdos/competências e Indicadores. A tela do curso mostra conferências (soma das UCs x carga do curso, saídas x PC, conteúdos x UC).'],
     ['Cursos', 'Dias de aula, faltas e arredondamento', 'Dias = carga horária ÷ horas por dia (4h manhã/tarde, 3,5h noite, configurável no curso e depois na turma), sempre arredondado para cima para não ficar abaixo do que foi vendido.\n\nFaltas: pelo MEC o aluno reprova na UC ao passar de 25% da carga. O sistema mostra quantas horas e dias ele pode faltar. Projeto Integrador não controla frequência.\n\nArredondamento "Por conteúdo" fecha cada conteúdo em dias inteiros (pode sobrar carga, principalmente à noite); "Por UC" soma tudo e arredonda uma vez. A tolerância de excesso gera alerta quando sobra mais horas que o permitido.'],
@@ -138,6 +149,11 @@ async function main() {
     ['Alunos', 'Alunos da turma (carômetro)', 'Os alunos não acessam o sistema: é uma consulta para docentes, coordenação e apoio. Cadastre pela turma ou use "Colar chamada do SS" (ID-SS, nome, nascimento, e-mail). Alunos nunca são apagados na rotina: mude a Situação (Desistente, Cancelado, Transferido, Trancado...) para manter o volume da turma. Quando um desistente sai no início, cadastre o próximo da Fila de espera e mude a situação dele para Ativo.'],
     ['Alunos', 'Situação por UC, QP e evasão', 'Aluno regular entra ativo em todas as UCs. Para QP (qualificação profissional, só algumas UCs), marque QP e escolha em "Situação por UC" apenas as UCs que ele cursa. Ao mudar a situação para desistente, informe a partir de qual UC; o histórico fica registrado. A evasão da turma = saídas ÷ alunos no início do curso (campo da turma). O campo "Outras informações" é visível só para a coordenação.'],
     ['Turmas', 'Término previsto da turma', 'O término é sempre uma previsão: o sistema conta os dias de aula do curso a partir do início, pulando feriados, emendas e dias sem aula (da unidade ou só daquela turma). Cada novo dia sem aula lançado empurra a data.'],
+  );
+  NOVOS_DOCS.push(
+    ['Aulas', 'Lançar e remanejar aulas', 'Em Aulas e Agenda escolha a turma. Use Lançar para criar as aulas por período (conteúdos na ordem, dias da semana, docente e sala) e confira a pré-visualização. Para mover uma aula, arraste no calendário ou use "Mover para". Para cancelar, informe o motivo e, se quiser, reponha a aula: as seguintes são remanejadas. Remanejar desloca várias aulas de uma vez e Ajustar ao calendário corrige aulas que caíram em feriado lançado depois. Tudo fica no histórico da aula.'],
+    ['Aulas', 'Conflitos e avisos de aula', 'O sistema nunca impede o lançamento: ele avisa. Vermelho: docente ou sala já ocupados, turma com dois dias iguais, docente de férias. Amarelo: dia sem aula no calendário, fora da escala do docente (gera banco de horas) ou sala menor que a turma. Para manter uma aula em dia sem aula, confirme ao arrastar: ela fica como exceção do calendário.'],
+    ['Aulas', 'Turma dividida (A/B), EAD e Palestra Informativa', 'Turma dividida em sala menor: lance as aulas com Grupo A e Grupo B (ordem alfabética, metade para cada); a contagem das aulas é separada por grupo. Aulas EAD informam horas e link e não ocupam sala nem docente presencial. A Palestra Informativa do início do curso não conta como dia do curso; se contar, marque "Conta como dia do curso".'],
   );
   for (const d of NOVOS_DOCS) {
     if (!await um('SELECT id FROM documentos WHERE titulo=?', [d[1]])) await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES (?)', [d]);

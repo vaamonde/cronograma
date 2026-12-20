@@ -28,6 +28,18 @@ const PADROES = {
     titulo: 'Tipos de sala e laboratório', usos: [['salas', 'tipo']],
     itens: ['Laboratório', 'Sala Teórica', 'Auditório', 'Externa', 'Outro'],
   },
+  tipo_aula: {
+    titulo: 'Tipos de dia de aula', fixos: ['Aula'], usos: [['aulas', 'tipo']],
+    itens: ['Aula', 'Palestra Informativa', 'Reunião Pedagógica', 'Evento', 'Prova / Avaliação', 'Reposição'],
+  },
+  status_aula: {
+    titulo: 'Situações da aula', fixos: ['Planejada', 'Executada', 'Cancelada'], usos: [['aulas', 'status']],
+    itens: ['Planejada', 'Executada', 'Cancelada'],
+  },
+  motivo_aula: {
+    titulo: 'Motivos de cancelamento e remanejamento', usos: [['aulas', 'motivo']],
+    itens: ['Docente com atestado médico', 'Evento local (Casa Aberta)', 'Docente aplicou prova EAD (graduação)', 'Falta de energia elétrica', 'Sem internet', 'Reunião pedagógica', 'Dia sem aula não previsto', 'Troca de sala', 'Outro'],
+  },
   genero: {
     titulo: 'Sexo / gênero (alunos)', usos: [['alunos', 'genero']],
     itens: ['Feminino', 'Masculino', 'Outros'],

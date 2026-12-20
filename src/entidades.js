@@ -246,6 +246,28 @@ module.exports = {
       c('informacoes_restritas', 'Outras informações (só coordenação pedagógica e do curso)', 'area', { max: 5000 }),
     ],
   },
+  agenda: { // um dia de aula da turma
+    tabela: 'aulas', titulo: 'Aula', ordem: 'data',
+    campos: [
+      c('data', 'Data', 'data', { obrig: true, col: 4 }),
+      c('grupo', 'Grupo', 'enum', { obrig: true, col: 4, inicial: 'Todos', opcoes: ['Todos', 'A', 'B'], dica: 'A e B: turma dividida ao meio (ordem alfabética) em salas menores; cada grupo vem em dias diferentes.' }),
+      c('tipo', 'Tipo do dia', 'enum', { obrig: true, col: 4, inicial: 'Aula', dinamica: 'tipo_aula', opcoes: [] }),
+      c('conteudo_id', 'Conteúdo / competência', 'int', { col: 12, min: 0, maxv: 2147483647 }), // lista montada na tela
+      c('titulo', 'Título (dias sem conteúdo)', 'texto', { max: 160, col: 8, dica: 'Ex.: Palestra Informativa de Início de Curso.' }),
+      c('conta_dia', 'Conta como dia do curso', 'bool', { col: 4, inicial: 1, dica: 'A palestra informativa normalmente não conta.' }),
+      c('modalidade', 'Modalidade', 'enum', { obrig: true, col: 4, inicial: 'Presencial', opcoes: ['Presencial', 'EAD'] }),
+      c('horas', 'Horas da aula', 'dec', { col: 4, min: 0.5, maxv: 12, dica: 'Em branco: horas por dia da turma.' }),
+      c('numero_manual', 'Nº da aula no conteúdo', 'int', { col: 4, min: 1, maxv: 200, dica: 'Em branco: contagem automática.' }),
+      c('docente_id', 'Docente', 'int', { col: 6, min: 0, maxv: 2147483647 }), // lista montada na tela
+      c('sala_id', 'Sala / laboratório', 'int', { col: 6, min: 0, maxv: 2147483647 }), // lista montada na tela
+      c('ead_link', 'Link / atividade EAD', 'url', { col: 12 }),
+      c('status', 'Situação', 'enum', { obrig: true, col: 6, inicial: 'Planejada', dinamica: 'status_aula', opcoes: [] }),
+      c('motivo', 'Motivo (cancelamento ou remanejamento)', 'enum', { col: 6, dinamica: 'motivo_aula', opcoes: [] }),
+      c('excecao_calendario', 'Manter mesmo em dia sem aula do calendário', 'bool', { col: 12 }),
+      c('recursos', 'Recursos necessários', 'area', { max: 500 }),
+      c('observacoes', 'Observações da aula', 'area', { max: 1000 }),
+    ],
+  },
   // Funcionários tem rotas próprias (unidades, jornada, acesso e férias)
   funcionarios: {
     tabela: 'funcionarios', titulo: 'Docentes e Equipe',

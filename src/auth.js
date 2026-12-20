@@ -10,7 +10,7 @@ const MODULOS = {
   salas: 'Salas e Laboratórios', documentos: 'Documentação', aparencia: 'Aparência do Login', acessos: 'Usuários e Grupos',
   cursos: 'Cursos', ucs: 'Unidades Curriculares', conteudos: 'Conteúdos e Competências', indicadores: 'Indicadores',
   turmas: 'Turmas', planos: 'Plano Coletivo (PCTD)', projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades dos Docentes',
-  listas: 'Listas Personalizadas', alunos: 'Alunos', alunos_restrito: 'Alunos - informações restritas',
+  listas: 'Listas Personalizadas', alunos: 'Alunos', alunos_restrito: 'Alunos - informações restritas', aulas: 'Aulas e Agenda',
 };
 
 async function gerarHash(senha) {

@@ -52,7 +52,7 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const lote = await admin('POST', '/api/feriados/lote', { inicio: '2030-07-05', fim: '2030-07-09', tipo: 'Recesso', descricao: 'Teste', periodos: ['Noite'] });
       assert.deepStrictEqual(lote.d, { criados: 3, ignorados: 0 });
       assert.strictEqual((await admin('POST', '/api/feriados', { data: '2030-07-05', tipo: 'Feriado', descricao: 'x', periodos: ['Noite'] })).s, 409);
-      assert.strictEqual((await admin('GET', '/api/anos/2030/resumo')).d.meses[6].uteis.Noite, 20);
+      assert.strictEqual((await admin('GET', '/api/anos/2030/resumo')).d.meses[6].uteis.Noite, 23); // recesso não entra: só feriados e emendas
       const p = await admin('GET', '/api/painel');
       assert.strictEqual(p.s, 200);
       assert.strictEqual(p.d.totais['Docentes ativos'], 0);
@@ -419,6 +419,165 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const painel = (await doc('GET', '/api/painel')).d;
       assert.ok(painel.totais['Alunos ativos'] >= 2);
       assert.ok(painel.blocos.some((b) => b.titulo === 'Turmas em andamento'));
+    });
+
+    await t.test('aulas: lançamento, conflitos, remanejamento, cancelamento com reposição, grupos A/B e EAD', async () => {
+      const turmaBase = { curso_id: (await um("SELECT id FROM cursos WHERE acronimo='TEI' AND unidade_id=?", [tit])).id, periodo: 'Manhã', data_inicio: '2030-10-07', dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'], situacao: 'Em andamento' };
+      const t1 = (await admin('POST', '/api/turmas', { ...turmaBase, codigo: 'TEI-11-2030' })).d.id;
+      const t2 = (await admin('POST', '/api/turmas', { ...turmaBase, codigo: 'TEI-12-2030' })).d.id;
+      const sala = (await admin('POST', '/api/salas', { nome: 'Lab 13 Aulas', acronimo: 'LAB13A', tipo: 'Laboratório', capacidade_alunos: 30, ativo: true })).d.id;
+      const sala2 = (await admin('POST', '/api/salas', { nome: 'Lab 14', acronimo: 'LAB14', tipo: 'Laboratório', capacidade_alunos: 2, ativo: true })).d.id;
+      const g = (await admin('GET', `/api/turmas/${t1}/aulas`)).d;
+      const kid = g.conteudos[0].id, previstas = g.conteudos[0].previstas;
+      assert.strictEqual(previstas, Math.ceil(g.conteudos[0].ch / Number(g.turma.horas_dia)));
+      assert.ok(previstas >= 5);
+
+      // palestra informativa não conta como dia do curso
+      const pal = await admin('POST', `/api/turmas/${t1}/aulas`, { data: '2030-10-07', tipo: 'Palestra Informativa', titulo: 'Palestra Informativa do Início do Curso' });
+      assert.strictEqual(pal.s, 201);
+      assert.strictEqual((await admin('POST', `/api/turmas/${t1}/aulas`, { data: '2030-10-07', tipo: 'Aula' })).s, 400); // aula exige conteúdo
+      assert.strictEqual((await doc('POST', `/api/turmas/${t1}/aulas`, { data: '2030-10-08', tipo: 'Evento', titulo: 'x' })).s, 403);
+
+      // lançar por período: prévia não grava; começa no dia seguinte à palestra (dia já ocupado é pulado)
+      const prev = await admin('POST', `/api/turmas/${t1}/aulas/lancar?simular=1`, { data_inicio: '2030-10-07', conteudo_ids: [kid], docente_id: docenteId, sala_id: sala });
+      assert.strictEqual(prev.s, 200);
+      assert.strictEqual(prev.d.criadas, previstas);
+      assert.strictEqual(prev.d.primeira, '2030-10-08');
+      assert.strictEqual(Number((await um('SELECT COUNT(*) n FROM aulas WHERE turma_id=?', [t1])).n), 1);
+      assert.strictEqual((await admin('POST', `/api/turmas/${t1}/aulas/lancar`, { data_inicio: '2030-10-07', conteudo_ids: [999999] })).s, 400);
+      const lan = await admin('POST', `/api/turmas/${t1}/aulas/lancar`, { data_inicio: '2030-10-07', conteudo_ids: [kid], docente_id: docenteId, sala_id: sala });
+      assert.strictEqual(lan.d.criadas, previstas);
+      assert.strictEqual((await admin('POST', `/api/turmas/${t1}/aulas/lancar`, { data_inicio: '2030-10-07', conteudo_ids: [kid] })).d.criadas, 0); // já completo
+      let r = (await admin('GET', `/api/turmas/${t1}/aulas`)).d;
+      let aulas = r.aulas.filter((a) => a.conteudo_id === kid);
+      assert.strictEqual(r.aulas.length, previstas + 1);
+      assert.strictEqual(r.resumo.dias_efetivos, previstas); // palestra fora da contagem
+      assert.strictEqual(aulas[0].marco, 'Início');
+      assert.strictEqual(aulas[aulas.length - 1].marco, 'Fim');
+      assert.deepStrictEqual([aulas[0].numero, aulas[aulas.length - 1].numero, aulas[0].dia_efetivo], [1, previstas, 1]);
+      assert.deepStrictEqual([aulas[0].dia_semana, aulas[0].semana_ano, aulas[0].semana_mes], ['Terça', 41, 2]); // 08/10/2030
+      await pool.query('DELETE FROM funcionario_jornada WHERE funcionario_id=?', [docenteId]);
+      await pool.query('INSERT INTO funcionario_jornada (funcionario_id, dia, horas) VALUES (?, 1, 4)', [docenteId]);
+      r = (await admin('GET', `/api/turmas/${t1}/aulas`)).d;
+      aulas = r.aulas.filter((a) => a.conteudo_id === kid);
+      // docente com jornada só na segunda: fora da escala nos demais dias (aviso, não bloqueia)
+      assert.ok(aulas.find((a) => a.dia_semana === 'Terça').conflitos.some((c) => c.tipo === 'escala'));
+      assert.ok(!aulas.find((a) => a.dia_semana === 'Segunda').conflitos.some((c) => c.tipo === 'escala'));
+
+      // conflito de docente e de sala em outra turma no mesmo dia: lança, mas avisa quem ocupa
+      const c1 = await admin('POST', `/api/turmas/${t2}/aulas`, { data: '2030-10-08', tipo: 'Aula', conteudo_id: kid, docente_id: docenteId, sala_id: sala });
+      assert.strictEqual(c1.s, 201);
+      assert.ok(c1.d.avisos.some((a) => a.tipo === 'docente' && a.texto.includes('TEI-11-2030')));
+      assert.ok(c1.d.avisos.some((a) => a.tipo === 'sala' && a.texto.includes('LAB13A') && a.texto.includes('TEI-11-2030')));
+      // EAD não ocupa sala nem docente presencial
+      const ead = await admin('POST', `/api/turmas/${t2}/aulas`, { data: '2030-10-09', tipo: 'Aula', conteudo_id: kid, docente_id: docenteId, sala_id: sala, modalidade: 'EAD', horas: 2, ead_link: 'https://ead.exemplo.com/atividade' });
+      assert.strictEqual(ead.s, 201);
+      assert.ok(!ead.d.avisos.some((a) => a.tipo === 'sala' || a.tipo === 'docente'));
+      assert.strictEqual((await um('SELECT sala_id s FROM aulas WHERE id=?', [ead.d.id])).s, null);
+      assert.strictEqual((await admin('POST', `/api/turmas/${t2}/aulas`, { data: '2030-10-10', tipo: 'Aula', conteudo_id: kid, modalidade: 'EAD', ead_link: 'javascript:alert(1)' })).s, 400);
+      // mesmo dia na mesma turma e capacidade da sala
+      const dup = await admin('POST', `/api/turmas/${t2}/aulas`, { data: '2030-10-08', tipo: 'Evento', titulo: 'Duplicado' });
+      assert.ok(dup.d.avisos.some((a) => a.tipo === 'turma'));
+      for (const n of ['Ana', 'Bia', 'Caio']) await admin('POST', `/api/turmas/${t2}/alunos`, { id_ss: `90${n.length}${n.charCodeAt(0)}`, nome: n, situacao: 'Ativo' });
+      const cap = await admin('POST', `/api/turmas/${t2}/aulas`, { data: '2030-10-14', tipo: 'Aula', conteudo_id: kid, sala_id: sala2 });
+      assert.ok(cap.d.avisos.some((a) => a.tipo === 'capacidade'));
+      const capAB = await admin('POST', `/api/turmas/${t2}/aulas`, { data: '2030-10-15', tipo: 'Aula', conteudo_id: kid, sala_id: sala2, grupo: 'A' });
+      assert.ok(!capAB.d.avisos.some((a) => a.tipo === 'capacidade')); // turma dividida cabe
+      // fora do conteúdo do curso / docente de outra unidade
+      assert.strictEqual((await admin('POST', `/api/turmas/${t2}/aulas`, { data: '2030-10-16', tipo: 'Aula', conteudo_id: 999999 })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/turmas/${t2}/aulas`, { data: '2030-10-16', tipo: 'Aula', conteudo_id: kid, docente_id: 999999 })).s, 400);
+
+      // arrastar e soltar: mover a 1ª aula para outro dia e conferir o histórico
+      const primeira = aulas[0];
+      const mv = await admin('POST', `/api/aulas/${primeira.id}/mover`, { data: '2030-10-11', motivo: 'Evento local (Casa Aberta)' });
+      assert.strictEqual(mv.s, 200);
+      assert.strictEqual((await admin('POST', `/api/aulas/${primeira.id}/mover`, { data: '2030-13-40' })).s, 400);
+      const det = (await admin('GET', `/api/aulas/${primeira.id}`)).d;
+      assert.strictEqual(det.data, '2030-10-11');
+      assert.strictEqual(det.historico[0].acao, 'mover');
+      assert.strictEqual((await admin('POST', `/api/aulas/${primeira.id}/mover`, { data: '2030-10-08' })).s, 200);
+
+      // cancelar exige motivo; com reposição a turma inteira desce um dia de aula
+      assert.strictEqual((await admin('POST', `/api/aulas/${aulas[2].id}/cancelar`, { repor: true })).s, 400);
+      const ultimaAntes = aulas[aulas.length - 1].data;
+      const sim = await admin('POST', `/api/aulas/${aulas[2].id}/cancelar?simular=1`, { motivo: 'Falta de energia elétrica', repor: true, escopo: 'turma' });
+      assert.strictEqual(sim.s, 200);
+      assert.strictEqual((await um('SELECT status s FROM aulas WHERE id=?', [aulas[2].id])).s, 'Planejada');
+      const can = await admin('POST', `/api/aulas/${aulas[2].id}/cancelar`, { motivo: 'Falta de energia elétrica', repor: true, escopo: 'turma' });
+      assert.strictEqual(can.s, 200);
+      r = (await admin('GET', `/api/turmas/${t1}/aulas`)).d;
+      aulas = r.aulas.filter((a) => a.conteudo_id === kid);
+      assert.strictEqual(aulas.filter((a) => a.status === 'Cancelada').length, 1);
+      assert.strictEqual(aulas.filter((a) => a.status !== 'Cancelada').length, previstas); // a reposição mantém a quantidade
+      assert.ok(aulas.filter((a) => a.status !== 'Cancelada').pop().data > ultimaAntes);
+      assert.strictEqual(r.resumo.por_conteudo.find((x) => x.id === kid).agendadas, previstas);
+      assert.ok(new Set(r.aulas.filter((a) => a.status !== 'Cancelada').map((a) => a.data)).size === previstas + 1); // sem dois dias iguais
+
+      // docente: cancela só a própria aula, sem reposição; não mexe em campos de coordenação
+      const minha = aulas.find((a) => a.status === 'Planejada' && a.docente_id === docenteId);
+      assert.strictEqual((await doc('POST', `/api/aulas/${minha.id}/cancelar`, { motivo: 'Docente com atestado médico', repor: true })).s, 403);
+      const upd = await doc('PUT', `/api/aulas/${minha.id}`, { status: 'Executada', observacoes: 'Aula dada', data: '2031-01-01', docente_id: coordId });
+      assert.strictEqual(upd.s, 200);
+      const ap = await um('SELECT status, data, docente_id FROM aulas WHERE id=?', [minha.id]);
+      assert.deepStrictEqual([ap.status, ap.data, ap.docente_id], ['Executada', minha.data, docenteId]);
+      const alheia = (await um('SELECT id FROM aulas WHERE turma_id=? AND docente_id IS NULL LIMIT 1', [t2])).id;
+      assert.strictEqual((await doc('PUT', `/api/aulas/${alheia}`, { status: 'Executada' })).s, 403);
+      assert.strictEqual((await doc('DELETE', `/api/aulas/${minha.id}`)).s, 403);
+      assert.strictEqual((await doc('POST', `/api/aulas/${minha.id}/mover`, { data: '2030-12-02' })).s, 403);
+
+      // calendário: um feriado lançado depois empurra as aulas planejadas; executadas ficam
+      const alvo = aulas.filter((a) => a.status === 'Planejada')[3];
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: alvo.data, tipo: 'Feriado', descricao: 'Feriado novo', periodos: ['Manhã'] })).s, 201);
+      r = (await admin('GET', `/api/turmas/${t1}/aulas`)).d;
+      assert.ok(r.aulas.find((a) => a.id === alvo.id).conflitos.some((c) => c.tipo === 'calendario'));
+      assert.ok(r.resumo.avisos.some((a) => a.texto.includes('Ajustar ao calendário')));
+      const adj = await admin('POST', `/api/turmas/${t1}/aulas/ajustar-calendario?simular=1`, {});
+      assert.ok(adj.d.alteradas > 0);
+      assert.strictEqual((await um('SELECT data d FROM aulas WHERE id=?', [alvo.id])).d, alvo.data);
+      await admin('POST', `/api/turmas/${t1}/aulas/ajustar-calendario`, {});
+      r = (await admin('GET', `/api/turmas/${t1}/aulas`)).d;
+      assert.ok(r.aulas.find((a) => a.id === alvo.id).data > alvo.data);
+      assert.ok(!r.aulas.some((a) => a.status !== 'Cancelada' && a.conflitos.some((c) => c.tipo === 'calendario' && c.nivel === 'warning')));
+      // exceção: manter a aula no dia sem aula
+      const exc = r.aulas.find((a) => a.id === alvo.id);
+      await admin('POST', `/api/aulas/${exc.id}/mover`, { data: alvo.data, excecao: true });
+      r = (await admin('GET', `/api/turmas/${t1}/aulas`)).d;
+      assert.ok(r.aulas.find((a) => a.id === alvo.id).conflitos.some((c) => c.tipo === 'calendario' && c.nivel === 'info'));
+
+      // deslocar a turma n dias de aula (prévia e gravação) e por UC
+      const antes = (await admin('GET', `/api/turmas/${t1}/aulas`)).d.aulas.filter((a) => a.status === 'Planejada');
+      const ds = await admin('POST', `/api/turmas/${t1}/aulas/deslocar?simular=1`, { desde: antes[0].data, n: 2 });
+      assert.ok(ds.d.alteradas > 0);
+      assert.strictEqual((await um('SELECT data d FROM aulas WHERE id=?', [antes[0].id])).d, antes[0].data);
+      assert.strictEqual((await admin('POST', `/api/turmas/${t1}/aulas/deslocar`, { desde: antes[0].data, n: 999 })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/turmas/${t1}/aulas/deslocar`, { desde: antes[0].data, n: 2 })).s, 200);
+      const depois = (await admin('GET', `/api/turmas/${t1}/aulas`)).d.aulas.filter((a) => a.status === 'Planejada');
+      const dAntes = new Map(antes.map((a) => [a.id, a.data]));
+      assert.ok(depois.every((a) => a.data >= dAntes.get(a.id)));
+      assert.ok(depois.some((a) => a.data > dAntes.get(a.id)));
+      assert.strictEqual((await doc('POST', `/api/turmas/${t1}/aulas/deslocar`, { desde: antes[0].data, n: 1 })).s, 403);
+      const porUc = await admin('POST', `/api/turmas/${t1}/aulas/deslocar?simular=1`, { desde: antes[0].data, n: 1, escopo: 'uc', uc_id: g.conteudos[0].uc_id });
+      assert.strictEqual(porUc.s, 200);
+
+      // turma dividida: grupos A e B contam separado
+      const t3 = (await admin('POST', '/api/turmas', { ...turmaBase, codigo: 'TEI-13-2030', data_inicio: '2031-02-03' })).d.id;
+      const ab = await admin('POST', `/api/turmas/${t3}/aulas/lancar`, { data_inicio: '2031-02-03', conteudo_ids: [kid], grupo: 'A', quantidade: 3 });
+      assert.strictEqual(ab.d.criadas, 3);
+      await admin('POST', `/api/turmas/${t3}/aulas/lancar`, { data_inicio: '2031-02-03', conteudo_ids: [kid], grupo: 'B', quantidade: 3 });
+      const rab = (await admin('GET', `/api/turmas/${t3}/aulas`)).d;
+      assert.strictEqual(rab.aulas.filter((a) => a.grupo === 'A' && a.marco === 'Início').length, 1);
+      assert.strictEqual(rab.resumo.por_conteudo.find((x) => x.id === kid).agendadas, 3); // grupos dividem os mesmos dias
+      assert.strictEqual(rab.aulas.filter((a) => a.numero === 3).length, 2);
+      assert.strictEqual((await admin('POST', `/api/turmas/${t3}/aulas`, { data: '2031-03-03', tipo: 'Aula', conteudo_id: kid, grupo: 'C' })).s, 400);
+
+      // agenda por docente e sala, limite de período, isolamento e exclusão
+      const ag = await doc('GET', `/api/aulas/agenda?de=2030-10-07&ate=2030-11-15&docente_id=${docenteId}`);
+      assert.strictEqual(ag.s, 200);
+      assert.ok(ag.d.aulas.length > 5 && ag.d.aulas.every((a) => a.docente_id === docenteId));
+      assert.strictEqual((await doc('GET', '/api/aulas/agenda?de=2030-01-01&ate=2030-12-31')).s, 400);
+      assert.strictEqual((await cliente()('GET', `/api/turmas/${t1}/aulas`)).s, 401);
+      assert.strictEqual((await admin('DELETE', `/api/aulas/${alheia}`)).s, 200);
+      assert.strictEqual((await admin('GET', `/api/aulas/${alheia}`)).s, 404);
     });
   } finally {
     srv.close();

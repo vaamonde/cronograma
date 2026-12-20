@@ -1,9 +1,10 @@
-import { h, icone, api, tentar, aviso, dataBR, definirExpiracao } from './base.js';
+import { h, icone, api, tentar, aviso, dataBR, definirExpiracao, modal } from './base.js';
 import { ctx, pode, cadastro, anos, feriados, documentos, ligarConsultas } from './telas.js';
 import { campos, ler } from './form.js';
 import { cursos } from './cursos.js';
 import { turmas, afinidades, feedbacks } from './docencia.js';
 import { alunos } from './alunos.js';
+import { aulas } from './aulas.js';
 import { listas } from './listas.js';
 import { equipe, funcionario, grupos, tabelaFerias, formFerias, envioFoto } from './equipe.js';
 
@@ -50,8 +51,21 @@ async function telaLogin() {
     : h('p', { class: 'small text-muted' }, 'Primeiro acesso: entre com o usuário administrador para cadastrar a unidade.'),
   h('button', { class: 'btn btn-primary w-100' }, 'Entrar'));
   await personalizar();
-  fundo.append(h('div', { class: 'card shadow' }, h('div', { class: 'card-body p-4' }, marca, form, links)));
+  const creditos = h('footer', { class: 'text-center small text-muted mt-3 pt-3 border-top' },
+    h('div', {}, 'Desenvolvimento: ', h('strong', {}, 'Robson Vaamonde'), ' · Projeto Bora para Prática'),
+    h('div', { class: 'd-flex justify-content-center gap-3 mt-1' },
+      h('a', { href: 'https://www.linkedin.com/in/robson-vaamonde-0b029028/', target: '_blank', rel: 'noopener noreferrer' }, icone('linkedin'), ' LinkedIn'),
+      h('a', { href: 'https://github.com/vaamonde', target: '_blank', rel: 'noopener noreferrer' }, icone('github'), ' GitHub')),
+    h('button', { type: 'button', class: 'btn btn-link btn-sm text-muted', onclick: direitosDeUso }, 'Direitos de uso e privacidade'));
+  fundo.append(h('div', { class: 'card shadow' }, h('div', { class: 'card-body p-4' }, marca, form, links, creditos)));
   app.replaceChildren(fundo);
+}
+function direitosDeUso() {
+  modal('Direitos de uso e privacidade', h('div', {},
+    h('p', {}, 'Sistema de Cronogramas de Aulas, desenvolvido por Robson Vaamonde (Projeto Bora para Prática). Software livre distribuído sob a licença MIT: é permitido usar, copiar, modificar e distribuir, mantendo o aviso de direitos autorais e sem garantias.'),
+    h('p', {}, 'Proteção legal: Lei nº 9.609/1998 (programas de computador) e Lei nº 9.610/1998 (direitos autorais). Marcas e nomes de terceiros pertencem aos seus titulares.'),
+    h('p', {}, 'Dados pessoais de funcionários e alunos são tratados conforme a LGPD (Lei nº 13.709/2018), apenas para a gestão acadêmica e com acesso por perfil. Cada consulta a dados de alunos é registrada. Dúvidas ou pedidos sobre seus dados: procure a coordenação da unidade.'),
+    h('p', { class: 'small text-muted mb-0' }, 'Uso restrito a usuários autorizados. O acesso e as alterações são registrados em trilha de auditoria.')));
 }
 function localStorageSeguro(k) { try { return window.localStorage.getItem(k); } catch { return null; } }
 
@@ -174,6 +188,7 @@ const MENU = [
   ['cursos', 'Cursos e UCs', 'mortarboard', 'cursos', cursos],
   ['turmas', 'Turmas e Plano Coletivo', 'collection', 'turmas', turmas],
   ['alunos', 'Alunos', 'people-fill', 'alunos', (x, y) => alunos(x, y)],
+  ['aulas', 'Aulas e Agenda', 'calendar-week', 'aulas', (x) => aulas(x)],
   ['afinidades', 'Afinidades', 'diagram-3', 'afinidades', afinidades],
   ['feedbacks', 'Modelos de Feedback', 'chat-square-text', 'feedbacks', feedbacks],
   ['salas', 'Salas e Laboratórios', 'pc-display', 'salas', () => cadastro('salas')],

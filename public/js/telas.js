@@ -99,7 +99,7 @@ export async function anos(ano) {
       h('thead', {}, h('tr', {}, cols.map(([r]) => h('th', {}, r)))),
       h('tbody', {}, meses.map((m) => h('tr', {}, cols.map(([r, f]) => h('td', { 'data-r': r }, f(m))))),
         h('tr', { class: 'fw-bold' }, cols.map(([r, f], i) => h('td', { 'data-r': r }, i === 0 ? 'Total' : i < 4 ? '' : i === 6 ? '' : soma(f)))))),
-    h('p', { class: 'small text-muted' }, 'Úteis: segunda a sexta, descontados os lançamentos de Feriados/Emendas da unidade em cada período. Semanas: semanas de segunda a domingo que têm dias no mês.'));
+    h('p', { class: 'small text-muted' }, 'Úteis: segunda a sexta, descontados somente Feriados e Emendas da unidade (férias, recessos e dias sem aula de curso não entram, pois cursos livres começam antes do retorno das férias dos técnicos). Semanas: semanas de segunda a domingo que têm dias no mês.'));
 }
 
 // ---------- Feriados ----------

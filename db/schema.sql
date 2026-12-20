@@ -396,3 +396,52 @@ CREATE TABLE IF NOT EXISTS aluno_historico (
   INDEX (aluno_id),
   FOREIGN KEY (aluno_id) REFERENCES alunos(id) ON DELETE CASCADE
 );
+
+-- ===== Versão 1.4: Aulas (um registro por dia de aula da turma) =====
+CREATE TABLE IF NOT EXISTS aulas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  turma_id INT NOT NULL,
+  data DATE NOT NULL,
+  periodo VARCHAR(10) NOT NULL,                 -- período da turma (Manhã, Tarde, Noite)
+  grupo VARCHAR(5) NOT NULL DEFAULT 'Todos',    -- Todos | A | B (turma dividida em duas salas)
+  tipo VARCHAR(60) NOT NULL DEFAULT 'Aula',
+  titulo VARCHAR(160),                          -- dias sem conteúdo (palestra, evento, reunião)
+  conteudo_id INT NULL,
+  plano_aula_id INT NULL,                       -- aula correspondente no Plano Coletivo
+  numero_manual INT NULL,                       -- troca a contagem automática "aula 5 de 10"
+  conta_dia TINYINT(1) NOT NULL DEFAULT 1,      -- conta como dia efetivo do curso
+  modalidade VARCHAR(10) NOT NULL DEFAULT 'Presencial',
+  horas DECIMAL(3,1) NOT NULL,
+  ead_link VARCHAR(500),
+  docente_id INT NULL,
+  sala_id INT NULL,
+  status VARCHAR(40) NOT NULL DEFAULT 'Planejada',
+  motivo VARCHAR(80),
+  excecao_calendario TINYINT(1) NOT NULL DEFAULT 0,  -- aula mantida em dia sem aula do calendário
+  recursos VARCHAR(500),
+  observacoes VARCHAR(1000),
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX (turma_id, data), INDEX (unidade_id, data), INDEX (docente_id, data), INDEX (sala_id, data), INDEX (conteudo_id),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT,
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE,
+  FOREIGN KEY (conteudo_id) REFERENCES conteudos(id) ON DELETE RESTRICT,
+  FOREIGN KEY (plano_aula_id) REFERENCES plano_aulas(id) ON DELETE SET NULL,
+  FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE SET NULL,
+  FOREIGN KEY (sala_id) REFERENCES salas(id) ON DELETE SET NULL
+);
+
+-- Quem mudou o quê: remanejamentos, cancelamentos e trocas ficam registrados
+CREATE TABLE IF NOT EXISTS aula_historico (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  aula_id INT NULL,
+  turma_id INT NOT NULL,
+  acao VARCHAR(30) NOT NULL,
+  de_data DATE, para_data DATE,
+  detalhe VARCHAR(255),
+  usuario_id INT,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (aula_id), INDEX (turma_id, criado_em),
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE
+);

@@ -1,4 +1,4 @@
-# Sistema de Cronogramas de Aulas - v1.3.0
+# Sistema de Cronogramas de Aulas - v1.4.0
 
 Login por unidade e os cadastros de Ano Letivo, Unidades, Feriados/Emendas, Docentes e Equipe (com grupos, permissões e férias) e Salas/Laboratórios.
 
@@ -113,7 +113,7 @@ O `admin` só pode ser bloqueado ou desativado por outro administrador geral.
 
 ## Próximas etapas sugeridas
 - v1.1 Cursos, UCs, conteúdos e indicadores (importação de PC/PO) · v1.2 Turmas e alunos ·
-- v1.3 Cadastro de aulas (usa calendário, férias e salas) e relatórios · v2.0 2FA/TOTP, perfil personalizável, inventário por sala e containers.
+- v1.4 Cadastro de aulas (entregue) · próximo: Dashboard e Alertas, Relatórios, Inventário e API · v2.0 2FA/TOTP, perfil personalizável, inventário por sala e containers.
 
 ## Versão 1.1 - Cursos, UCs, Conteúdos e Indicadores
 
@@ -146,3 +146,17 @@ Menu **Cursos e UCs**. Ordem de cadastro: Curso > Saídas intermediárias > UCs 
 - **Alunos**: carômetro, situação por UC, QP, histórico, importação da chamada do SS, evasão, informações restritas à coordenação (módulo `alunos_restrito`). Alunos não são excluídos na rotina.
 - **Painel por perfil**: "Minhas turmas e aulas" para docentes, turmas em andamento com evasão para a coordenação.
 - Atualização: backup (`mysqldump`), `git pull` e `deploy/instalar.sh`. As migrações `listas-1.3` e `perm-alunos-1.3` rodam uma única vez.
+
+## Versão 1.4 - Aulas e Agenda (Etapa05)
+
+- **Aulas e Agenda** (menu): um registro por dia de aula da turma (equivale à planilha CadastroAulas). Mostra ID/dia efetivo, data, dia da semana, semana do ano (ISO) e do mês, conteúdo, UC, cargas horárias, marcadores Início/Fim por UC, aula n de N previstas (automático, com número manual opcional), docente, sala, modalidade (Presencial/EAD com horas e link), situação (Planejada, Executada, Cancelada), motivo, recursos e observações.
+- **Calendário mensal com arrastar e soltar**: arraste a aula para outro dia. Em dia sem aula (feriado/emenda) o sistema pergunta e, se confirmado, mantém a aula como *exceção do calendário*. No celular a tela abre na lista e a aula tem o campo "Mover para".
+- **Conflitos nunca bloqueiam, apenas avisam**: docente em duas turmas no mesmo período, sala ocupada (informa turma, UC e docente), turma com dois dias iguais, dia sem aula, dia que não é da turma, docente fora da escala/turno (banco de horas) ou de férias aprovadas, sala menor que a turma (sugere dividir em A e B). EAD não ocupa sala nem docente presencial.
+- **Lançar por período**: escolha conteúdos na ordem, data inicial, dias da semana (ex.: seg, qua, sex), docente, sala, grupo e modalidade; há pré-visualização. Pula dias sem aula e dias já ocupados.
+- **Remanejamento**: *Remanejar* desloca N dias de aula (turma toda ou só uma UC) com pré-visualização; *Cancelar* exige motivo e pode repor a aula empurrando as seguintes; *Ajustar ao calendário* reorganiza quando um feriado novo cai sobre aulas planejadas. Aulas executadas/canceladas não se movem. Todo movimento fica no histórico da aula.
+- **Turma dividida (A/B)**: cada aula tem grupo Todos, A ou B; a contagem de aulas e os marcadores Início/Fim são por grupo.
+- **Palestra Informativa** e outros tipos de dia (reunião, evento, prova, reposição): por padrão não contam como dia do curso.
+- **Permissões** (módulo Aulas): coordenação (nível 3) faz tudo; docente (nível 2) altera situação, motivo, recursos e observações das próprias aulas e pode cancelá-las; secretaria/recepção (nível 1) consultam. Tipos de dia e motivos são listas personalizáveis.
+- **Agenda**: consulta por período (até 93 dias), turma, docente ou sala, com avisos e exportação CSV.
+- **Checklist 19/12**: créditos do desenvolvedor e direitos de uso na tela de login; o Ano Letivo desconta apenas Feriados e Emendas (férias dos cursos não entram).
+- Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (o backup do banco é feito automaticamente antes). A migração `perm-aulas-1.4` roda uma única vez.
