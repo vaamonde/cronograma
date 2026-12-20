@@ -1,4 +1,4 @@
-# Sistema de Cronogramas de Aulas - v1.4.0
+# Sistema de Cronogramas de Aulas - v1.5.0
 
 Login por unidade e os cadastros de Ano Letivo, Unidades, Feriados/Emendas, Docentes e Equipe (com grupos, permissões e férias) e Salas/Laboratórios.
 
@@ -113,7 +113,7 @@ O `admin` só pode ser bloqueado ou desativado por outro administrador geral.
 
 ## Próximas etapas sugeridas
 - v1.1 Cursos, UCs, conteúdos e indicadores (importação de PC/PO) · v1.2 Turmas e alunos ·
-- v1.4 Cadastro de aulas (entregue) · próximo: Dashboard e Alertas, Relatórios, Inventário e API · v2.0 2FA/TOTP, perfil personalizável, inventário por sala e containers.
+- v1.4 Aulas (entregue) · v1.5 Relatórios, Painel e Alertas (entregue) · próximo: controle de faltas, Inventário e API · v2.0 2FA/TOTP, perfil personalizável, inventário por sala e containers.
 
 ## Versão 1.1 - Cursos, UCs, Conteúdos e Indicadores
 
@@ -160,3 +160,15 @@ Menu **Cursos e UCs**. Ordem de cadastro: Curso > Saídas intermediárias > UCs 
 - **Agenda**: consulta por período (até 93 dias), turma, docente ou sala, com avisos e exportação CSV.
 - **Checklist 19/12**: créditos do desenvolvedor e direitos de uso na tela de login; o Ano Letivo desconta apenas Feriados e Emendas (férias dos cursos não entram).
 - Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (o backup do banco é feito automaticamente antes). A migração `perm-aulas-1.4` roda uma única vez.
+
+## Versão 1.5 - Relatórios, Painel e Alertas (Etapa06)
+
+- **Relatórios** (menu): Mensal (calendário do mês com semana do mês/ano, dias fora do mês em cinza, técnico seg–sex e livres seg–sáb; visão *Professor* com conteúdo/competência e visão *Alunos e responsáveis* só com UC, CH, nº da aula, docente, sala, Início/Fim e turma dividida), Previsões das UCs (sequencial, descontando feriados/emendas/férias; modo dinâmico por turma ou modo de planejamento de nova turma), Aulas dadas por UC e por Conteúdo (previstas × lançadas × dadas, % e o que falta em dias e horas) e Estatísticas (docentes, banco de horas fora da escala, salas, meses, cancelamentos, alunos, evasão por UC, andamento).
+- **Imprimir / PDF** (impressão do navegador, "Salvar como PDF") e **CSV** em todos os relatórios. O relatório 05 (aprovação do diretor) ficou de fora por decisão.
+- **"Dadas" = aulas executadas.** Em Aulas e Agenda há o botão de marcar executada e o fechamento do período (executadas até uma data).
+- **Painel** com indicadores clicáveis e gráficos (aulas por mês, andamento das turmas, carga dos docentes, ocupação das salas, conflitos, minhas próximas aulas).
+- **Alertas** (sino ao lado do nome): conflitos, docente de férias/fora da escala, aulas sem docente ou sala, UC atrasada, turma sem aulas, capacidade e evasão. Verificação a cada 5 minutos; ler, marcar e fixar. Coordenação vê todos; docente vê os seus.
+- **Mensagens** (correio interno por pessoa ou grupo) e **Chat** (geral, por grupo e direto). Alunos não têm acesso.
+- **Versão e data de atualização** na tela de login e no menu (`src/versao.js`).
+- Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh`. A migração `perm-comunicacao-1.5` roda uma vez e libera os novos módulos para os grupos existentes (grupos criados depois precisam ser configurados em Grupos e Permissões).
+- **Não incluído nesta versão:** controle de faltas por aluno e UC; vínculo dos recursos com o almoxarifado.

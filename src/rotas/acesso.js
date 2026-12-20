@@ -7,6 +7,7 @@ const { Erro, validar } = require('../lib/validacao');
 const entidades = require('../entidades');
 const { entidadesResolvidas } = require('../lib/listas');
 
+publico.get('/versao', (req, res) => res.json(require('../versao')));
 publico.get('/unidades', async (req, res) => {
   res.json(await q('SELECT id, nome, acronimo FROM unidades WHERE ativo=1 ORDER BY nome'));
 });

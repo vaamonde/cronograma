@@ -221,6 +221,9 @@ async function telaTurma(id) {
           if (!window.confirm('Excluir esta aula definitivamente? Prefira cancelar para manter o histórico.')) return;
           await api(`/aulas/${a.id}`, { method: 'DELETE' }); aviso('Aula excluída.'); m.hide(); await atualizar();
         }) }, icone('trash'), ' Excluir') : null,
+        a && a.status === 'Planejada' && podeEditar(a) && a.data <= new Date().toISOString().slice(0, 10) ? h('button', { type: 'button', class: 'btn btn-outline-success', onclick: tentar(async () => {
+          await api(`/aulas/${a.id}/situacao`, { method: 'POST', body: { status: 'Executada' } }); aviso('Aula marcada como executada.'); m.hide(); await atualizar();
+        }) }, icone('check-circle'), ' Marcar executada') : null,
         a && a.status !== 'Cancelada' && podeEditar(a) ? h('button', { type: 'button', class: 'btn btn-outline-warning', onclick: () => { m.hide(); formCancelar(a); } }, icone('x-circle'), ' Cancelar aula') : null,
         podeEditar(a || {}) || novo && coordena ? h('button', { class: 'btn btn-primary' }, 'Salvar') : null),
       a ? h('details', { class: 'mt-3', ontoggle: tentar(async (e) => {
@@ -315,6 +318,26 @@ async function telaTurma(id) {
   }
 
   // ----- remanejar -----
+  // ----- fechar período: marca como executadas as aulas planejadas até a data -----
+  function formFechar() {
+    const hoje = new Date().toISOString().slice(0, 10);
+    const ate = h('input', { type: 'date', class: 'form-control', max: hoje, value: hoje, required: true });
+    const previa = h('div', { class: 'small text-muted mt-2' });
+    let m;
+    const chamar = async (simular) => api(`/turmas/${turma().id}/aulas/executar${simular ? '?simular=1' : ''}`, { method: 'POST', body: { ate: ate.value } });
+    const form = h('form', { onsubmit: tentar(async () => {
+      const r = await chamar(false);
+      aviso(`${r.alteradas ?? r.total ?? 0} aula(s) marcada(s) como executada(s).`);
+      m.hide(); await atualizar();
+    }) },
+    h('p', { class: 'small' }, 'Marca como executadas todas as aulas planejadas até a data escolhida (não inclui canceladas). Os relatórios "Aulas dadas" usam essa situação.'),
+    h('label', { class: 'd-block mb-2' }, 'Fechar até', ate), previa,
+    h('div', { class: 'd-flex gap-2 justify-content-end mt-3' }, h('button', { type: 'button', class: 'btn btn-outline-secondary', onclick: tentar(async () => {
+      const r = await chamar(true); previa.textContent = `${r.alteradas ?? r.total ?? 0} aula(s) seriam marcadas como executadas.`;
+    }) }, 'Pré-visualizar'), h('button', { class: 'btn btn-success' }, 'Fechar período')));
+    m = modal('Fechar período', form);
+  }
+
   function formRemanejar() {
     const prox = d.aulas.find((a) => a.status === 'Planejada');
     const prev = h('div', { class: 'mb-2' });
@@ -365,6 +388,7 @@ async function telaTurma(id) {
           coordena ? [
             h('button', { class: 'btn btn-primary', onclick: formLancar }, icone('calendar-plus'), ' Lançar'),
             h('button', { class: 'btn btn-outline-primary', onclick: formRemanejar }, icone('arrow-left-right'), ' Remanejar'),
+            h('button', { class: 'btn btn-outline-success', onclick: formFechar }, icone('check2-all'), ' Fechar período'),
             h('button', { class: 'btn btn-outline-primary', onclick: ajustar }, icone('calendar-check'), ' Ajustar ao calendário'),
             h('button', { class: 'btn btn-outline-secondary', onclick: () => formAula(null, { tipo: 'Palestra Informativa', data: t.data_inicio, titulo: 'Palestra Informativa do Início do Curso', conta_dia: 0 }) }, icone('megaphone'), ' Palestra'),
             h('button', { class: 'btn btn-outline-secondary', onclick: () => formAula(null) }, icone('plus-lg'), ' Aula / dia')] : null,

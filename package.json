@@ -1,6 +1,6 @@
 {
   "name": "cronograma-sistema-s",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Gestão de Cronogramas de Aulas - Cursos Técnicos e Livres",
   "private": true,
   "main": "src/server.js",

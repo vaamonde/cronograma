@@ -579,6 +579,220 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await admin('DELETE', `/api/aulas/${alheia}`)).s, 200);
       assert.strictEqual((await admin('GET', `/api/aulas/${alheia}`)).s, 404);
     });
+
+    await t.test('relatórios: mensal, previsões, aulas por UC/conteúdo, estatísticas e painel', async () => {
+      const op = await admin('GET', '/api/relatorios/opcoes');
+      assert.strictEqual(op.s, 200);
+      assert.ok(op.d.turmas.length && op.d.cursos.length && Array.isArray(op.d.docentes));
+      const ver = await fetch(`http://127.0.0.1:${srv.address().port}/api/publico/versao`);
+      assert.strictEqual((await ver.json()).versao, require('../src/versao').versao);
+      const cursoId = (await um("SELECT id FROM cursos WHERE acronimo='TEI' AND unidade_id=?", [tit])).id;
+      const base = { curso_id: cursoId, periodo: 'Manhã', data_inicio: '2031-03-03', dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'], situacao: 'Em andamento' };
+      const tr = (await admin('POST', '/api/turmas', { ...base, codigo: 'TEI-21-2031' })).d.id;
+      const g = (await admin('GET', `/api/turmas/${tr}/aulas`)).d;
+      const uc1 = g.ucs[0], ks = g.conteudos.filter((k) => k.uc_id === uc1.id).map((k) => k.id);
+      const dias1 = g.conteudos.filter((k) => k.uc_id === uc1.id).reduce((s, k) => s + k.previstas, 0);
+      await admin('POST', `/api/turmas/${tr}/aulas`, { data: '2031-03-03', tipo: 'Palestra Informativa', titulo: 'Palestra Informativa do Início do Curso' });
+      const lan = await admin('POST', `/api/turmas/${tr}/aulas/lancar`, { data_inicio: '2031-03-03', conteudo_ids: ks, docente_id: docenteId });
+      assert.strictEqual(lan.d.criadas, dias1);
+      const lista = (await admin('GET', `/api/turmas/${tr}/aulas`)).d.aulas.filter((a) => a.conteudo_id);
+      await pool.query('UPDATE aulas SET status=? WHERE id IN (?)', ['Executada', lista.slice(0, 2).map((a) => a.id)]);
+      // um clique: marcar executada só vale para aula que já passou; a coordenação também fecha o período de uma vez
+      const velha = (await admin('POST', `/api/turmas/${tr}/aulas`, { data: '2020-01-06', tipo: 'Evento', titulo: 'Evento antigo' })).d.id;
+      assert.strictEqual((await admin('POST', `/api/aulas/${velha}/situacao`, { status: 'Executada' })).s, 200);
+      assert.strictEqual((await um('SELECT status s FROM aulas WHERE id=?', [velha])).s, 'Executada');
+      assert.strictEqual((await admin('POST', `/api/aulas/${velha}/situacao`, { status: 'Planejada' })).s, 200);
+      assert.strictEqual((await doc('POST', `/api/aulas/${velha}/situacao`, { status: 'Executada' })).s, 403); // aula de outro docente
+      assert.strictEqual((await admin('POST', `/api/turmas/${tr}/aulas/executar?simular=1`, { ate: '2020-12-31' })).d.alteradas, 1);
+      assert.strictEqual((await um('SELECT status s FROM aulas WHERE id=?', [velha])).s, 'Planejada');
+      assert.strictEqual((await admin('POST', `/api/turmas/${tr}/aulas/executar`, { ate: '2020-12-31' })).d.alteradas, 1);
+      assert.strictEqual((await um('SELECT status s FROM aulas WHERE id=?', [velha])).s, 'Executada');
+
+      // a) mensal: calendário com semanas, dias cinza fora do mês, duas visões
+      const m = await doc('GET', `/api/relatorios/mensal?turma_id=${tr}&ano=2031&mes=3&visao=professor`);
+      assert.strictEqual(m.s, 200);
+      assert.strictEqual(m.d.colunas, 5);
+      assert.strictEqual(m.d.semanas[0].segunda, '2031-02-24');
+      assert.ok(m.d.semanas[0].dias.slice(0, 5).every((x) => !x.no_mes && x.aulas.length === 0)); // 24 a 28/02 ficam cinza
+      assert.deepStrictEqual([m.d.semanas[1].numero, m.d.semanas[1].semana_ano], [2, 10]);
+      const dia3 = m.d.semanas[1].dias[0];
+      assert.strictEqual(dia3.data, '2031-03-03');
+      assert.strictEqual(dia3.aulas[0].titulo, 'Palestra Informativa do Início do Curso');
+      const prim = m.d.semanas[1].dias[1].aulas[0];
+      assert.ok(prim.conteudo_chave && prim.marco === 'Início' && prim.numero === 1 && prim.docente);
+      assert.ok(m.d.resumo.dias_aula >= 5);
+      const al = await doc('GET', `/api/relatorios/mensal?turma_id=${tr}&ano=2031&mes=3&visao=aluno`);
+      const pa = al.d.semanas[1].dias[1].aulas[0];
+      assert.ok(pa.uc_chave && pa.uc_ch && pa.numero === 1 && pa.previstas === dias1);
+      assert.ok(!('conteudo_nome' in pa) && !('observacoes' in pa) && !('recursos' in pa) && !('motivo' in pa)); // alunos e pais não veem conteúdo nem observações
+      assert.strictEqual((await doc('GET', `/api/relatorios/mensal?turma_id=${tr}&ano=2031&mes=13`)).s, 400);
+      assert.strictEqual((await doc('GET', '/api/relatorios/mensal?turma_id=999999&ano=2031&mes=3')).s, 404);
+      assert.strictEqual((await cliente()('GET', `/api/relatorios/mensal?turma_id=${tr}&ano=2031&mes=3`)).s, 401);
+
+      // b) previsões: planejamento de nova turma (sem turma) e dinâmico (com turma)
+      const pl = await admin('GET', `/api/relatorios/previsoes?curso_id=${cursoId}&periodo=Manhã&data_inicio=2031-03-03`);
+      assert.strictEqual(pl.s, 200);
+      assert.strictEqual(pl.d.modo, 'planejamento');
+      assert.deepStrictEqual([pl.d.ucs[0].inicio, pl.d.ucs[0].dias], ['2031-03-03', dias1]);
+      assert.ok(pl.d.ucs[1].inicio > pl.d.ucs[0].fim);
+      assert.strictEqual(pl.d.ucs[0].datas.length, dias1);
+      const fimAntes = pl.d.ucs[0].fim;
+      await admin('POST', '/api/feriados', { data: '2031-03-10', tipo: 'Feriado', descricao: 'Feriado de teste', periodos: ['Manhã', 'Tarde', 'Noite'] });
+      const pl2 = await admin('GET', `/api/relatorios/previsoes?curso_id=${cursoId}&periodo=Manhã&data_inicio=2031-03-03`);
+      assert.ok(pl2.d.ucs[0].fim > fimAntes); // feriado empurra a previsão
+      assert.ok(!pl2.d.ucs[0].datas.some((x) => x.data === '2031-03-10'));
+      assert.ok(pl2.d.totais.dias_bloqueados >= 1 && pl2.d.totais.termino_previsto);
+      assert.ok(pl2.d.validacoes.length >= 1);
+      const noite = await admin('GET', `/api/relatorios/previsoes?curso_id=${cursoId}&periodo=Noite&data_inicio=2031-03-03`);
+      assert.ok(noite.d.ucs[0].dias > dias1); // 3,5 h por dia exige mais dias que 4 h
+      assert.strictEqual((await admin('GET', `/api/relatorios/previsoes?curso_id=${cursoId}&periodo=Manhã`)).s, 400);
+      assert.strictEqual((await admin('GET', `/api/relatorios/previsoes?curso_id=${cursoId}&periodo=Madrugada&data_inicio=2031-03-03`)).s, 400);
+      const din = await admin('GET', `/api/relatorios/previsoes?turma_id=${tr}`);
+      assert.strictEqual(din.d.modo, 'turma');
+      assert.deepStrictEqual([din.d.ucs[0].lancadas, din.d.ucs[0].executadas, din.d.ucs[0].situacao], [dias1, 2, 'Em andamento']);
+      assert.strictEqual(din.d.ucs[1].situacao, 'Prevista');
+      assert.ok(din.d.ucs[1].inicio > din.d.ucs[0].fim);
+
+      // c) e d) aulas dadas por UC e por conteúdo
+      const au = (await admin('GET', `/api/relatorios/aulas-uc?turma_id=${tr}`)).d;
+      const u1 = au.ucs[0];
+      assert.deepStrictEqual([u1.previstas, u1.lancadas, u1.executadas, u1.faltam_dias, u1.faltam_horas, u1.situacao], [dias1, dias1, 2, dias1 - 2, (dias1 - 2) * 4, 'Em andamento']);
+      assert.strictEqual(u1.pct, Math.round((2 / dias1) * 100));
+      assert.ok(u1.previstas_4h >= 1 && u1.previstas_35h >= u1.previstas_4h);
+      assert.strictEqual(au.ucs[1].situacao, 'Não iniciada');
+      assert.ok(au.totais.previstas > dias1 && au.totais.outros_dias === 2 && au.totais.executadas === 2);
+      const ac = (await admin('GET', `/api/relatorios/aulas-conteudo?turma_id=${tr}`)).d;
+      assert.ok(ac.conteudos[0].docentes.some((x) => x.nome && x.lancadas > 0));
+      assert.strictEqual(ac.conteudos[0].uc_chave, u1.chave);
+      assert.strictEqual((await admin('POST', `/api/turmas/${tr}/aulas/executar`, { ate: '2031-12-31' })).s, 400); // futuro não pode
+      assert.strictEqual((await admin('POST', `/api/aulas/${lista[3].id}/situacao`, { status: 'Cancelada' })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/aulas/${lista[3].id}/situacao`, { status: 'Executada' })).s, 400); // aula futura
+      await pool.query("UPDATE aulas SET status='Executada' WHERE turma_id=?", [tr]); // simula o fechamento do período
+      assert.strictEqual((await admin('GET', `/api/relatorios/aulas-uc?turma_id=${tr}`)).d.ucs[0].situacao, 'Concluída');
+      assert.strictEqual((await admin('GET', `/api/relatorios/aulas-uc?turma_id=${tr}`)).d.ucs[0].pct, 100);
+
+      // e) estatísticas da turma e da unidade
+      const et = (await admin('GET', `/api/relatorios/estatisticas?turma_id=${tr}`)).d;
+      assert.strictEqual(et.totais.executadas, dias1 + 2);
+      assert.ok(et.docentes.length === 1 && et.docentes[0].horas_executadas > 0 && et.docentes[0].horas_fora_escala > 0); // jornada só na segunda: banco de horas
+      assert.ok(et.ucs.length && et.conteudos.length && et.meses.length && et.progresso.pct > 0);
+      const eu = (await admin('GET', '/api/relatorios/estatisticas?de=2031-01-01&ate=2031-12-31')).d;
+      assert.ok(eu.turmas.some((x) => x.codigo === 'TEI-21-2031' && x.executadas === dias1) && eu.docentes_lista.length);
+      assert.strictEqual((await admin('GET', '/api/relatorios/estatisticas?turma_id=999999')).s, 404);
+
+      // painel
+      const dash = await doc('GET', '/api/dashboard');
+      assert.strictEqual(dash.s, 200);
+      assert.ok(dash.d.kpis.turmas >= 1 && Array.isArray(dash.d.meses) && typeof dash.d.kpis.conflitos === 'number');
+      assert.ok(dash.d.turmas.some((x) => x.codigo === 'TEI-21-2031'));
+      assert.strictEqual((await cliente()('GET', '/api/dashboard')).s, 401);
+    });
+
+    await t.test('alertas, mensagens internas e chat', async () => {
+      const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const cursoId = (await um("SELECT id FROM cursos WHERE acronimo='TEI' AND unidade_id=?", [tit])).id;
+      const base = { curso_id: cursoId, periodo: 'Manhã', data_inicio: dia(-10), dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'], situacao: 'Em andamento' };
+      const ta = (await admin('POST', '/api/turmas', { ...base, codigo: 'TEI-31-AL' })).d.id;
+      const tb = (await admin('POST', '/api/turmas', { ...base, codigo: 'TEI-32-AL' })).d.id;
+      const kid = (await admin('GET', `/api/turmas/${ta}/aulas`)).d.conteudos[0].id;
+      // docente em duas turmas ao mesmo tempo (conflito), aula sem docente e aula passada ainda planejada
+      const c1 = (await admin('POST', `/api/turmas/${ta}/aulas`, { data: dia(2), tipo: 'Aula', conteudo_id: kid, docente_id: docenteId })).d.id;
+      const c2 = (await admin('POST', `/api/turmas/${tb}/aulas`, { data: dia(2), tipo: 'Aula', conteudo_id: kid, docente_id: docenteId })).d.id;
+      await admin('POST', `/api/turmas/${tb}/aulas`, { data: dia(3), tipo: 'Aula', conteudo_id: kid });
+      await admin('POST', `/api/turmas/${ta}/aulas`, { data: dia(-2), tipo: 'Aula', conteudo_id: kid, docente_id: docenteId });
+
+      assert.strictEqual((await doc('POST', '/api/alertas/verificar', {})).s, 403);
+      assert.strictEqual((await admin('POST', '/api/alertas/verificar', {})).s, 200);
+      const lista = (await admin('GET', '/api/alertas')).d;
+      const tipos = new Set(lista.map((x) => x.tipo));
+      assert.ok(tipos.has('conflito') && tipos.has('registro') && tipos.has('planejamento'));
+      const conf = lista.find((x) => x.tipo === 'conflito' && x.texto.includes('TEI-31-AL'));
+      assert.ok(conf && conf.nivel === 'danger' && conf.rota === `aulas/${ta}` && !conf.lido && !conf.fixado);
+      // o docente só enxerga os alertas dele
+      const meus = (await doc('GET', '/api/alertas')).d;
+      assert.ok(meus.length >= 1 && meus.every((x) => x.docente_id === docenteId));
+      // ler, fixar e resumo para o sino
+      const antes = (await admin('GET', '/api/alertas/resumo')).d;
+      assert.ok(antes.alertas.nao_lidos >= 3 && antes.alertas.criticos >= 1 && antes.recentes.length);
+      assert.strictEqual((await admin('POST', `/api/alertas/${conf.id}/lido`, {})).s, 200);
+      assert.strictEqual((await admin('POST', `/api/alertas/${conf.id}/fixar`, {})).s, 200);
+      const dep = (await admin('GET', '/api/alertas/resumo')).d;
+      assert.strictEqual(dep.alertas.nao_lidos, antes.alertas.nao_lidos - 1);
+      assert.ok(dep.recentes[0].id === conf.id && dep.recentes[0].fixado); // fixado fica no topo, mesmo lido
+      assert.strictEqual((await doc('POST', `/api/alertas/${conf.id}/lido`, {})).s, 404); // alerta que não é dele
+      assert.ok((await admin('GET', '/api/alertas?filtro=fixados')).d.some((x) => x.id === conf.id));
+      assert.ok(!(await admin('GET', '/api/alertas?filtro=nao_lidos')).d.some((x) => x.id === conf.id));
+      assert.strictEqual((await admin('POST', '/api/alertas/ler-todos', {})).s, 200);
+      assert.strictEqual((await admin('GET', '/api/alertas/resumo')).d.alertas.nao_lidos, 0);
+      // resolvido o problema, o alerta sai da lista ativa e vai para o histórico; se voltar, reaparece como não lido
+      await admin('DELETE', `/api/aulas/${c2}`);
+      await admin('POST', '/api/alertas/verificar', {});
+      assert.ok(!(await admin('GET', '/api/alertas')).d.some((x) => x.id === conf.id));
+      assert.ok((await admin('GET', '/api/alertas?filtro=resolvidos')).d.some((x) => x.id === conf.id && x.resolvido));
+      await admin('POST', `/api/turmas/${tb}/aulas`, { data: dia(2), tipo: 'Aula', conteudo_id: kid, docente_id: docenteId });
+      await admin('POST', '/api/alertas/verificar', {});
+      const volta = (await admin('GET', '/api/alertas')).d.find((x) => x.id === conf.id);
+      assert.ok(volta && !volta.resolvido);
+
+      // mensagens internas
+      assert.strictEqual((await admin('POST', '/api/mensagens', { assunto: 'x', corpo: 'y' })).s, 400); // sem destinatário
+      assert.strictEqual((await admin('POST', '/api/mensagens', { assunto: 'x', corpo: 'y', para_usuarios: [1] })).s, 400); // só para si mesmo
+      assert.strictEqual((await admin('POST', '/api/mensagens', { assunto: '', corpo: 'y', para_usuarios: [docenteId] })).s, 400);
+      assert.strictEqual((await admin('POST', '/api/mensagens', { assunto: 'x', corpo: 'y', para_usuarios: [999999] })).s, 400);
+      const ct = (await admin('GET', '/api/mensagens/contatos')).d;
+      assert.ok(ct.usuarios.some((x) => x.id === docenteId) && ct.grupos.length);
+      const env = await admin('POST', '/api/mensagens', { assunto: 'Troca de sala <b>amanhã</b>', corpo: 'Lab 13 ocupado.\nPode trocar?', para_usuarios: [docenteId] });
+      assert.strictEqual(env.s, 201);
+      assert.strictEqual((await doc('GET', '/api/alertas/resumo')).d.mensagens.nao_lidas, 1);
+      const caixa = (await doc('GET', '/api/mensagens')).d;
+      assert.ok(caixa[0].id === env.d.id && !caixa[0].lida && caixa[0].assunto.includes('<b>')); // texto puro: o front nunca interpreta HTML
+      const lida = (await doc('GET', `/api/mensagens/${env.d.id}`)).d;
+      assert.ok(lida.corpo.includes('\n') && lida.remetente && lida.destinatarios.length === 1);
+      assert.strictEqual((await doc('GET', '/api/alertas/resumo')).d.mensagens.nao_lidas, 0);
+      assert.strictEqual((await coord('GET', `/api/mensagens/${env.d.id}`)).s, 404); // quem não participou não lê
+      const resp = await doc('POST', '/api/mensagens', { assunto: 'Re: Troca de sala', corpo: 'Posso sim.', para_usuarios: [(await um('SELECT remetente_id r FROM mensagens WHERE id=?', [env.d.id])).r], resposta_a: env.d.id });
+      assert.strictEqual(resp.s, 201);
+      assert.ok((await admin('GET', '/api/mensagens?caixa=enviadas')).d.some((x) => x.id === env.d.id));
+      assert.ok((await admin('GET', '/api/mensagens')).d.some((x) => x.id === resp.d.id));
+      const grp = await admin('POST', '/api/mensagens', { assunto: 'Aviso geral', corpo: 'Reunião sexta.', para_grupos: [ct.grupos.find((g) => g.nome === 'Docente').id] });
+      assert.strictEqual(grp.s, 201);
+      assert.strictEqual((await doc('POST', `/api/mensagens/${env.d.id}/fixar`, {})).s, 200);
+      assert.ok((await doc('GET', '/api/mensagens?caixa=fixadas')).d.some((x) => x.id === env.d.id));
+      assert.strictEqual((await doc('DELETE', `/api/mensagens/${env.d.id}`)).s, 200);
+      assert.ok(!(await doc('GET', '/api/mensagens')).d.some((x) => x.id === env.d.id));
+      assert.ok((await admin('GET', '/api/mensagens?caixa=enviadas')).d.some((x) => x.id === env.d.id)); // o remetente mantém a dele
+
+      // chat interno
+      const canais = (await doc('GET', '/api/chat/canais')).d;
+      const geral = canais.find((x) => x.tipo === 'geral');
+      assert.ok(geral);
+      assert.strictEqual((await doc('POST', `/api/chat/canais/${geral.id}/mensagens`, { texto: '   ' })).s, 400);
+      assert.strictEqual((await doc('POST', `/api/chat/canais/${geral.id}/mensagens`, { texto: 'x'.repeat(1001) })).s, 400);
+      const m1 = await doc('POST', `/api/chat/canais/${geral.id}/mensagens`, { texto: 'Bom dia, pessoal <script>alert(1)</script>' });
+      assert.strictEqual(m1.s, 201);
+      const gAdmin = (await admin('GET', '/api/chat/canais')).d.find((x) => x.tipo === 'geral');
+      assert.strictEqual(gAdmin.nao_lidas, 1);
+      assert.strictEqual((await admin('GET', '/api/alertas/resumo')).d.chat.nao_lidas, 1);
+      const lido = (await admin('GET', `/api/chat/canais/${geral.id}/mensagens`)).d;
+      assert.ok(lido.mensagens.some((x) => x.id === m1.d.id && !x.minha && x.texto.includes('<script>')) && lido.pode_moderar);
+      assert.strictEqual((await admin('GET', '/api/alertas/resumo')).d.chat.nao_lidas, 0);
+      assert.strictEqual((await admin('GET', `/api/chat/canais/${geral.id}/mensagens?depois=${m1.d.id}`)).d.mensagens.length, 0);
+      // conversa direta é privada
+      const dir = await admin('POST', '/api/chat/direto', { usuario_id: docenteId });
+      assert.strictEqual(dir.s, 200);
+      assert.strictEqual((await admin('POST', '/api/chat/direto', { usuario_id: 999999 })).s, 400);
+      await admin('POST', `/api/chat/canais/${dir.d.id}/mensagens`, { texto: 'Conversa privada' });
+      assert.ok((await doc('GET', '/api/chat/canais')).d.some((x) => x.id === dir.d.id && x.tipo === 'direto' && x.nao_lidas === 1));
+      assert.strictEqual((await coord('GET', `/api/chat/canais/${dir.d.id}/mensagens`)).s, 404);
+      assert.strictEqual((await coord('POST', `/api/chat/canais/${dir.d.id}/mensagens`, { texto: 'intruso' })).s, 404);
+      // apagar: o autor apaga a sua; a moderação (nível 3) apaga qualquer uma
+      const m2 = await doc('POST', `/api/chat/canais/${geral.id}/mensagens`, { texto: 'Mensagem para apagar' });
+      assert.strictEqual((await doc('DELETE', `/api/chat/mensagens/${m2.d.id}`)).s, 200); // o autor apaga a sua
+      assert.strictEqual((await admin('DELETE', `/api/chat/mensagens/${m1.d.id}`)).s, 200); // a moderação (nível 3) apaga qualquer uma
+      assert.strictEqual((await admin('DELETE', `/api/chat/mensagens/${m1.d.id}`)).s, 404);
+      assert.strictEqual((await cliente()('GET', '/api/chat/canais')).s, 401);
+      assert.strictEqual((await cliente()('GET', '/api/alertas/resumo')).s, 401);
+    });
   } finally {
     srv.close();
     await pool.end();

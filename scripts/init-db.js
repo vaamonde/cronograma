@@ -125,6 +125,14 @@ async function main() {
     }
     await q("INSERT INTO migracoes (nome) VALUES ('perm-alunos-1.3')");
   }
+  // v1.5: relatórios, alertas, mensagens e chat liberados para todos os grupos (uma única vez)
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-comunicacao-1.5'")) {
+    for (const g of await q('SELECT id, nome FROM grupos')) {
+      const moderador = ['Administrador', 'Coordenação'].includes(g.nome) ? 3 : 1;
+      for (const [m, n] of [['relatorios', 1], ['alertas', 1], ['mensagens', 1], ['chat', moderador]]) await q('INSERT IGNORE INTO grupo_permissoes VALUES (?,?,?)', [g.id, m, n]);
+    }
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-comunicacao-1.5')");
+  }
   // v1.4: módulo Aulas nos grupos padrão (uma única vez)
   if (!await um("SELECT nome FROM migracoes WHERE nome='perm-aulas-1.4'")) {
     const NIVEIS = { Administrador: 3, 'Coordenação': 3, Docente: 2, 'Secretaria e Apoio': 1, 'Recepção': 1 };
@@ -154,6 +162,12 @@ async function main() {
     ['Aulas', 'Lançar e remanejar aulas', 'Em Aulas e Agenda escolha a turma. Use Lançar para criar as aulas por período (conteúdos na ordem, dias da semana, docente e sala) e confira a pré-visualização. Para mover uma aula, arraste no calendário ou use "Mover para". Para cancelar, informe o motivo e, se quiser, reponha a aula: as seguintes são remanejadas. Remanejar desloca várias aulas de uma vez e Ajustar ao calendário corrige aulas que caíram em feriado lançado depois. Tudo fica no histórico da aula.'],
     ['Aulas', 'Conflitos e avisos de aula', 'O sistema nunca impede o lançamento: ele avisa. Vermelho: docente ou sala já ocupados, turma com dois dias iguais, docente de férias. Amarelo: dia sem aula no calendário, fora da escala do docente (gera banco de horas) ou sala menor que a turma. Para manter uma aula em dia sem aula, confirme ao arrastar: ela fica como exceção do calendário.'],
     ['Aulas', 'Turma dividida (A/B), EAD e Palestra Informativa', 'Turma dividida em sala menor: lance as aulas com Grupo A e Grupo B (ordem alfabética, metade para cada); a contagem das aulas é separada por grupo. Aulas EAD informam horas e link e não ocupam sala nem docente presencial. A Palestra Informativa do início do curso não conta como dia do curso; se contar, marque "Conta como dia do curso".'],
+  );
+  NOVOS_DOCS.push(
+    ['Relatórios', 'Relatórios, impressão e CSV', 'Em Relatórios escolha: Mensal (calendário do mês, visão Professor com conteúdo e visão Alunos/Pais só com a UC), Previsões das UCs (início e fim de cada UC em sequência, descontando feriados, emendas e férias; serve também para planejar uma nova turma), Aulas dadas por UC e por Conteúdo (o que já foi dado e o que falta) e Estatísticas (gráficos e filtros). "Dadas" são as aulas marcadas como Executadas: feche o período em Aulas e Agenda. Para gerar PDF use Imprimir / PDF e escolha "Salvar como PDF" no navegador; o CSV abre no Excel. Todos consultam; só docente e coordenação alteram os lançamentos.'],
+    ['Relatórios', 'Painel e indicadores', 'O Painel mostra números e gráficos da unidade: aulas de hoje e da semana, aulas sem fechamento, conflitos, aulas sem docente ou sala, andamento das turmas, carga dos docentes e ocupação das salas. Clique nos indicadores para ir direto à tela do problema.'],
+    ['Alertas', 'Alertas, sino e leitura', 'O sino ao lado do seu nome mostra alertas, mensagens e chat não lidos. O sistema verifica a cada 5 minutos: conflitos de docente, sala e turma, docente de férias ou fora da escala, aulas sem docente ou sala, UC atrasada, turma sem aulas lançadas, capacidade da sala e evasão. Marque como lido ou fixe os importantes; quando o problema é resolvido o alerta sai sozinho. A coordenação vê todos; o docente vê os que envolvem as suas aulas.'],
+    ['Alertas', 'Mensagens internas e Chat', 'Mensagens é o correio interno entre colaboradores (por pessoa ou por grupo, só texto). Chat tem conversa geral, por grupo e direta, e atualiza sozinho. Alunos não têm acesso. Grupos criados depois precisam ter os módulos Relatórios, Alertas, Mensagens e Chat liberados em Grupos e Permissões.'],
   );
   for (const d of NOVOS_DOCS) {
     if (!await um('SELECT id FROM documentos WHERE titulo=?', [d[1]])) await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES (?)', [d]);

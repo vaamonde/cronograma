@@ -11,6 +11,7 @@ const MODULOS = {
   cursos: 'Cursos', ucs: 'Unidades Curriculares', conteudos: 'Conteúdos e Competências', indicadores: 'Indicadores',
   turmas: 'Turmas', planos: 'Plano Coletivo (PCTD)', projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades dos Docentes',
   listas: 'Listas Personalizadas', alunos: 'Alunos', alunos_restrito: 'Alunos - informações restritas', aulas: 'Aulas e Agenda',
+  relatorios: 'Relatórios e Painel', alertas: 'Alertas', mensagens: 'Mensagens internas', chat: 'Chat interno',
 };
 
 async function gerarHash(senha) {

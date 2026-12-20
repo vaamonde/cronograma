@@ -63,3 +63,79 @@ body { background: #f5f7fa; }
   .motivo-bloqueio { display: none; }
   .tab-aulas td, .tab-aulas th { white-space: normal; }
 }
+
+/* Gráficos e painel */
+.indicador:hover { box-shadow: 0 0 0 .2rem rgba(0,69,135,.2); }
+.grafico-barras { display: flex; flex-direction: column; gap: .35rem; }
+.barra-linha { display: grid; grid-template-columns: minmax(5rem, 11rem) 1fr 4.5rem; gap: .5rem; align-items: center; font-size: .85rem; }
+.barra-trilho { background: #e9edf3; border-radius: .25rem; height: .9rem; overflow: hidden; }
+.barra-preench { height: 100%; border-radius: .25rem; position: relative; }
+.barra-parte { position: absolute; right: 0; top: 0; bottom: 0; opacity: .85; }
+.barra-valor { text-align: right; font-variant-numeric: tabular-nums; }
+.grafico-colunas { display: flex; align-items: flex-end; gap: .4rem; height: 11rem; padding-top: 1rem; border-bottom: 1px solid #cdd; }
+.coluna { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: .7rem; }
+.coluna-pilha { width: 100%; max-width: 2.6rem; display: flex; flex-direction: column-reverse; border-radius: .2rem .2rem 0 0; overflow: hidden; min-height: 0; }
+.coluna-total { font-weight: 600; }
+.coluna-rotulo { position: relative; top: 1.2rem; height: 0; color: #556; }
+.grafico-colunas + .legenda { margin-top: 2.6rem; }
+.legenda { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .8rem; color: #445; }
+.legenda i, .legenda-lista i { display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; vertical-align: middle; }
+.grafico-rosca { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.rosca { width: 9rem; height: 9rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; }
+.rosca-centro { width: 5.6rem; height: 5.6rem; background: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.3rem; }
+.legenda-lista { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+
+/* Sino de alertas */
+.sino { position: relative; }
+.sino .badge-n { position: absolute; top: -4px; right: -6px; font-size: .62rem; padding: .15rem .35rem; }
+.painel-sino { position: absolute; right: 0; top: calc(100% + .4rem); width: min(26rem, 92vw); max-height: 70vh; overflow: auto; background: #fff; color: #222; border-radius: .5rem; box-shadow: 0 .5rem 1.5rem rgba(0,0,0,.3); z-index: 1080; }
+.item-alerta { border-left: 4px solid #ccc; padding: .5rem .6rem; border-bottom: 1px solid #eee; }
+.item-alerta.danger { border-left-color: #dc3545; } .item-alerta.warning { border-left-color: #ffc107; } .item-alerta.info { border-left-color: #0dcaf0; }
+.item-alerta.lido { opacity: .65; }
+
+/* Mensagens e chat */
+.leitura-msg { white-space: pre-wrap; word-break: break-word; }
+.lista-msg .item { cursor: pointer; border-left: 3px solid transparent; }
+.lista-msg .item.nao-lida { font-weight: 600; border-left-color: var(--cor); background: #f4f8fd; }
+.lista-msg .item.ativa { background: #e8f1fb; }
+.chat-area { height: 55vh; min-height: 18rem; overflow-y: auto; background: #f4f6f9; border-radius: .5rem; padding: .6rem; }
+.bolha { max-width: 85%; padding: .35rem .6rem; border-radius: .7rem; margin-bottom: .4rem; background: #fff; word-break: break-word; white-space: pre-wrap; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+.bolha.minha { margin-left: auto; background: #d9eafb; }
+.bolha .quem { font-size: .7rem; color: #567; display: flex; justify-content: space-between; gap: .75rem; }
+
+/* Relatórios */
+.so-imprime { display: none; }
+.rel-mensal { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 46rem; }
+.rel-mensal th, .rel-mensal td { border: 1px solid #c9d1dc; vertical-align: top; padding: .25rem; font-size: .78rem; }
+.rel-mensal th { background: #eef2f7; text-align: center; }
+.rel-mensal td.sem { width: 6.5rem; background: #f6f8fb; font-size: .72rem; text-align: center; }
+.rel-mensal td.fora { background: #e4e6ea; color: #9aa; }
+.rel-mensal td.fora * { visibility: hidden; } .rel-mensal td.fora .nd { visibility: visible; }
+.rel-mensal td.bloq { background: repeating-linear-gradient(45deg, #fff4e5, #fff4e5 6px, #ffe9cc 6px, #ffe9cc 12px); }
+.rel-aula { border-left: 4px solid var(--cor); background: #eef5fc; border-radius: .25rem; padding: .15rem .3rem; margin-top: .2rem; page-break-inside: avoid; }
+.rel-aula.st-Executada { border-left-color: #198754; background: #e8f5ee; }
+.rel-aula.st-Cancelada { border-left-color: #6c757d; background: #eee; text-decoration: line-through; }
+.rel-aula.evento { border-left-color: #7a5aa6; background: #f1ecf8; }
+.rel-aula .pequeno { font-size: .68rem; color: #456; }
+.tab-rel th { background: #eef2f7; white-space: nowrap; font-size: .82rem; }
+.tab-rel td { font-size: .85rem; }
+.tab-rel tr.total td { font-weight: 700; background: #f4f6f9; }
+.datas-uc { display: flex; flex-wrap: wrap; gap: .2rem; }
+.datas-uc span { font-size: .7rem; padding: .05rem .35rem; border-radius: .25rem; background: #e8f1fb; }
+.datas-uc span.prevista { background: #fff4e5; }
+@media print {
+  .so-imprime { display: block; }
+  main { padding: 0 !important; }
+  .card { border: 0 !important; box-shadow: none !important; }
+  .rel-mensal { min-width: 0; } .rel-mensal th, .rel-mensal td { font-size: 8pt; }
+  .table-responsive { overflow: visible !important; }
+  a { color: inherit !important; text-decoration: none !important; }
+  .grafico-colunas, .rosca, .barra-preench, .rel-aula, .progress-bar, .badge { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+@media (max-width: 575px) { .barra-linha { grid-template-columns: 5.5rem 1fr 3.5rem; } }
+.sino-marca { position: absolute; top: -8px; right: -8px; line-height: 1; }
+.sino-marca .badge { font-size: .62rem; }
+.caixa-pessoas { max-height: 12rem; overflow-y: auto; border: 1px solid #dee2e6; border-radius: .4rem; padding: .4rem .6rem .4rem 1.8rem; }
+.lista-msg { max-height: 60vh; overflow-y: auto; }
+.leitura-msg .pre { word-break: break-word; }
+.tab-rel td strong { white-space: nowrap; }

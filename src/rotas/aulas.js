@@ -226,7 +226,7 @@ router.get('/aulas/agenda', async (req, res) => {
   const fer = await q('SELECT data, periodos, tipo, descricao FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL ORDER BY data', [de, ate, req.u.unidade_id]);
   const docentes = await q(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador') ORDER BY f.nome`, [req.u.unidade_id]);
   const salas = await q('SELECT id, acronimo, nome FROM salas WHERE unidade_id=? AND ativo=1 ORDER BY acronimo', [req.u.unidade_id]);
-  const turmas = await q(`SELECT id, codigo FROM turmas WHERE unidade_id=? AND situacao<>'Encerrado' ORDER BY codigo`, [req.u.unidade_id]);
+  const turmas = await q(`SELECT id, codigo FROM turmas WHERE unidade_id=? AND situacao<>'Encerrada' ORDER BY codigo`, [req.u.unidade_id]);
   res.json({ de, ate, docentes, salas, turmas, aulas: aulas.map((a) => ({ ...a, dia_semana: L.NOMES[L.dow(a.data)], semana_ano: L.semanaAno(a.data), semana_mes: L.semanaMes(a.data),
     uc_chave: a.uc_numero !== null ? `${a.curso_acronimo}-${a.uc_numero}` : null, conflitos: avisos.get(a.id) || [] })), bloqueios: fer });
 });
@@ -302,6 +302,41 @@ router.put('/aulas/:id', async (req, res) => {
   });
   await auditar(req, 'alterar', 'aulas', a.id);
   res.json({ id: a.id, avisos: (await conflitos(req.u.unidade_id, [await aulaDe(a.id, req.u)])).get(a.id) });
+});
+
+// Marcar como executada (ou voltar para planejada): um clique, para o docente ou a coordenação
+router.post('/aulas/:id/situacao', async (req, res) => {
+  exigir(req.u, 'aulas', 2);
+  const a = await aulaDe(req.params.id, req.u);
+  const status = req.body?.status;
+  if (!['Planejada', 'Executada'].includes(status)) throw new Erro('Use Planejada ou Executada. Para cancelar, use o cancelamento com motivo.');
+  if (nivel(req.u) < 3 && a.docente_id !== req.u.id) throw new Erro('Você só altera as suas aulas.', 403);
+  if (a.status === 'Cancelada') throw new Erro('Aula cancelada: reative pela edição da coordenação.');
+  if (status === 'Executada' && a.data > hoje()) throw new Erro('Não é possível marcar como executada uma aula futura.');
+  if (a.status !== status) {
+    await q('UPDATE aulas SET status=? WHERE id=?', [status, a.id]);
+    await historico(q, a.turma_id, a.id, 'situação', null, null, `${a.status} → ${status}`, req.u.id);
+    await auditar(req, 'alterar', 'aulas', a.id);
+  }
+  res.json({ id: a.id, status });
+});
+
+// Fechamento: marca como executadas todas as aulas planejadas até uma data (coordenação)
+router.post('/turmas/:id/aulas/executar', async (req, res) => {
+  exigir(req.u, 'aulas', 3);
+  const turma = await turmaDe(req.params.id, req.u);
+  const ate = req.body?.ate;
+  if (!dataValida(ate)) throw new Erro('Informe a data limite.');
+  if (ate > hoje()) throw new Erro('A data limite não pode ser futura.');
+  const alvo = await q(`SELECT id FROM aulas WHERE turma_id=? AND status='Planejada' AND data<=?`, [turma.id, ate]);
+  if (req.query.simular !== '1' && alvo.length) {
+    await transacao(async (tq) => {
+      await tq(`UPDATE aulas SET status='Executada' WHERE turma_id=? AND status='Planejada' AND data<=?`, [turma.id, ate]);
+      await historico(tq, turma.id, null, 'situação', null, null, `${alvo.length} aula(s) planejadas até ${ate} marcadas como executadas`, req.u.id);
+    });
+    await auditar(req, 'alterar', 'aulas', turma.id);
+  }
+  res.json({ simulado: req.query.simular === '1', alteradas: alvo.length });
 });
 
 router.delete('/aulas/:id', async (req, res) => {
@@ -487,4 +522,4 @@ router.post('/turmas/:id/aulas/lancar', async (req, res) => {
   res.json({ simulado: simular, criadas: novas.length, primeira: novas[0]?.data || null, ultima: novas[novas.length - 1]?.data || null, datas: novas.map((n) => n.data), avisos: resumoAv });
 });
 
-module.exports = { router, conflitos };
+module.exports = { router, conflitos, carregarTurma, turmaDe, contextoTurma };

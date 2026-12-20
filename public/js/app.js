@@ -6,6 +6,8 @@ import { turmas, afinidades, feedbacks } from './docencia.js';
 import { alunos } from './alunos.js';
 import { aulas } from './aulas.js';
 import { listas } from './listas.js';
+import { relatorios, blocoDashboard } from './relatorios.js';
+import { sino, alertas, mensagens, chat, limparTela } from './comunicacao.js';
 import { equipe, funcionario, grupos, tabelaFerias, formFerias, envioFoto } from './equipe.js';
 
 const app = document.getElementById('app');
@@ -21,6 +23,7 @@ async function telaLogin() {
   document.body.classList.remove('modal-open');
   document.body.removeAttribute('style');
   const unidades = await api('/publico/unidades');
+  const versao = await api('/publico/versao').catch(() => null);
   const marca = h('div', { class: 'text-center mb-3' });
   const links = h('div', { class: 'mt-3 d-flex flex-wrap gap-2 justify-content-center' });
   const fundo = h('main', { class: 'login' });
@@ -56,7 +59,8 @@ async function telaLogin() {
     h('div', { class: 'd-flex justify-content-center gap-3 mt-1' },
       h('a', { href: 'https://www.linkedin.com/in/robson-vaamonde-0b029028/', target: '_blank', rel: 'noopener noreferrer' }, icone('linkedin'), ' LinkedIn'),
       h('a', { href: 'https://github.com/vaamonde', target: '_blank', rel: 'noopener noreferrer' }, icone('github'), ' GitHub')),
-    h('button', { type: 'button', class: 'btn btn-link btn-sm text-muted', onclick: direitosDeUso }, 'Direitos de uso e privacidade'));
+    h('button', { type: 'button', class: 'btn btn-link btn-sm text-muted', onclick: direitosDeUso }, 'Direitos de uso e privacidade'),
+    versao ? h('div', { class: 'small text-muted' }, `Versão ${versao.versao} · atualizado em ${dataBR(versao.data)}`) : null);
   fundo.append(h('div', { class: 'card shadow' }, h('div', { class: 'card-body p-4' }, marca, form, links, creditos)));
   app.replaceChildren(fundo);
 }
@@ -72,8 +76,10 @@ function localStorageSeguro(k) { try { return window.localStorage.getItem(k); } 
 // ---------- Painel ----------
 async function painel() {
   const d = await api('/painel');
+  const grafico = pode('relatorios') ? await blocoDashboard().catch((e) => { console.error(e); return null; }) : null;
   return h('section', {},
     h('h1', { class: 'h4' }, `Olá, ${ctx.eu.usuario.nome.split(' ')[0]}`),
+    grafico,
     h('div', { class: 'row g-3 mb-3' }, Object.entries(d.totais).map(([k, v]) => h('div', { class: 'col-6 col-lg-3' }, h('div', { class: 'card card-body h-100' }, h('div', { class: 'numero' }, v), h('div', { class: 'text-muted' }, k))))),
     d.blocos?.length ? h('div', { class: 'row g-3 mb-3' }, d.blocos.map((b) => h('div', { class: 'col-lg-6' }, h('div', { class: 'card card-body h-100' }, h('h2', { class: 'h6' }, icone(b.icone), ` ${b.titulo}`),
       b.itens.length ? h('div', { class: 'list-group list-group-flush' }, b.itens.map((i) => h('a', { href: `#/${i.rota}`, class: `list-group-item list-group-item-action px-0 ${i.nivel === 'warning' ? 'text-warning-emphasis' : ''}` }, i.texto))) : h('p', { class: 'text-muted mb-0' }, 'Nada por aqui.'))))) : null,
@@ -189,6 +195,10 @@ const MENU = [
   ['turmas', 'Turmas e Plano Coletivo', 'collection', 'turmas', turmas],
   ['alunos', 'Alunos', 'people-fill', 'alunos', (x, y) => alunos(x, y)],
   ['aulas', 'Aulas e Agenda', 'calendar-week', 'aulas', (x) => aulas(x)],
+  ['relatorios', 'Relatórios', 'bar-chart-line', 'relatorios', (x) => relatorios(x)],
+  ['alertas', 'Alertas', 'bell', 'alertas', alertas],
+  ['mensagens', 'Mensagens', 'envelope', 'mensagens', mensagens],
+  ['chat', 'Chat', 'chat-dots', 'chat', chat],
   ['afinidades', 'Afinidades', 'diagram-3', 'afinidades', afinidades],
   ['feedbacks', 'Modelos de Feedback', 'chat-square-text', 'feedbacks', feedbacks],
   ['salas', 'Salas e Laboratórios', 'pc-display', 'salas', () => cadastro('salas')],
@@ -207,6 +217,7 @@ async function rota() {
   menu.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.r === item[0]));
   window.bootstrap.Offcanvas.getInstance(menu.parentElement)?.hide();
   const minha = ++vez;
+  limparTela();
   try {
     try { ctx.eu.entidades = await api('/entidades'); } catch { /* mantém as listas já carregadas */ }
     const tela = await item[4](param, extra);
@@ -231,13 +242,15 @@ async function iniciar() {
     return;
   }
   menu = h('nav', { class: 'nav flex-column p-2 w-100' }, MENU.filter((m) => !m[3] || pode(m[3])).map(([r, t, i]) => h('a', { class: 'nav-link', href: `#/${r}`, 'data-r': r }, icone(i), ` ${t}`)));
+  const ver = await api('/publico/versao').catch(() => null);
+  if (ver) menu.append(h('div', { class: 'small text-muted px-2 pt-3 mt-auto' }, `Versão ${ver.versao}`, h('br'), `Atualizado em ${dataBR(ver.data)}`));
   conteudo = h('main', { class: 'flex-grow-1 p-3', style: 'min-width:0' });
   app.replaceChildren(
     h('header', { class: 'topo px-3 d-flex align-items-center gap-2', style: 'height:56px' },
       h('button', { class: 'btn btn-outline-light btn-sm d-lg-none', 'data-bs-toggle': 'offcanvas', 'data-bs-target': '#lateral', 'aria-label': 'Menu' }, icone('list')),
       ctx.eu.aparencia.logo ? h('img', { src: `/arquivos/publico/${ctx.eu.aparencia.logo}`, alt: '', style: 'height:36px' }) : null,
       h('strong', { class: 'me-auto text-truncate' }, `Cronograma · ${u.unidade_acronimo}`),
-      h('span', { class: 'd-none d-md-inline' }, u.nome), sair),
+      h('span', { class: 'd-none d-md-inline' }, u.nome), sino(), sair),
     h('div', { class: 'd-flex' },
       h('aside', { class: 'offcanvas-lg offcanvas-start menu', id: 'lateral', tabindex: '-1' }, menu), conteudo));
   await rota();

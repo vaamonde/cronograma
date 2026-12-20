@@ -445,3 +445,81 @@ CREATE TABLE IF NOT EXISTS aula_historico (
   INDEX (aula_id), INDEX (turma_id, criado_em),
   FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE
 );
+
+-- v1.5: alertas internos, mensagens (e-mail interno) e chat. Alunos não têm acesso.
+CREATE TABLE IF NOT EXISTS alertas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  chave VARCHAR(120) NOT NULL,            -- identifica o problema (ex.: conf-docente:12); evita repetir o mesmo alerta
+  tipo VARCHAR(30) NOT NULL,
+  nivel VARCHAR(10) NOT NULL,             -- danger | warning | info
+  titulo VARCHAR(200) NOT NULL,
+  texto VARCHAR(600) NOT NULL,
+  rota VARCHAR(120),
+  docente_id INT NULL,                    -- se informado, o docente também enxerga o alerta
+  resolvido TINYINT(1) NOT NULL DEFAULT 0,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  resolvido_em DATETIME NULL,
+  UNIQUE (unidade_id, chave),
+  INDEX (unidade_id, resolvido),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS alerta_leitura (
+  alerta_id INT NOT NULL, usuario_id INT NOT NULL,
+  lido TINYINT(1) NOT NULL DEFAULT 0, fixado TINYINT(1) NOT NULL DEFAULT 0, lido_em DATETIME NULL,
+  PRIMARY KEY (alerta_id, usuario_id),
+  FOREIGN KEY (alerta_id) REFERENCES alertas(id) ON DELETE CASCADE,
+  FOREIGN KEY (usuario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS mensagens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  remetente_id INT NOT NULL,
+  assunto VARCHAR(150) NOT NULL,
+  corpo TEXT NOT NULL,
+  resposta_a INT NULL,
+  destino_texto VARCHAR(400) NOT NULL DEFAULT '',
+  remetente_excluiu TINYINT(1) NOT NULL DEFAULT 0,
+  enviada_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (unidade_id, enviada_em),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (remetente_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS mensagem_dest (
+  mensagem_id INT NOT NULL, usuario_id INT NOT NULL,
+  lida TINYINT(1) NOT NULL DEFAULT 0, fixada TINYINT(1) NOT NULL DEFAULT 0, excluida TINYINT(1) NOT NULL DEFAULT 0, lida_em DATETIME NULL,
+  PRIMARY KEY (mensagem_id, usuario_id), INDEX (usuario_id, excluida),
+  FOREIGN KEY (mensagem_id) REFERENCES mensagens(id) ON DELETE CASCADE,
+  FOREIGN KEY (usuario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
+-- tipo: geral (toda a unidade), grupo (membros do grupo) ou direto (chave d:menor-maior)
+CREATE TABLE IF NOT EXISTS chat_canais (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  tipo VARCHAR(10) NOT NULL,
+  nome VARCHAR(100) NOT NULL,
+  grupo_id INT NULL,
+  chave VARCHAR(60) NOT NULL,
+  UNIQUE (unidade_id, chave),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (grupo_id) REFERENCES grupos(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS chat_msgs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  canal_id INT NOT NULL, usuario_id INT NOT NULL,
+  texto VARCHAR(1000) NOT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (canal_id, id),
+  FOREIGN KEY (canal_id) REFERENCES chat_canais(id) ON DELETE CASCADE,
+  FOREIGN KEY (usuario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS chat_leitura (
+  canal_id INT NOT NULL, usuario_id INT NOT NULL, ultima_id BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (canal_id, usuario_id),
+  FOREIGN KEY (canal_id) REFERENCES chat_canais(id) ON DELETE CASCADE,
+  FOREIGN KEY (usuario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
