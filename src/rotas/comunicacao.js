@@ -21,7 +21,14 @@ const SQL_USUARIOS = `SELECT f.id, f.nome, f.perfil FROM funcionarios f WHERE f.
 const usuarios = (un) => q(`${SQL_USUARIOS} ORDER BY f.nome`, [un]);
 
 // ================= Alertas =================
-const verAlerta = (u) => (pode(u, 'aulas', 3) ? ['1=1', []] : ['a.docente_id=?', [u.id]]);
+// Aulas: coordenação vê todos e o docente vê os seus. Inventário e estoque: quem edita esses módulos.
+const verAlerta = (u) => {
+  const partes = [pode(u, 'aulas', 3) ? "a.modulo='aulas'" : "(a.modulo='aulas' AND a.docente_id=?)"];
+  const p = pode(u, 'aulas', 3) ? [] : [u.id];
+  if (pode(u, 'inventario', 2)) partes.push("a.modulo='inventario'");
+  if (pode(u, 'estoque', 2)) partes.push("a.modulo='estoque'");
+  return [`(${partes.join(' OR ')})`, p];
+};
 async function atualizarAlertas(u, forcar = false) {
   await alertas.garantir(u.unidade_id, conflitos, forcar);
 }
@@ -46,7 +53,7 @@ router.get('/alertas', async (req, res) => {
   res.json(await listarAlertas(req.u, req.query.filtro));
 });
 router.post('/alertas/verificar', async (req, res) => {
-  exigir(req.u, 'aulas', 3);
+  if (!(pode(req.u, 'aulas', 3) || pode(req.u, 'inventario', 3) || pode(req.u, 'estoque', 3))) exigir(req.u, 'aulas', 3);
   await atualizarAlertas(req.u, true);
   res.json({ ok: true });
 });
@@ -127,12 +134,9 @@ router.get('/mensagens/:id', async (req, res) => {
     destinatarios: souRemetente ? destinatarios.map((d) => ({ nome: d.nome, lida: Boolean(d.lida) })) : destinatarios.map((d) => ({ nome: d.nome })), fixada: Boolean(meu?.fixada), minha: Boolean(souRemetente) });
 });
 
-router.post('/mensagens', async (req, res) => {
-  exigir(req.u, 'mensagens');
-  const un = req.u.unidade_id;
-  const assunto = texto(req.body?.assunto, 150, 'o assunto');
-  const corpo = texto(req.body?.corpo, 5000, 'a mensagem');
-  const paraU = inteiros(req.body?.para_usuarios), paraG = inteiros(req.body?.para_grupos);
+// Envia uma mensagem interna (também usada pelo sistema: chamados, logs). Valida destinatários da unidade.
+async function enviarMensagem(u, { assunto, corpo, paraU = [], paraG = [], respA = null, semLimite = false }) {
+  const un = u.unidade_id;
   if (!paraU.length && !paraG.length) throw new Erro('Escolha ao menos um destinatário ou grupo.');
   const validos = new Map((await usuarios(un)).map((x) => [x.id, x]));
   const destino = new Map();
@@ -148,17 +152,24 @@ router.post('/mensagens', async (req, res) => {
     mem.filter((x) => validos.has(x.id)).forEach((x) => destino.set(x.id, true));
     nomes.push(`Grupo ${g.nome}`);
   }
-  destino.delete(req.u.id);
+  destino.delete(u.id);
   if (!destino.size) throw new Erro('Nenhum destinatário válido (você não pode enviar só para si mesmo).');
   if (destino.size > 300) throw new Erro('Muitos destinatários.');
-  const respA = Number(req.body?.resposta_a) > 0 ? await um('SELECT id FROM mensagens WHERE id=? AND unidade_id=?', [Number(req.body.resposta_a), un]) : null;
-  if ((await um('SELECT COUNT(*) n FROM mensagens WHERE remetente_id=? AND enviada_em > NOW() - INTERVAL 1 HOUR', [req.u.id])).n >= 30) throw new Erro('Limite de 30 mensagens por hora. Tente mais tarde.', 429);
+  if (!semLimite && (await um('SELECT COUNT(*) n FROM mensagens WHERE remetente_id=? AND enviada_em > NOW() - INTERVAL 1 HOUR', [u.id])).n >= 30) throw new Erro('Limite de 30 mensagens por hora. Tente mais tarde.', 429);
   const id = await transacao(async (tq) => {
-    const r = await tq('INSERT INTO mensagens (unidade_id, remetente_id, assunto, corpo, resposta_a, destino_texto) VALUES (?,?,?,?,?,?)', [un, req.u.id, assunto, corpo, respA?.id || null, nomes.join('; ').slice(0, 400)]);
+    const r = await tq('INSERT INTO mensagens (unidade_id, remetente_id, assunto, corpo, resposta_a, destino_texto) VALUES (?,?,?,?,?,?)', [un, u.id, assunto, corpo, respA, nomes.join('; ').slice(0, 400)]);
     await tq('INSERT INTO mensagem_dest (mensagem_id, usuario_id) VALUES ?', [[...destino.keys()].map((uid) => [r.insertId, uid])]);
     return r.insertId;
   });
-  res.status(201).json({ id, destinatarios: destino.size });
+  return { id, destinatarios: destino.size };
+}
+
+router.post('/mensagens', async (req, res) => {
+  exigir(req.u, 'mensagens');
+  const assunto = texto(req.body?.assunto, 150, 'o assunto');
+  const corpo = texto(req.body?.corpo, 5000, 'a mensagem');
+  const respA = Number(req.body?.resposta_a) > 0 ? await um('SELECT id FROM mensagens WHERE id=? AND unidade_id=?', [Number(req.body.resposta_a), req.u.unidade_id]) : null;
+  res.status(201).json(await enviarMensagem(req.u, { assunto, corpo, paraU: inteiros(req.body?.para_usuarios), paraG: inteiros(req.body?.para_grupos), respA: respA?.id || null }));
 });
 
 async function destDe(req) {
@@ -267,4 +278,4 @@ router.delete('/chat/mensagens/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-module.exports = { router };
+module.exports = { router, enviarMensagem, usuarios, texto, inteiros };

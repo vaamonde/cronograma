@@ -793,6 +793,132 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await cliente()('GET', '/api/chat/canais')).s, 401);
       assert.strictEqual((await cliente()('GET', '/api/alertas/resumo')).s, 401);
     });
+
+    await t.test('inventário, estoque, áreas Almoxarifado/Manutenção e logs', async () => {
+      const novoU = async (nome, login, g, perfil = 'Apoio') => (await admin('POST', '/api/funcionarios', { nome, perfil, tipo_ferias: 'Integral', ativo: true,
+        unidades: [tit], login, senha: 'Provisoria123', grupos: [await grupo(g)], jornada: { 1: 4 } })).d.id;
+      const manutId = await novoU('Tecnico Manut', 'manut', 'Manutenção');
+      const almoxId = await novoU('Atendente Almox', 'almox', 'Almoxarifado');
+      const man = cliente(), alm = cliente();
+      for (const [c, login] of [[man, 'manut'], [alm, 'almox']]) {
+        assert.strictEqual((await entrar(c, login, 'Provisoria123', tit)).s, 200);
+        assert.strictEqual((await c('POST', '/api/eu/senha', { atual: 'Provisoria123', nova: 'Definitiva123' })).s, 200);
+      }
+      const sala = (await admin('POST', '/api/salas', { nome: 'Lab Hardware', acronimo: 'LABHW', tipo: 'Laboratório', capacidade_alunos: 20, ativo: true })).d.id;
+
+      // ---- inventário ----
+      const eq = { tipo: 'Desktop', classe: 'Educacional (patrimônio)', situacao: 'Em uso', sala_id: sala, posicao: 'Mesa Centro, Fileira 2, 3º computador', fabricante: 'Dell', modelo: '7040', patrimonio: 'pat-1001', numero_serie: 'SN1', cpu: 'i5', ram: '8 GB', discos: 'SSD 256; HD 1 TB', placas_rede: 'Onboard; Intel', protegido: false };
+      assert.strictEqual((await doc('POST', '/api/equipamentos', eq)).s, 403);
+      const e1 = await coord('POST', '/api/equipamentos', eq);
+      assert.strictEqual(e1.s, 201);
+      assert.strictEqual((await coord('POST', '/api/equipamentos', eq)).s, 409); // patrimônio repetido (guardado em maiúsculas)
+      const e2 = (await alm('POST', '/api/equipamentos', { ...eq, patrimonio: 'PAT-1002', posicao: 'Fileira 1', protegido: true })).d.id;
+      assert.strictEqual((await coord('PUT', `/api/equipamentos/${e2}`, { ...eq, patrimonio: 'PAT-1002', protegido: true })).s, 403); // protegido: só nível 3
+      const v = (await doc('GET', `/api/equipamentos/${e1.d.id}`)).d;
+      assert.strictEqual(v.patrimonio, 'PAT-1001');
+      assert.strictEqual((await coord('PUT', `/api/equipamentos/${e1.d.id}`, { ...eq, patrimonio: 'PAT-1001', posicao: 'Fileira 3', cpu: 'i7' })).s, 200);
+      const h1 = (await coord('GET', `/api/equipamentos/${e1.d.id}`)).d.historico.map((x) => x.tipo);
+      assert.ok(h1.includes('Cadastro') && h1.includes('Mudança de local') && h1.includes('Alteração'));
+      // saída temporária e retorno
+      const ontem = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+      assert.strictEqual((await coord('POST', `/api/equipamentos/${e1.d.id}/saida`, { motivo: 'Casa Aberta', retorno_previsto: ontem, saiu_em: ontem })).s, 201);
+      assert.strictEqual((await coord('POST', `/api/equipamentos/${e1.d.id}/saida`, { motivo: 'Outra' })).s, 400);
+      assert.strictEqual((await coord('GET', '/api/equipamentos?situacao=Fora do laboratório')).d.length, 1);
+      assert.strictEqual((await coord('GET', '/api/inventario/resumo')).d.fora_do_prazo.length, 1);
+      assert.strictEqual((await coord('POST', `/api/equipamentos/${e1.d.id}/retorno`, {})).s, 200);
+      // chamado: docente abre, Manutenção é avisada e resolve
+      const ch = await doc('POST', '/api/chamados', { titulo: 'Não liga', equipamento_id: e1.d.id, prioridade: 'Alta' });
+      assert.strictEqual(ch.s, 201);
+      assert.ok((await man('GET', '/api/mensagens?caixa=entrada')).d.some((m) => m.assunto.includes('Não liga')));
+      assert.strictEqual((await doc('GET', '/api/chamados')).d.length, 1);
+      assert.strictEqual((await doc('PUT', `/api/chamados/${ch.d.id}`, { status: 'Resolvido' })).s, 403);
+      assert.strictEqual((await man('PUT', `/api/chamados/${ch.d.id}`, { status: 'Em atendimento' })).s, 200);
+      assert.strictEqual((await man('GET', `/api/equipamentos/${e1.d.id}`)).d.situacao, 'Em manutenção');
+      assert.strictEqual((await man('PUT', `/api/chamados/${ch.d.id}`, { status: 'Resolvido' })).s, 400); // exige a solução
+      assert.strictEqual((await man('PUT', `/api/chamados/${ch.d.id}`, { status: 'Resolvido', solucao: 'Trocada a fonte' })).s, 200);
+      assert.strictEqual((await man('GET', `/api/equipamentos/${e1.d.id}`)).d.situacao, 'Em uso');
+      // substituição e baixa preservam o histórico
+      const sub = await man('POST', `/api/equipamentos/${e1.d.id}/substituir`, { motivo: 'Queimou', novo: { ...eq, patrimonio: 'PAT-2001', modelo: 'P5' } });
+      assert.strictEqual(sub.s, 201);
+      const velho = (await man('GET', `/api/equipamentos/${e1.d.id}`)).d, novoEq = (await man('GET', `/api/equipamentos/${sub.d.id}`)).d;
+      assert.ok(velho.situacao === 'Substituído' && velho.sala_id === null && velho.substituido_por.id === sub.d.id);
+      assert.ok(novoEq.sala_id === sala && novoEq.posicao === 'Fileira 3' && novoEq.substitui.id === e1.d.id);
+      assert.strictEqual((await man('DELETE', `/api/equipamentos/${e1.d.id}`)).s, 409);
+      assert.strictEqual((await coord('POST', `/api/equipamentos/${e2}/baixa`, { motivo: 'x' })).s, 403);
+      assert.strictEqual((await man('POST', `/api/equipamentos/${e2}/baixa`, { motivo: 'Obsoleto' })).s, 200);
+      assert.ok((await man('GET', '/api/inventario/movimentos')).d.some((x) => x.tipo === 'Baixa'));
+      const errado = (await coord('POST', '/api/equipamentos', { ...eq, patrimonio: 'PAT-9' })).d.id;
+      assert.strictEqual((await man('DELETE', `/api/equipamentos/${errado}`)).s, 200); // cadastro sem movimentação pode sair
+
+      // ---- estoque ----
+      const loc = (await alm('POST', '/api/estoque/locais', { nome: 'Almoxarifado Geral', tipo: 'Almoxarifado', acesso: 'Mediante solicitação' })).d.id;
+      const locTi = (await alm('POST', '/api/estoque/locais', { nome: 'Almoxarifado TI', tipo: 'Almoxarifado', acesso: 'Livre' })).d.id;
+      assert.strictEqual((await coord('POST', '/api/estoque/locais', { nome: 'X', tipo: 'Outro', acesso: 'Livre' })).s, 403);
+      const cabo = (await coord('POST', '/api/materiais', { nome: 'Cabo Cat6 caixa 305 m', categoria: 'Cabeamento de rede', natureza: 'Consumo', unidade_medida: 'cx', estoque_minimo: 3 })).d.id;
+      const fusao = (await alm('POST', '/api/materiais', { nome: 'Máquina de fusão óptica', categoria: 'Ferramentas', natureza: 'Ferramenta', unidade_medida: 'un', estoque_minimo: 1 })).d.id;
+      assert.strictEqual((await doc('POST', '/api/materiais', { nome: 'Y', categoria: 'Outro', unidade_medida: 'un' })).s, 403);
+      const mov = (c, corpo) => c('POST', '/api/estoque/movimentos', corpo);
+      assert.strictEqual((await mov(coord, { material_id: cabo, local_id: loc, tipo: 'Entrada', quantidade: 5 })).s, 403); // almoxarifado geral só o Almoxarifado
+      assert.strictEqual((await mov(coord, { material_id: cabo, local_id: locTi, tipo: 'Entrada', quantidade: 2 })).s, 201);
+      assert.strictEqual((await mov(coord, { material_id: cabo, local_id: locTi, tipo: 'Saída', quantidade: 5 })).s, 409); // saldo insuficiente
+      assert.strictEqual((await mov(coord, { material_id: cabo, local_id: locTi, tipo: 'Descarte', quantidade: 1 })).s, 400); // exige motivo
+      assert.strictEqual((await mov(coord, { material_id: cabo, local_id: locTi, tipo: 'Descarte', quantidade: 0.5, motivo: 'Cabo danificado' })).s, 201);
+      assert.strictEqual((await mov(alm, { material_id: cabo, local_id: loc, tipo: 'Entrada', quantidade: 1 })).s, 201);
+      assert.strictEqual((await mov(alm, { material_id: cabo, local_id: loc, tipo: 'Transferência', local_destino_id: locTi, quantidade: 1 })).s, 201);
+      const mat = (await doc('GET', '/api/materiais')).d.find((x) => x.id === cabo);
+      assert.ok(mat.saldo === 2.5 && mat.situacao_estoque === 'Abaixo do mínimo' && mat.locais.includes('Almoxarifado TI'));
+      assert.strictEqual((await mov(alm, { material_id: cabo, local_id: locTi, tipo: 'Ajuste', quantidade: 6, motivo: 'Contagem' })).s, 201);
+      assert.strictEqual((await coord('GET', '/api/estoque/comprar')).d.map((x) => x.id).includes(cabo), false);
+      assert.strictEqual((await coord('GET', '/api/estoque/comprar')).d.map((x) => x.id).includes(fusao), true); // zerado com mínimo 1
+      assert.strictEqual((await coord('GET', '/api/estoque/comprar')).d.find((x) => x.id === fusao).falta, 1);
+      // solicitação de uso no almoxarifado geral, com devolução da ferramenta
+      assert.strictEqual((await mov(alm, { material_id: fusao, local_id: loc, tipo: 'Entrada', quantidade: 1 })).s, 201);
+      const so = (await doc('POST', '/api/solicitacoes', { tipo: 'Uso', material_id: fusao, local_id: loc, quantidade: 1, justificativa: 'Aula de fibra' })).d.id;
+      assert.strictEqual((await doc('POST', `/api/solicitacoes/${so}/acao`, { acao: 'atender' })).s, 403);
+      assert.strictEqual((await alm('POST', `/api/solicitacoes/${so}/acao`, { acao: 'atender' })).s, 200);
+      assert.strictEqual((await doc('GET', '/api/materiais')).d.find((x) => x.id === fusao).saldo, 0);
+      assert.strictEqual((await alm('POST', `/api/solicitacoes/${so}/acao`, { acao: 'devolver' })).s, 200);
+      assert.strictEqual((await doc('GET', '/api/materiais')).d.find((x) => x.id === fusao).saldo, 1);
+      // solicitação de compra: aprovar e receber
+      const sc = (await doc('POST', '/api/solicitacoes', { tipo: 'Compra', material_id: cabo, quantidade: 4 })).d.id;
+      assert.strictEqual((await doc('GET', '/api/solicitacoes')).d.length, 2); // o docente só enxerga as próprias
+      assert.strictEqual((await coord('POST', `/api/solicitacoes/${sc}/acao`, { acao: 'aprovar' })).s, 200);
+      assert.strictEqual((await coord('POST', `/api/solicitacoes/${sc}/acao`, { acao: 'receber', local_id: locTi, quantidade: 4 })).s, 200);
+      assert.strictEqual((await doc('GET', '/api/materiais')).d.find((x) => x.id === cabo).saldo, 10);
+      assert.ok((await coord('GET', '/api/estoque/movimentos?tipo=Descarte')).d.length === 1);
+      assert.strictEqual((await mov(alm, { material_id: fusao, local_id: loc, tipo: 'Saída', quantidade: 1 })).s, 201);
+      assert.strictEqual((await alm('DELETE', `/api/materiais/${cabo}`)).s, 409); // tem movimentação
+      // alertas de estoque e chamados aparecem para quem cuida desses módulos
+      assert.strictEqual((await admin('POST', '/api/alertas/verificar', {})).s, 200);
+      assert.ok((await coord('GET', '/api/alertas')).d.some((x) => x.tipo === 'estoque' && x.texto.includes('Máquina de fusão')));
+      assert.ok((await doc('GET', '/api/alertas')).d.every((x) => !['estoque', 'chamado'].includes(x.tipo)));
+
+      // ---- logs: hierarquia, somente leitura, marcas e encaminhamento ----
+      const logs = async (c, q = '') => (await c('GET', `/api/logs?limite=500${q}`)).d;
+      const ldoc = await logs(doc);
+      assert.ok(ldoc.itens.length >= 1 && ldoc.itens.every((x) => x.usuario_nome === 'Docente Teste') && ldoc.nivel === 1);
+      const lcoord = await logs(coord);
+      const nomes = new Set(lcoord.itens.map((x) => x.usuario_nome));
+      assert.ok(nomes.has('Docente Teste') && nomes.has('Coord Teste') && !nomes.has('Administrador do Sistema') && lcoord.nivel === 2);
+      const ladm = await logs(admin);
+      assert.ok(ladm.nivel === 3 && ladm.itens.some((x) => x.funcao === 'Equipamentos' && x.acao === 'criar') && ladm.itens.some((x) => x.acao === 'acesso'));
+      assert.ok(ladm.itens.some((x) => x.funcao === 'Materiais' && x.descricao.includes('Campos:')));
+      assert.ok(ladm.itens.some((x) => x.acao === 'negado' && x.usuario_nome === 'Docente Teste')); // tentativas sem permissão ficam registradas
+      assert.ok(!JSON.stringify(ladm.itens).includes('Definitiva123') && !JSON.stringify(ladm.itens).includes('Provisoria123')); // senhas nunca vão para o log
+      // ninguém altera ou apaga registros do log
+      const alvo = ladm.itens.find((x) => x.funcao === 'Equipamentos');
+      for (const m of ['PUT', 'PATCH', 'DELETE']) assert.ok([404, 403].includes((await admin(m, `/api/logs/${alvo.id}`, {})).s));
+      assert.strictEqual((await coord('POST', `/api/logs/${alvo.id}/marcas`, { texto: 'x' })).s, 403);
+      assert.strictEqual((await admin('POST', `/api/logs/${alvo.id}/marcas`, { tipo: 'Alerta', texto: 'Conferir esta inclusão' })).s, 201);
+      assert.strictEqual((await logs(admin, '&marcados=1')).itens[0].marcas[0].tipo, 'Alerta');
+      assert.strictEqual((await admin('POST', `/api/logs/${alvo.id}/encaminhar`, { para_usuarios: [manutId], texto: 'Quem fez?' })).s, 201);
+      assert.ok((await man('GET', '/api/mensagens?caixa=entrada')).d.some((m) => m.assunto.startsWith('Log:')));
+      assert.strictEqual((await doc('POST', `/api/logs/${alvo.id}/encaminhar`, { para_usuarios: [manutId] })).s, 403);
+      // docente não enxerga registro de outro usuário pelo id
+      assert.strictEqual((await doc('POST', `/api/logs/${alvo.id}/marcas`, { texto: 'x' })).s, 403);
+      assert.strictEqual((await cliente()('GET', '/api/logs')).s, 401);
+      assert.ok((await admin('GET', '/api/logs/filtros')).d.funcoes.length > 3);
+    });
   } finally {
     srv.close();
     await pool.end();

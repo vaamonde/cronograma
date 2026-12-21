@@ -12,6 +12,7 @@ const MODULOS = {
   turmas: 'Turmas', planos: 'Plano Coletivo (PCTD)', projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades dos Docentes',
   listas: 'Listas Personalizadas', alunos: 'Alunos', alunos_restrito: 'Alunos - informações restritas', aulas: 'Aulas e Agenda',
   relatorios: 'Relatórios e Painel', alertas: 'Alertas', mensagens: 'Mensagens internas', chat: 'Chat interno',
+  inventario: 'Inventário de Equipamentos', estoque: 'Estoque de Materiais', logs: 'Logs de auditoria',
 };
 
 async function gerarHash(senha) {
@@ -92,8 +93,16 @@ const exigir = (u, modulo, nivel = 1) => {
   if (!pode(u, modulo, nivel)) throw new Erro('Você não tem permissão para esta ação.', 403);
 };
 
-const auditar = (req, acao, entidade, id) => q(
-  'INSERT INTO auditoria (funcionario_id, unidade_id, acao, entidade, registro_id, ip) VALUES (?,?,?,?,?,?)',
-  [req.u?.id ?? null, req.u?.unidade_id ?? null, acao, entidade, id ?? null, req.ip]);
+// Trilha simples (auditoria) e detalhe para o log: o middleware de logs usa o que foi informado aqui
+const auditar = async (req, acao, entidade, id) => {
+  req._aud = { acao, entidade, id };
+  await q('INSERT INTO auditoria (funcionario_id, unidade_id, acao, entidade, registro_id, ip) VALUES (?,?,?,?,?,?)',
+    [req.u?.id ?? null, req.u?.unidade_id ?? null, acao, entidade, id ?? null, req.ip]);
+  // Login não passa pelo middleware (rota pública): grava direto
+  if (acao === 'entrar') {
+    const f = await um('SELECT nome FROM funcionarios WHERE id=?', [req.u?.id ?? 0]);
+    await require('./lib/logs').registrar({ funcionario_id: req.u?.id, usuario_nome: f?.nome, unidade_id: req.u?.unidade_id, acao: 'acesso', funcao: 'Acesso ao sistema', entidade: 'sessao', descricao: 'Entrou no sistema', ip: req.ip });
+  }
+};
 
 module.exports = { MODULOS, gerarHash, conferirSenha, validarSenha, abrirSessao, fecharSessao, exigirLogin, exigirAdministrador, pode, exigir, auditar };

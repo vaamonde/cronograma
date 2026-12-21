@@ -457,6 +457,7 @@ CREATE TABLE IF NOT EXISTS alertas (
   texto VARCHAR(600) NOT NULL,
   rota VARCHAR(120),
   docente_id INT NULL,                    -- se informado, o docente também enxerga o alerta
+  modulo VARCHAR(20) NOT NULL DEFAULT 'aulas',  -- aulas | inventario | estoque (define quem enxerga)
   resolvido TINYINT(1) NOT NULL DEFAULT 0,
   criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -522,4 +523,149 @@ CREATE TABLE IF NOT EXISTS chat_leitura (
   PRIMARY KEY (canal_id, usuario_id),
   FOREIGN KEY (canal_id) REFERENCES chat_canais(id) ON DELETE CASCADE,
   FOREIGN KEY (usuario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
+-- ===== Versão 1.6: Logs, Inventário de equipamentos e Estoque de materiais =====
+-- Log de auditoria: somente inclusão. Não há rota nem permissão para alterar ou apagar. O nome do usuário é copiado
+-- para o registro (continua legível mesmo que o cadastro mude) e não há chave estrangeira para não perder o histórico.
+CREATE TABLE IF NOT EXISTS logs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  quando DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  funcionario_id INT NULL, usuario_nome VARCHAR(120), unidade_id INT NULL,
+  acao VARCHAR(20) NOT NULL,              -- criar | alterar | excluir | acesso | negado | consulta | outro
+  funcao VARCHAR(80) NOT NULL,            -- tela/função do sistema (Turmas, Equipamentos...)
+  entidade VARCHAR(40), registro_id INT NULL,
+  descricao VARCHAR(300), metodo VARCHAR(8), rota VARCHAR(160), status SMALLINT, ip VARCHAR(45),
+  INDEX (quando), INDEX (funcionario_id, quando), INDEX (unidade_id, quando), INDEX (funcao, quando)
+);
+-- Marcas e observações do administrador sobre um registro do log (o registro original nunca muda)
+CREATE TABLE IF NOT EXISTS log_marcas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  log_id BIGINT NOT NULL,
+  tipo VARCHAR(12) NOT NULL,              -- Observação | Alerta
+  texto VARCHAR(500) NOT NULL,
+  criado_por INT NULL, criado_nome VARCHAR(120), criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (log_id),
+  FOREIGN KEY (log_id) REFERENCES logs(id) ON DELETE RESTRICT
+);
+
+-- Equipamentos com patrimônio (tombo) ou chapeados (kits), por laboratório
+CREATE TABLE IF NOT EXISTS equipamentos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  sala_id INT NULL,
+  tipo VARCHAR(60) NOT NULL,
+  classe VARCHAR(60) NOT NULL,            -- Educacional (patrimônio, não mexer), Kit de manutenção, Infraestrutura de rede...
+  fabricante VARCHAR(80), modelo VARCHAR(80), numero_serie VARCHAR(80), patrimonio VARCHAR(40),
+  cpu VARCHAR(120), ram VARCHAR(60), discos VARCHAR(200), placa_video VARCHAR(120), placas_rede VARCHAR(200),
+  monitor VARCHAR(120), sistema_operacional VARCHAR(80),
+  posicao VARCHAR(120),                   -- Ex.: Mesa Centro, Fileira 2, 3º computador
+  situacao VARCHAR(60) NOT NULL DEFAULT 'Em uso',
+  protegido TINYINT(1) NOT NULL DEFAULT 0,
+  substitui_id INT NULL,                  -- equipamento que este substituiu
+  observacoes TEXT,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE (unidade_id, patrimonio),
+  INDEX (unidade_id, sala_id), INDEX (unidade_id, situacao),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (sala_id) REFERENCES salas(id) ON DELETE SET NULL,
+  FOREIGN KEY (substitui_id) REFERENCES equipamentos(id) ON DELETE SET NULL
+);
+-- Histórico do equipamento: local, posição, patrimônio, empréstimos, manutenção, substituição e baixa
+CREATE TABLE IF NOT EXISTS equipamento_hist (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  equipamento_id INT NOT NULL,
+  quando DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  funcionario_id INT NULL, usuario_nome VARCHAR(120),
+  tipo VARCHAR(30) NOT NULL,
+  descricao VARCHAR(500) NOT NULL,
+  INDEX (equipamento_id, quando),
+  FOREIGN KEY (equipamento_id) REFERENCES equipamentos(id) ON DELETE CASCADE
+);
+-- Saída temporária do laboratório (projeto integrador, apresentações, casa aberta...)
+CREATE TABLE IF NOT EXISTS equipamento_saidas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  equipamento_id INT NOT NULL,
+  saiu_em DATE NOT NULL, retorno_previsto DATE NULL, voltou_em DATE NULL,
+  motivo VARCHAR(200) NOT NULL, destino VARCHAR(160), responsavel_id INT NULL, responsavel_nome VARCHAR(120),
+  sala_origem_id INT NULL, posicao_origem VARCHAR(120),
+  INDEX (equipamento_id, voltou_em),
+  FOREIGN KEY (equipamento_id) REFERENCES equipamentos(id) ON DELETE CASCADE
+);
+-- Chamados para a Manutenção
+CREATE TABLE IF NOT EXISTS chamados (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  equipamento_id INT NULL, sala_id INT NULL,
+  titulo VARCHAR(160) NOT NULL, descricao TEXT,
+  prioridade VARCHAR(10) NOT NULL DEFAULT 'Normal',   -- Normal | Alta | Urgente
+  status VARCHAR(20) NOT NULL DEFAULT 'Aberto',       -- Aberto | Em atendimento | Resolvido | Cancelado
+  aberto_por INT NULL, aberto_nome VARCHAR(120), aberto_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  atendido_por INT NULL, atendido_nome VARCHAR(120), resolvido_em DATETIME NULL, solucao TEXT,
+  INDEX (unidade_id, status),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (equipamento_id) REFERENCES equipamentos(id) ON DELETE SET NULL,
+  FOREIGN KEY (sala_id) REFERENCES salas(id) ON DELETE SET NULL
+);
+
+-- Estoque: locais (almoxarifados e laboratórios), materiais, saldos, movimentações e solicitações
+CREATE TABLE IF NOT EXISTS locais_estoque (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  nome VARCHAR(100) NOT NULL,
+  tipo VARCHAR(30) NOT NULL DEFAULT 'Almoxarifado',   -- Almoxarifado | Laboratório | Outro
+  acesso VARCHAR(30) NOT NULL DEFAULT 'Livre',        -- Livre | Mediante solicitação
+  sala_id INT NULL, responsavel VARCHAR(120), observacoes VARCHAR(300),
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE (unidade_id, nome),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (sala_id) REFERENCES salas(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS materiais (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  nome VARCHAR(140) NOT NULL,
+  categoria VARCHAR(60) NOT NULL,
+  natureza VARCHAR(20) NOT NULL DEFAULT 'Consumo',    -- Consumo | Ferramenta (volta ao estoque)
+  unidade_medida VARCHAR(20) NOT NULL DEFAULT 'un',
+  estoque_minimo DECIMAL(12,2) NOT NULL DEFAULT 0,
+  especificacao VARCHAR(300), observacoes VARCHAR(500),
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE (unidade_id, nome),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS estoque_saldo (
+  material_id INT NOT NULL, local_id INT NOT NULL,
+  quantidade DECIMAL(12,2) NOT NULL DEFAULT 0,
+  PRIMARY KEY (material_id, local_id),
+  FOREIGN KEY (material_id) REFERENCES materiais(id) ON DELETE CASCADE,
+  FOREIGN KEY (local_id) REFERENCES locais_estoque(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS estoque_mov (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL, material_id INT NOT NULL, local_id INT NOT NULL, local_destino_id INT NULL,
+  tipo VARCHAR(20) NOT NULL,              -- Entrada | Saída | Ajuste | Transferência | Descarte | Devolução | Compra
+  quantidade DECIMAL(12,2) NOT NULL,      -- sempre positiva; Ajuste guarda o saldo novo e "saldo_antes"
+  saldo_antes DECIMAL(12,2), saldo_depois DECIMAL(12,2),
+  motivo VARCHAR(300), turma_id INT NULL,
+  funcionario_id INT NULL, usuario_nome VARCHAR(120), quando DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (unidade_id, quando), INDEX (material_id, quando),
+  FOREIGN KEY (material_id) REFERENCES materiais(id) ON DELETE CASCADE,
+  FOREIGN KEY (local_id) REFERENCES locais_estoque(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS solicitacoes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  tipo VARCHAR(10) NOT NULL,              -- Uso | Compra
+  material_id INT NULL, descricao VARCHAR(200),   -- compra de item ainda não cadastrado: descrição livre
+  quantidade DECIMAL(12,2) NOT NULL, local_id INT NULL, turma_id INT NULL,
+  necessidade DATE NULL, justificativa VARCHAR(400),
+  status VARCHAR(20) NOT NULL DEFAULT 'Pendente',  -- Pendente | Aprovada | Atendida | Devolvida | Recebida | Negada | Cancelada
+  solicitante_id INT NULL, solicitante_nome VARCHAR(120), solicitado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  resolvido_por INT NULL, resolvido_nome VARCHAR(120), resolvido_em DATETIME NULL, resposta VARCHAR(300),
+  INDEX (unidade_id, status),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (material_id) REFERENCES materiais(id) ON DELETE SET NULL,
+  FOREIGN KEY (local_id) REFERENCES locais_estoque(id) ON DELETE SET NULL
 );

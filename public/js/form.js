@@ -27,7 +27,7 @@ export function campos(defs, valores = {}, prefixo = 'f') {
       entrada = h('textarea', { ...comum, class: 'form-control', rows: c.max > 3000 ? 9 : 3, maxlength: c.max }, String(v));
     } else {
       const type = { int: 'number', dec: 'number', data: 'date', hora: 'time', email: 'email', url: 'url' }[c.tipo] || 'text';
-      entrada = h('input', { ...comum, type, class: 'form-control', value: v, step: c.tipo === 'dec' ? '0.5' : null, maxlength: c.tipo === 'texto' ? c.max || 160 : null });
+      entrada = h('input', { ...comum, type, class: 'form-control', value: v, step: c.tipo === 'dec' ? 'any' : null, maxlength: c.tipo === 'texto' ? c.max || 160 : null });
     }
     return h('div', col, h('label', { class: 'form-label mb-1', for: id }, c.rotulo, c.obrig ? ' *' : ''), entrada, c.dica ? h('div', { class: 'form-text' }, c.dica) : null);
   }));

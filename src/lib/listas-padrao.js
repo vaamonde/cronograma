@@ -48,6 +48,26 @@ const PADROES = {
     titulo: 'Situações do aluno', fixos: ['Ativo', 'Fila de espera'], usos: [['alunos', 'situacao'], ['aluno_uc', 'status']],
     itens: ['Ativo', 'Fila de espera', 'Desistente', 'Cancelado', 'Transferido', 'Trancado', 'Concluído'],
   },
+  tipo_equipamento: {
+    titulo: 'Tipos de equipamento', usos: [['equipamentos', 'tipo']],
+    itens: ['Desktop', 'Notebook', 'iMac / Apple', 'Impressora', 'Rack aberto', 'Rack fechado', 'Switch', 'Roteador', 'Access Point', 'Firewall', 'Kit Cisco', 'Kit de manutenção', 'Monitor', 'Outro'],
+  },
+  classe_equipamento: {
+    titulo: 'Classes de equipamento', usos: [['equipamentos', 'classe']],
+    itens: ['Educacional (patrimônio)', 'Kit de manutenção', 'Infraestrutura de rede', 'Outro'],
+  },
+  situacao_equipamento: {
+    titulo: 'Situações do equipamento', fixos: ['Em uso', 'Fora do laboratório', 'Substituído', 'Baixado'], usos: [['equipamentos', 'situacao']],
+    itens: ['Em uso', 'Em manutenção', 'Fora do laboratório', 'Substituído', 'Baixado'],
+  },
+  categoria_material: {
+    titulo: 'Categorias de material', usos: [['materiais', 'categoria']],
+    itens: ['Cabeamento de rede', 'Conectores e plugues', 'Ferramentas', 'Elétrica', 'Solda e eletrônica', 'Limpeza técnica', 'Redes sem fio', 'Casa inteligente', 'Energia solar', 'Outro'],
+  },
+  unidade_medida: {
+    titulo: 'Unidades de medida do estoque', usos: [['materiais', 'unidade_medida']],
+    itens: ['un', 'cx', 'm', 'rolo', 'L', 'kg', 'par', 'kit', 'pacote'],
+  },
 };
 // Situações em que o aluno deixa de contar como "ativo" na turma
 const SITUACOES_SAIDA = ['Desistente', 'Cancelado', 'Transferido', 'Trancado'];

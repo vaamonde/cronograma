@@ -133,6 +133,31 @@ async function main() {
     }
     await q("INSERT INTO migracoes (nome) VALUES ('perm-comunicacao-1.5')");
   }
+  // v1.6: logs, inventário e estoque; áreas Almoxarifado e Manutenção (uma única vez)
+  await coluna('alertas', 'modulo', "VARCHAR(20) NOT NULL DEFAULT 'aulas'");
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-inventario-1.6'")) {
+    const BASE = { anos: 1, feriados: 1, salas: 1, relatorios: 1, alertas: 1, mensagens: 1, chat: 1, logs: 1 };
+    const NOVOS_GRUPOS = {
+      'Almoxarifado': ['Estoque geral, solicitações e inventário', { ...BASE, inventario: 3, estoque: 3 }],
+      'Manutenção': ['Chamados, manutenção e inventário de equipamentos', { ...BASE, inventario: 3, estoque: 2 }],
+    };
+    for (const [nome, [descricao, perms]] of Object.entries(NOVOS_GRUPOS)) {
+      if (!await um('SELECT id FROM grupos WHERE nome=?', [nome])) {
+        const { insertId } = await q('INSERT INTO grupos SET ?', [{ nome, descricao }]);
+        await q('INSERT INTO grupo_permissoes VALUES ?', [Object.entries(perms).map(([m, n]) => [insertId, m, n])]);
+      }
+    }
+    const NIVEIS = { Administrador: [3, 3, 3], 'Coordenação': [2, 2, 2], 'Secretaria e Apoio': [2, 2, 1] }; // inventario, estoque, logs
+    for (const g of await q("SELECT id, nome FROM grupos WHERE nome NOT IN ('Almoxarifado','Manutenção')")) {
+      const [inv, est, log] = NIVEIS[g.nome] || [1, 1, 1];
+      for (const [m, n] of [['inventario', inv], ['estoque', est], ['logs', log]]) await q('INSERT IGNORE INTO grupo_permissoes VALUES (?,?,?)', [g.id, m, n]);
+    }
+    // histórico anterior da trilha de auditoria passa a aparecer no log
+    await q(`INSERT INTO logs (quando, funcionario_id, usuario_nome, unidade_id, acao, funcao, entidade, registro_id, descricao, ip)
+      SELECT a.quando, a.funcionario_id, f.nome, a.unidade_id, CASE a.acao WHEN 'incluir' THEN 'criar' WHEN 'entrar' THEN 'acesso' ELSE a.acao END, 'Histórico anterior à versão 1.6', a.entidade, a.registro_id,
+        CONCAT(a.acao, ' em ', a.entidade), a.ip FROM auditoria a LEFT JOIN funcionarios f ON f.id=a.funcionario_id`);
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-inventario-1.6')");
+  }
   // v1.4: módulo Aulas nos grupos padrão (uma única vez)
   if (!await um("SELECT nome FROM migracoes WHERE nome='perm-aulas-1.4'")) {
     const NIVEIS = { Administrador: 3, 'Coordenação': 3, Docente: 2, 'Secretaria e Apoio': 1, 'Recepção': 1 };
@@ -164,6 +189,11 @@ async function main() {
     ['Aulas', 'Turma dividida (A/B), EAD e Palestra Informativa', 'Turma dividida em sala menor: lance as aulas com Grupo A e Grupo B (ordem alfabética, metade para cada); a contagem das aulas é separada por grupo. Aulas EAD informam horas e link e não ocupam sala nem docente presencial. A Palestra Informativa do início do curso não conta como dia do curso; se contar, marque "Conta como dia do curso".'],
   );
   NOVOS_DOCS.push(
+    ['Inventário', 'Cadastro de equipamentos', 'Em Inventário cadastre cada equipamento com fabricante, modelo, série, patrimônio (tombo), CPU, RAM, discos, placas de vídeo e de rede, monitor e sistema operacional, o laboratório e a posição na sala (ex.: Mesa Centro, Fileira 2, 3º computador). Marque "protegido" nas máquinas educacionais que só a Manutenção/Almoxarifado pode mexer. Kits (morto, troubleshooting, instalação, iMac), impressoras, racks e kit Cisco entram da mesma forma, sem patrimônio quando não houver etiqueta.'],
+    ['Inventário', 'Troca, saída temporária, baixa e chamados', 'Substituir: o equipamento antigo fica no histórico e o novo assume o lugar e a posição. Saída temporária: registre o motivo e o retorno previsto (projeto integrador, casa aberta...) e dê o retorno depois. Dar baixa preserva o histórico. Problemas: abra um chamado; o grupo Manutenção é avisado por mensagem interna e acompanha em Inventário > Chamados.'],
+    ['Estoque', 'Materiais, locais e movimentações', 'Cadastre os locais (Almoxarifado geral: mediante solicitação; Almoxarifado da coordenação e laboratórios: livre) e os materiais com estoque mínimo. Registre Entrada, Saída, Transferência, Ajuste (contagem física), Descarte (com motivo) e Compra recebida. Não se controla o consumo por docente: o saldo é conferido e o que está abaixo do mínimo vai para a lista de compras.'],
+    ['Estoque', 'Solicitações de uso e de compra', 'Para material ou ferramenta do almoxarifado geral, faça uma solicitação de uso; o Almoxarifado atende e a saída é registrada. Ferramentas voltam com "Devolver". Itens abaixo do mínimo aparecem em Estoque > Comprar, de onde sai a solicitação de compra; ao chegar, dê entrada com "Receber".'],
+    ['Logs', 'Logs de auditoria e LGPD', 'Todo cadastro, alteração e exclusão fica registrado com usuário, data, hora e função. O log é somente leitura. Docente vê o próprio log; coordenação vê docentes e apoio; administrador vê tudo, pode marcar registros com observação ou alerta e encaminhar por mensagem interna. O sistema guarda os nomes dos campos alterados, não os valores. A consulta ao log também fica registrada.'],
     ['Relatórios', 'Relatórios, impressão e CSV', 'Em Relatórios escolha: Mensal (calendário do mês, visão Professor com conteúdo e visão Alunos/Pais só com a UC), Previsões das UCs (início e fim de cada UC em sequência, descontando feriados, emendas e férias; serve também para planejar uma nova turma), Aulas dadas por UC e por Conteúdo (o que já foi dado e o que falta) e Estatísticas (gráficos e filtros). "Dadas" são as aulas marcadas como Executadas: feche o período em Aulas e Agenda. Para gerar PDF use Imprimir / PDF e escolha "Salvar como PDF" no navegador; o CSV abre no Excel. Todos consultam; só docente e coordenação alteram os lançamentos.'],
     ['Relatórios', 'Painel e indicadores', 'O Painel mostra números e gráficos da unidade: aulas de hoje e da semana, aulas sem fechamento, conflitos, aulas sem docente ou sala, andamento das turmas, carga dos docentes e ocupação das salas. Clique nos indicadores para ir direto à tela do problema.'],
     ['Alertas', 'Alertas, sino e leitura', 'O sino ao lado do seu nome mostra alertas, mensagens e chat não lidos. O sistema verifica a cada 5 minutos: conflitos de docente, sala e turma, docente de férias ou fora da escala, aulas sem docente ou sala, UC atrasada, turma sem aulas lançadas, capacidade da sala e evasão. Marque como lido ou fixe os importantes; quando o problema é resolvido o alerta sai sozinho. A coordenação vê todos; o docente vê os que envolvem as suas aulas.'],

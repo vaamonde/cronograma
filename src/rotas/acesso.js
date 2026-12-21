@@ -38,13 +38,14 @@ publico.post('/entrar', async (req, res) => {
   const unidade = Number(req.body?.unidade_id) || 0;
   const chave = `${req.ip}|${usuario}`;
   contar(chave, 5); contar(req.ip, 50);
-  const f = await um('SELECT id, senha_hash, todas_unidades FROM funcionarios WHERE ativo=1 AND bloqueado=0 AND (login=? OR email=?) ORDER BY login=? DESC LIMIT 1', [usuario, usuario, usuario]);
+  const f = await um('SELECT id, nome, senha_hash, todas_unidades FROM funcionarios WHERE ativo=1 AND bloqueado=0 AND (login=? OR email=?) ORDER BY login=? DESC LIMIT 1', [usuario, usuario, usuario]);
   const senhaOk = await auth.conferirSenha(senha, f?.senha_hash);
   const semUnidades = senhaOk && f.todas_unidades && !await um('SELECT id FROM unidades WHERE ativo=1 LIMIT 1');
   const unidadeOk = semUnidades || senhaOk && await um(`SELECT u.id FROM unidades u WHERE u.id=? AND u.ativo=1 AND (?=1 OR EXISTS
     (SELECT 1 FROM funcionario_unidade x WHERE x.unidade_id=u.id AND x.funcionario_id=?))`, [unidade, f.todas_unidades, f.id]);
   if (!unidadeOk) {
     falhou(chave); falhou(req.ip);
+    if (f) await require('../lib/logs').registrar({ funcionario_id: f.id, usuario_nome: f.nome, acao: 'negado', funcao: 'Acesso ao sistema', entidade: 'sessao', descricao: senhaOk ? 'Entrada negada: unidade sem acesso' : 'Senha incorreta', ip: req.ip });
     throw new Erro('Usuário, senha ou unidade inválidos.', 401);
   }
   tentativas.delete(chave);

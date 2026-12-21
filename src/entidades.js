@@ -268,6 +268,54 @@ module.exports = {
       c('observacoes', 'Observações da aula', 'area', { max: 1000 }),
     ],
   },
+  equipamentos: {
+    tabela: 'equipamentos', titulo: 'Equipamentos',
+    campos: [
+      c('tipo', 'Tipo', 'enum', { obrig: true, col: 4, lista: true, dinamica: 'tipo_equipamento', opcoes: [] }),
+      c('classe', 'Classe', 'enum', { obrig: true, col: 4, lista: true, dinamica: 'classe_equipamento', opcoes: [] }),
+      c('situacao', 'Situação', 'enum', { obrig: true, col: 4, lista: true, inicial: 'Em uso', dinamica: 'situacao_equipamento', opcoes: [] }),
+      c('sala_id', 'Laboratório / sala', 'int', { col: 6, min: 0, maxv: 2147483647 }), // lista montada na tela
+      c('posicao', 'Posição na sala', 'texto', { max: 120, col: 6, lista: true, dica: 'Ex.: Mesa Centro, Fileira 2, 3º computador.' }),
+      c('fabricante', 'Fabricante', 'texto', { max: 80, col: 4, lista: true }),
+      c('modelo', 'Modelo', 'texto', { max: 80, col: 4, lista: true }),
+      c('numero_serie', 'Número de série', 'texto', { max: 80, col: 4 }),
+      c('patrimonio', 'Patrimônio (tombo)', 'texto', { max: 40, col: 4, lista: true, dica: 'Em branco para kits sem etiqueta. Não pode repetir na unidade.' }),
+      c('protegido', 'Equipamento educacional protegido', 'bool', { col: 8, dica: 'Não alterar, formatar nem mudar de lugar: só com chamado técnico (Digisystem) ou pela Manutenção/Almoxarifado.' }),
+      c('cpu', 'CPU', 'texto', { max: 120, col: 6 }),
+      c('ram', 'Memória RAM', 'texto', { max: 60, col: 3 }),
+      c('sistema_operacional', 'Sistema operacional', 'texto', { max: 80, col: 3, inicial: 'Microsoft Windows' }),
+      c('discos', 'Discos (HD/SSD)', 'texto', { max: 200, col: 6, dica: 'Pode ter mais de um. Ex.: SSD 256 GB; HD 1 TB.' }),
+      c('placa_video', 'Placa de vídeo', 'texto', { max: 120, col: 6 }),
+      c('placas_rede', 'Placas de rede', 'texto', { max: 200, col: 6, dica: 'Pode ter mais de uma (laboratório de redes).' }),
+      c('monitor', 'Monitor', 'texto', { max: 120, col: 6 }),
+      c('observacoes', 'Observações', 'area', { max: 2000 }),
+    ],
+  },
+  locais_estoque: {
+    tabela: 'locais_estoque', titulo: 'Locais de estoque',
+    campos: [
+      c('nome', 'Nome do local', 'texto', { obrig: true, max: 100, col: 6, lista: true }),
+      c('tipo', 'Tipo', 'enum', { obrig: true, col: 3, lista: true, inicial: 'Almoxarifado', opcoes: ['Almoxarifado', 'Laboratório', 'Outro'] }),
+      c('acesso', 'Acesso', 'enum', { obrig: true, col: 3, lista: true, inicial: 'Livre', opcoes: ['Livre', 'Mediante solicitação'], dica: 'Mediante solicitação: só o Almoxarifado movimenta; os demais pedem.' }),
+      c('sala_id', 'Laboratório vinculado', 'int', { col: 6, min: 0, maxv: 2147483647 }), // lista montada na tela
+      c('responsavel', 'Responsável', 'texto', { max: 120, col: 6 }),
+      c('observacoes', 'Observações', 'texto', { max: 300 }),
+      c('ativo', 'Ativo', 'bool', { inicial: 1, lista: true }),
+    ],
+  },
+  materiais: {
+    tabela: 'materiais', titulo: 'Materiais',
+    campos: [
+      c('nome', 'Material', 'texto', { obrig: true, max: 140, col: 8, lista: true, dica: 'Ex.: Cabo de rede Cat6 caixa 305 m.' }),
+      c('categoria', 'Categoria', 'enum', { obrig: true, col: 4, lista: true, dinamica: 'categoria_material', opcoes: [] }),
+      c('natureza', 'Natureza', 'enum', { obrig: true, col: 4, lista: true, inicial: 'Consumo', opcoes: ['Consumo', 'Ferramenta'], dica: 'Ferramenta volta ao estoque depois do uso.' }),
+      c('unidade_medida', 'Unidade de medida', 'enum', { obrig: true, col: 4, lista: true, inicial: 'un', dinamica: 'unidade_medida', opcoes: [] }),
+      c('estoque_minimo', 'Estoque mínimo', 'dec', { col: 4, min: 0, maxv: 9999999, inicial: 0, dica: 'Abaixo disso o item entra na lista de compras e gera alerta.' }),
+      c('especificacao', 'Especificação', 'texto', { max: 300, dica: 'Ex.: Cat6A blindado, plugue RJ45 blindado.' }),
+      c('observacoes', 'Observações', 'texto', { max: 500 }),
+      c('ativo', 'Ativo', 'bool', { inicial: 1, lista: true }),
+    ],
+  },
   // Funcionários tem rotas próprias (unidades, jornada, acesso e férias)
   funcionarios: {
     tabela: 'funcionarios', titulo: 'Docentes e Equipe',

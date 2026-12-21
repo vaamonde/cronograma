@@ -5,6 +5,9 @@ import { cursos } from './cursos.js';
 import { turmas, afinidades, feedbacks } from './docencia.js';
 import { alunos } from './alunos.js';
 import { aulas } from './aulas.js';
+import { inventario } from './inventario.js';
+import { estoque } from './estoque.js';
+import { logs } from './logs.js';
 import { listas } from './listas.js';
 import { relatorios, blocoDashboard } from './relatorios.js';
 import { sino, alertas, mensagens, chat, limparTela } from './comunicacao.js';
@@ -195,13 +198,16 @@ const MENU = [
   ['turmas', 'Turmas e Plano Coletivo', 'collection', 'turmas', turmas],
   ['alunos', 'Alunos', 'people-fill', 'alunos', (x, y) => alunos(x, y)],
   ['aulas', 'Aulas e Agenda', 'calendar-week', 'aulas', (x) => aulas(x)],
+  ['inventario', 'Inventário', 'pc-display', 'inventario', (x, y) => inventario(x, y)],
+  ['estoque', 'Estoque de Materiais', 'box-seam', 'estoque', (x, y) => estoque(x, y)],
   ['relatorios', 'Relatórios', 'bar-chart-line', 'relatorios', (x) => relatorios(x)],
+  ['logs', 'Logs de Auditoria', 'journal-check', 'logs', logs],
   ['alertas', 'Alertas', 'bell', 'alertas', alertas],
   ['mensagens', 'Mensagens', 'envelope', 'mensagens', mensagens],
   ['chat', 'Chat', 'chat-dots', 'chat', chat],
   ['afinidades', 'Afinidades', 'diagram-3', 'afinidades', afinidades],
   ['feedbacks', 'Modelos de Feedback', 'chat-square-text', 'feedbacks', feedbacks],
-  ['salas', 'Salas e Laboratórios', 'pc-display', 'salas', () => cadastro('salas')],
+  ['salas', 'Salas e Laboratórios', 'door-open', 'salas', () => cadastro('salas')],
   ['listas', 'Listas Personalizadas', 'list-check', 'listas', listas],
   ['grupos', 'Grupos e Permissões', 'shield-lock', 'acessos', grupos],
   ['aparencia', 'Aparência do Login', 'palette', 'aparencia', aparencia],

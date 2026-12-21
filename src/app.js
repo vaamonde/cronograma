@@ -33,6 +33,7 @@ api.use((req, res, next) => {
 api.use((req, res, next) => (req.path === '/cursos/importar' ? next() : express.json({ limit: '200kb' })(req, res, next)));
 api.use('/publico', acesso.publico);
 api.use(auth.exigirLogin);
+api.use(require('./lib/logs').middleware);
 api.post('/cursos/importar', express.json({ limit: '3mb' }));
 api.use(acesso.router);
 api.use(require('./rotas/sistema'));
@@ -45,6 +46,9 @@ api.use(require('./rotas/alunos').router);
 api.use(require('./rotas/aulas').router);
 api.use(require('./rotas/relatorios').router);
 api.use(require('./rotas/comunicacao').router);
+api.use(require('./rotas/logs'));
+api.use(require('./rotas/inventario'));
+api.use(require('./rotas/estoque'));
 api.use(require('./rotas/salas').router);
 api.use(require('./rotas/cadastros'));
 api.use((req, res) => res.status(404).json({ erro: 'Recurso não encontrado.' }));

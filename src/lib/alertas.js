@@ -11,10 +11,10 @@ const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
 const ultimaExecucao = new Map(); // unidade -> { quando, promessa }
 const INTERVALO = 5 * 60 * 1000;
 
-async function candidatos(un, conflitos) {
+async function candidatosAulas(un, conflitos) {
   const hoje = new Date(); const h0 = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
   const out = [];
-  const add = (c) => out.push({ rota: null, docente_id: null, ...c });
+  const add = (c) => out.push({ rota: null, docente_id: null, modulo: 'aulas', ...c });
   const turmas = await q(`SELECT t.id, t.codigo, t.periodo, t.horas_dia, t.data_inicio, t.situacao, t.curso_id, t.qtd_alunos_inicio, c.acronimo, c.arredondamento
     FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? AND t.situacao NOT IN (${ENCERRADAS.map(() => '?').join(',')})`, [un, ...ENCERRADAS]);
   if (!turmas.length) return out;
@@ -99,12 +99,37 @@ async function candidatos(un, conflitos) {
   return out;
 }
 
+// Inventário e estoque: chamados abertos, equipamentos fora do prazo, estoque baixo e solicitações pendentes
+async function candidatosAlmox(un) {
+  const out = [];
+  const add = (c) => out.push({ rota: null, docente_id: null, ...c });
+  const mats = await q(`SELECT m.id, m.nome, m.unidade_medida, m.estoque_minimo, COALESCE(SUM(s.quantidade),0) saldo FROM materiais m LEFT JOIN estoque_saldo s ON s.material_id=m.id
+    WHERE m.unidade_id=? AND m.ativo=1 AND m.estoque_minimo>0 GROUP BY m.id HAVING saldo < m.estoque_minimo`, [un]);
+  for (const m of mats) {
+    const zero = Number(m.saldo) <= 0;
+    add({ chave: `estoque:${m.id}`, modulo: 'estoque', tipo: 'estoque', nivel: zero ? 'danger' : 'warning', rota: 'estoque/comprar', titulo: zero ? 'Material zerado' : 'Estoque abaixo do mínimo',
+      texto: `${m.nome}: ${Number(m.saldo)} ${m.unidade_medida} em estoque (mínimo ${Number(m.estoque_minimo)}). Inclua na lista de compras.` });
+  }
+  const ch = await q(`SELECT c.id, c.titulo, c.prioridade, c.status, DATEDIFF(CURDATE(), DATE(c.aberto_em)) dias, e.patrimonio, s.acronimo sala FROM chamados c LEFT JOIN equipamentos e ON e.id=c.equipamento_id
+    LEFT JOIN salas s ON s.id=COALESCE(e.sala_id, c.sala_id) WHERE c.unidade_id=? AND c.status IN ('Aberto','Em atendimento')`, [un]);
+  for (const c of ch) {
+    add({ chave: `chamado:${c.id}`, modulo: 'inventario', tipo: 'chamado', nivel: c.prioridade === 'Urgente' ? 'danger' : c.prioridade === 'Alta' || c.dias >= 7 ? 'warning' : 'info', rota: 'inventario/chamados',
+      titulo: `Chamado ${c.status === 'Aberto' ? 'aberto' : 'em atendimento'}${c.dias >= 7 ? ` há ${c.dias} dias` : ''}`, texto: `#${c.id} ${c.titulo}${c.sala ? ` (${c.sala})` : ''}${c.patrimonio ? `, patrimônio ${c.patrimonio}` : ''}. Prioridade ${c.prioridade}.` });
+  }
+  const sa = await q(`SELECT sa.id, sa.retorno_previsto, e.patrimonio, e.modelo FROM equipamento_saidas sa JOIN equipamentos e ON e.id=sa.equipamento_id
+    WHERE e.unidade_id=? AND sa.voltou_em IS NULL AND sa.retorno_previsto < CURDATE()`, [un]);
+  for (const x of sa) add({ chave: `saida:${x.id}`, modulo: 'inventario', tipo: 'equipamento', nivel: 'warning', rota: 'inventario', titulo: 'Equipamento fora do laboratório além do prazo', texto: `${x.modelo || 'Equipamento'}${x.patrimonio ? ` (patrimônio ${x.patrimonio})` : ''} deveria ter voltado em ${br(x.retorno_previsto)}.` });
+  const pend = await um("SELECT COUNT(*) n FROM solicitacoes WHERE unidade_id=? AND status='Pendente'", [un]);
+  if (Number(pend.n)) add({ chave: 'solicitacoes-pendentes', modulo: 'estoque', tipo: 'estoque', nivel: 'info', rota: 'estoque/solicitacoes', titulo: 'Solicitações de material pendentes', texto: `${plural(Number(pend.n), 'solicitação aguarda', 'solicitações aguardam')} resposta.` });
+  return out;
+}
+
 async function gerar(unidadeId, conflitos) {
-  const lista = await candidatos(unidadeId, conflitos);
+  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
   for (const c of lista) {
     const ex = atuais.get(c.chave);
-    if (!ex) await q('INSERT INTO alertas (unidade_id, chave, tipo, nivel, titulo, texto, rota, docente_id) VALUES (?,?,?,?,?,?,?,?)', [unidadeId, c.chave, c.tipo, c.nivel, c.titulo, c.texto.slice(0, 600), c.rota, c.docente_id]);
+    if (!ex) await q('INSERT INTO alertas (unidade_id, chave, tipo, nivel, titulo, texto, rota, docente_id, modulo) VALUES (?,?,?,?,?,?,?,?,?)', [unidadeId, c.chave, c.tipo, c.nivel, c.titulo, c.texto.slice(0, 600), c.rota, c.docente_id, c.modulo]);
     else {
       await q('UPDATE alertas SET nivel=?, titulo=?, texto=?, rota=?, docente_id=?, resolvido=0, resolvido_em=NULL WHERE id=?', [c.nivel, c.titulo, c.texto.slice(0, 600), c.rota, c.docente_id, ex.id]);
       if (ex.resolvido) await q('DELETE FROM alerta_leitura WHERE alerta_id=? AND lido=1 AND fixado=0', [ex.id]); // voltou a acontecer: reaparece como não lido
