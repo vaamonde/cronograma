@@ -1,4 +1,4 @@
-# Sistema de Cronogramas de Aulas - v1.5.0
+# Sistema de Cronogramas de Aulas - v1.7.0
 
 Login por unidade e os cadastros de Ano Letivo, Unidades, Feriados/Emendas, Docentes e Equipe (com grupos, permissões e férias) e Salas/Laboratórios.
 
