@@ -1,5 +1,6 @@
 // Cursos, saídas intermediárias, UCs, conteúdos/competências e indicadores
 import { h, icone, api, tentar, aviso, modal } from './base.js';
+import { blocoPdf } from './curso-pdf.js';
 import { campos, ler, texto } from './form.js';
 import { lista } from './lista.js';
 import { ctx, pode } from './telas.js';
@@ -149,6 +150,7 @@ async function curso(id, aba) {
       pode('cursos', 2) && unidades.length > 1 ? h('button', { class: 'btn btn-outline-secondary', onclick: copiar }, icone('copy'), ' Copiar') : null),
     h('p', { class: 'text-muted' }, [c.tipo, `versão ${c.versao}`, c.situacao, `${fmt(c.ch_total)}h (${fmt(c.ch_presencial)}h presencial + ${fmt(c.ch_ead)}h EAD)`,
       `${fmt(c.horas_dia_diurno)}h/dia manhã e tarde, ${fmt(c.horas_dia_noturno)}h/dia noite`, `frequência mínima ${c.frequencia_minima}%`, `arredonda ${c.arredondamento.toLowerCase()}`].join(' · ')),
+    await blocoPdf(c, pode('cursos', 2)),
     alertas.length || infos.length ? h('details', { class: 'card card-body mb-3', open: alertas.length > 0 },
       h('summary', { class: 'fw-semibold' }, icone('bell'), ` Conferências do PC (${alertas.length} alerta(s), ${infos.length} informação(ões))`),
       h('ul', { class: 'mb-0 mt-2 small' }, [...alertas, ...infos].map((a) => h('li', { class: a.nivel === 'danger' ? 'text-danger' : a.nivel === 'warning' ? 'text-warning-emphasis' : 'text-muted' }, a.texto)))) : null,

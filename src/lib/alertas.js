@@ -3,6 +3,9 @@
 const { q, um } = require('../db');
 const L = require('./aulas');
 const { diasUc } = require('./previsao');
+const { carga } = require('./carga-docente');
+const { calcularTurma } = require('./frequencia');
+const { hojeLocal } = require('./data');
 
 const ENCERRADAS = ['Encerrada', 'Encerrado', 'Cancelada', 'Cancelado'];
 const SAIDAS = ['Desistente', 'Cancelado', 'Transferido', 'Trancado'];
@@ -124,8 +127,61 @@ async function candidatosAlmox(un) {
   return out;
 }
 
+// Docência: carga 70/30, formações com validade, exigência do MEC, chamadas pendentes e faltas perto do limite
+async function candidatosDocencia(un) {
+  const out = [];
+  const add = (c) => out.push({ rota: null, modulo: 'aulas', ...c });
+  const hoje = hojeLocal();
+  // 70/30: média das duas próximas semanas (só o docente e a coordenação enxergam)
+  for (const d of await carga(un, { semanas: 2 })) {
+    if (d.ch_semanal === null || d.media_pct === null) continue;
+    if (['Acima da meta', 'Sobrecarga'].includes(d.situacao)) {
+      add({ chave: `carga:${d.id}`, tipo: 'carga', nivel: d.situacao === 'Sobrecarga' ? 'warning' : 'info', docente_id: d.id, rota: 'relatorios/carga',
+        titulo: d.situacao === 'Sobrecarga' ? 'Carga de aulas acima de 100%' : 'Pouco tempo de planejamento (70/30)',
+        texto: `${d.nome}: ${String(d.media_pct).replace('.', ',')}% da carga semanal em aula (meta ${d.meta}%). Falta tempo para fechar diário, lançar feedback e fazer os treinamentos PDE.` });
+    } else if (d.situacao === 'Abaixo da meta') {
+      add({ chave: `carga:${d.id}`, tipo: 'carga', nivel: 'warning', docente_id: d.id, rota: 'relatorios/carga', titulo: 'Carga enturmada abaixo da meta (70/30)',
+        texto: `${d.nome}: só ${String(d.media_pct).replace('.', ',')}% da carga semanal está em aulas (meta ${d.meta}%). Há horas disponíveis para novas turmas ou planejamento.` });
+    }
+  }
+  // Treinamentos e certificações que vencem em até 60 dias ou já venceram
+  const fo = await q(`SELECT fo.id, fo.funcionario_id, f.nome, fo.tipo, fo.titulo, fo.vence_em, DATEDIFF(fo.vence_em, ?) dias FROM funcionario_formacoes fo JOIN funcionarios f ON f.id=fo.funcionario_id
+    JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND fo.vence_em IS NOT NULL AND DATEDIFF(fo.vence_em, ?) <= 60`, [hoje, un, hoje]);
+  for (const x of fo) {
+    add({ chave: `formacao:${x.id}`, tipo: 'formacao', nivel: x.dias < 0 ? 'danger' : 'warning', docente_id: x.funcionario_id, rota: `funcionarios/${x.funcionario_id}`,
+      titulo: x.dias < 0 ? `${x.tipo} vencida` : `${x.tipo} vence em ${x.dias} dia(s)`, texto: `${x.nome}: ${x.titulo} ${x.dias < 0 ? `venceu em ${br(x.vence_em)}` : `vence em ${br(x.vence_em)}`}.` });
+  }
+  // Docente de curso técnico sem a formação de docência exigida pelo MEC (aviso suave)
+  const mec = await q(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND f.perfil='Docente'
+    AND (f.formacao_docencia IS NULL OR f.formacao_docencia='' OR f.formacao_docencia IN ('Não possui','Em andamento'))
+    AND EXISTS (SELECT 1 FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs x ON x.id=k.uc_id JOIN cursos c ON c.id=x.curso_id WHERE a.docente_id=f.id AND c.tipo LIKE '%Técnic%' AND a.data >= CURDATE() - INTERVAL 6 MONTH)`, [un]);
+  for (const d of mec) add({ chave: `mec:${d.id}`, tipo: 'formacao', nivel: 'info', docente_id: d.id, rota: `funcionarios/${d.id}`, titulo: 'Formação de docência (MEC)',
+    texto: `${d.nome} leciona em curso técnico e ainda não tem Licenciatura, Pedagogia ou Pós em Docência do Ensino Técnico registrada (exigência do MEC a partir de 2030).` });
+  // Chamadas pendentes: aulas executadas de UC com controle de frequência, sem chamada, há mais de 1 dia
+  const pend = await q(`SELECT a.docente_id, f.nome, COUNT(*) n, MIN(a.data) primeira FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs x ON x.id=k.uc_id JOIN funcionarios f ON f.id=a.docente_id
+    WHERE a.unidade_id=? AND a.status='Executada' AND a.chamada_em IS NULL AND x.controla_frequencia=1 AND a.data < ? AND a.docente_id IS NOT NULL GROUP BY a.docente_id, f.nome`, [un, hoje]);
+  for (const x of pend) add({ chave: `chamada:${x.docente_id}`, tipo: 'frequencia', nivel: 'warning', docente_id: x.docente_id, rota: 'aulas/agenda', titulo: 'Chamada pendente',
+    texto: `${x.nome}: ${plural(Number(x.n), 'aula executada sem chamada', 'aulas executadas sem chamada')} (a primeira em ${br(x.primeira)}). Registre as faltas para o controle de frequência.` });
+  // Faltas por UC perto do limite (ou acima dele)
+  const turmas = await q(`SELECT id, codigo FROM turmas WHERE unidade_id=? AND situacao NOT IN (${ENCERRADAS.map(() => '?').join(',')})`, [un, ...ENCERRADAS]);
+  for (const t of turmas) {
+    const r = await calcularTurma(t.id, un);
+    if (!r) continue;
+    for (const al of r.alunos.filter((x) => x.situacao === 'Ativo')) {
+      for (const uc of r.ucs.filter((x) => x.controla)) {
+        const f = al.ucs[uc.id];
+        if (!f || !['Atenção', 'Excedeu o limite'].includes(f.status)) continue;
+        add({ chave: `faltas:${al.id}:${uc.id}`, tipo: 'frequencia', nivel: f.status === 'Atenção' ? 'warning' : 'danger', docente_id: uc.docente_ref, rota: `alunos/${t.id}/${al.id}`,
+          titulo: f.status === 'Atenção' ? 'Aluno perto do limite de faltas' : 'Aluno acima do limite de faltas',
+          texto: `${t.codigo} · ${al.nome}: ${String(f.faltas_h).replace('.', ',')}h de falta na UC ${uc.numero} (limite ${String(f.limite_h).replace('.', ',')}h).` });
+      }
+    }
+  }
+  return out;
+}
+
 async function gerar(unidadeId, conflitos) {
-  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId)];
+  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
   for (const c of lista) {
     const ex = atuais.get(c.chave);

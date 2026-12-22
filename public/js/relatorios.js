@@ -2,6 +2,7 @@
 // Todos: impressão (Salvar como PDF pelo navegador) e exportação CSV. Só consulta: o lançamento continua em Aulas.
 import { h, icone, api, tentar, dataBR, exportarCSV } from './base.js';
 import { ctx } from './telas.js';
+import { RELATORIOS_NOVOS, tela as telaNova } from './relatorios2.js';
 import { barras, colunas, rosca, indicador, progresso, cartao } from './graficos.js';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -55,12 +56,14 @@ export async function relatorios(param) {
   const o = await opcoes();
   if (!estado.turma && o.turmas.length) estado.turma = String(o.turmas.find((t) => t.situacao !== 'Encerrada')?.id || o.turmas[0].id);
   if (!estado.curso && o.cursos.length) estado.curso = String(o.cursos[0].id);
+  if (RELATORIOS_NOVOS.some((r) => r[0] === param)) return telaNova(param, o);
   const tela = { mensal, previsoes, 'aulas-uc': aulasUc, 'aulas-conteudo': aulasConteudo, estatisticas }[param];
   if (!tela) {
     return h('section', {}, h('h1', { class: 'h4' }, 'Relatórios'),
       h('p', { class: 'text-muted' }, 'Todos podem consultar. Os dados vêm dos lançamentos em Aulas e Agenda; só a coordenação e o docente alteram esses lançamentos. Cada relatório pode ser impresso (ou salvo em PDF) e exportado em CSV.'),
-      h('div', { class: 'row g-3' }, RELATORIOS.map(([k, t, ic, d]) => h('div', { class: 'col-12 col-md-6 col-xl-4' },
-        h('a', { href: `#/relatorios/${k}`, class: 'card card-body h-100 text-decoration-none' }, h('div', { class: 'fs-3', style: 'color:var(--cor)' }, icone(ic)), h('strong', {}, t), h('span', { class: 'text-muted small' }, d))))));
+      [['Planejamento e aulas', RELATORIOS], ['Dia a dia', RELATORIOS_NOVOS.filter((r) => r[4] === 'Dia a dia')], ['Acompanhamento de alunos', RELATORIOS_NOVOS.filter((r) => r[4] === 'Acompanhamento')], ['Docentes', RELATORIOS_NOVOS.filter((r) => r[4] === 'Docentes')]].map(([grupo, itens]) => h('div', { class: 'mb-3' }, h('h2', { class: 'h6 text-uppercase text-muted' }, grupo),
+        h('div', { class: 'row g-3' }, itens.map(([k, t, ic, d]) => h('div', { class: 'col-12 col-md-6 col-xl-4' },
+          h('a', { href: `#/relatorios/${k}`, class: 'card card-body h-100 text-decoration-none' }, h('div', { class: 'fs-3', style: 'color:var(--cor)' }, icone(ic)), h('strong', {}, t), h('span', { class: 'text-muted small' }, d))))))));
   }
   return tela(o);
 }

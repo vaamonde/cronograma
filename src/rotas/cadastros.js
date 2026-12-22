@@ -31,7 +31,7 @@ function protegerGlobal(nome, registro, u) {
 }
 
 const feriadosDoAno = (ano, unidade) => q(
-  "SELECT * FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda') ORDER BY data",
+  "SELECT * FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso') ORDER BY data",
   [`${ano}-01-01`, `${ano}-12-31`, unidade]);
 
 router.get('/anos/:ano/resumo', async (req, res) => {

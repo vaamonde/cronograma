@@ -106,6 +106,7 @@ router.put('/aparencia/:unidade', async (req, res) => {
   ], b);
   d.cor_primaria = cor('Cor principal', b.cor_primaria);
   d.cor_fundo = cor('Cor de fundo', b.cor_fundo);
+  d.tema_padrao = ['claro', 'escuro', 'auto', 'horario'].includes(b.tema_padrao) ? b.tema_padrao : 'claro';
   const links = (Array.isArray(b.links) ? b.links : []).slice(0, 12)
     .map((l) => ({ titulo: String(l.titulo || '').trim().slice(0, 80), url: String(l.url || '').trim() }))
     .filter((l) => l.titulo || l.url);

@@ -32,6 +32,7 @@ api.use((req, res, next) => {
 // A importação de PO/PC em JSON aceita arquivos maiores, mas só depois do login
 api.use((req, res, next) => (req.path === '/cursos/importar' ? next() : express.json({ limit: '200kb' })(req, res, next)));
 api.use('/publico', acesso.publico);
+api.use('/publico', require('./rotas/tv').publico);
 api.use(auth.exigirLogin);
 api.use(require('./lib/logs').middleware);
 api.post('/cursos/importar', express.json({ limit: '3mb' }));
@@ -49,6 +50,11 @@ api.use(require('./rotas/comunicacao').router);
 api.use(require('./rotas/logs'));
 api.use(require('./rotas/inventario'));
 api.use(require('./rotas/estoque'));
+api.use(require('./rotas/frequencia').router);
+api.use(require('./rotas/docentes').router);
+api.use(require('./rotas/preferencias').router);
+api.use(require('./rotas/tv').router);
+api.use(require('./rotas/cursos-arquivos').router);
 api.use(require('./rotas/salas').router);
 api.use(require('./rotas/cadastros'));
 api.use((req, res) => res.status(404).json({ erro: 'Recurso não encontrado.' }));
@@ -57,6 +63,13 @@ app.use('/arquivos/fotos', auth.exigirLogin, express.static(path.join(config.upl
 // Arquivos de salas e fotos de alunos: só para quem tem permissão no módulo
 const comModulo = (modulo) => (req, res, next) => (auth.pode(req.u, modulo, 1) ? next() : res.status(403).json({ erro: 'Sem permissão.' }));
 app.use('/arquivos/salas', auth.exigirLogin, comModulo('salas'), express.static(path.join(config.uploadDir, 'salas')));
+// PO/PC em PDF: podem ser exibidos dentro do próprio sistema (moldura da mesma origem)
+app.use('/arquivos/cursos', auth.exigirLogin, comModulo('cursos'), (req, res, next) => {
+  res.set({ 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "frame-ancestors 'self'", 'Content-Disposition': 'inline' });
+  next();
+}, express.static(path.join(config.uploadDir, 'cursos')));
+// Painel de TV (Programação do Dia): página própria, abre pelo link secreto
+app.get('/tv/:token', (req, res) => res.sendFile(path.join(raiz, 'public/tv.html')));
 app.use('/arquivos/alunos', auth.exigirLogin, comModulo('alunos'), express.static(path.join(config.uploadDir, 'alunos')));
 
 const DB = {

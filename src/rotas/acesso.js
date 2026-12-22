@@ -58,9 +58,10 @@ publico.post('/entrar', async (req, res) => {
 router.post('/sair', async (req, res) => { await auth.fecharSessao(req, res); res.json({ ok: true }); });
 
 router.get('/eu', async (req, res) => {
-  const aparencia = await um('SELECT cor_primaria, logo FROM unidade_aparencia WHERE unidade_id=?', [req.u.unidade_id]);
+  const aparencia = await um('SELECT cor_primaria, logo, tema_padrao FROM unidade_aparencia WHERE unidade_id=?', [req.u.unidade_id]);
+  const preferencias = { tema: null, menu_oculto: 0, ano_fixo: null, ...(await um('SELECT tema, menu_oculto, ano_fixo FROM preferencias WHERE funcionario_id=?', [req.u.id])) };
   const { token_hash, ...usuario } = req.u;
-  res.json({ usuario, aparencia: aparencia || {}, modulos: auth.MODULOS, entidades: await entidadesResolvidas(entidades, req.u.unidade_id) });
+  res.json({ usuario, aparencia: aparencia || {}, preferencias, modulos: auth.MODULOS, entidades: await entidadesResolvidas(entidades, req.u.unidade_id) });
 });
 router.get('/entidades', async (req, res) => {
   res.json(await entidadesResolvidas(entidades, req.u.unidade_id));

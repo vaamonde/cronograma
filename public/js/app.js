@@ -10,7 +10,9 @@ import { estoque } from './estoque.js';
 import { logs } from './logs.js';
 import { listas } from './listas.js';
 import { relatorios, blocoDashboard } from './relatorios.js';
-import { sino, alertas, mensagens, chat, limparTela } from './comunicacao.js';
+import { sino, atalhosTopo, alertas, mensagens, chat, limparTela } from './comunicacao.js';
+import { aplicarTema, aplicarMenu, botaoMenu, menuUsuario, temaDoUsuario } from './preferencias.js';
+import { calendario } from './calendario.js';
 import { equipe, funcionario, grupos, tabelaFerias, formFerias, envioFoto } from './equipe.js';
 
 const app = document.getElementById('app');
@@ -162,7 +164,7 @@ async function aparencia(unidadeSel) {
   const form = h('form', { class: 'card card-body mb-3', onsubmit: tentar(async () => {
     const el = form.elements;
     await api(`/aparencia/${id}`, { method: 'PUT', body: {
-      titulo: el.titulo.value, subtitulo: el.subtitulo.value, mensagem: el.mensagem.value, cor_primaria: el.cor_primaria.value, cor_fundo: el.cor_fundo.value,
+      titulo: el.titulo.value, subtitulo: el.subtitulo.value, mensagem: el.mensagem.value, cor_primaria: el.cor_primaria.value, cor_fundo: el.cor_fundo.value, tema_padrao: el.tema_padrao.value,
       links: [...links.querySelectorAll('[data-link]')].map((x) => ({ titulo: x.querySelector('[data-t]').value, url: x.querySelector('[data-u]').value })) } });
     aviso('Aparência salva.');
     if (id === ctx.eu.usuario.unidade_id) await iniciar();
@@ -171,6 +173,8 @@ async function aparencia(unidadeSel) {
   h('div', { class: 'd-flex gap-4 mb-3' },
     h('label', {}, 'Cor principal', h('input', { type: 'color', name: 'cor_primaria', class: 'form-control form-control-color', value: a.cor_primaria || '#004587' })),
     h('label', {}, 'Cor de fundo', h('input', { type: 'color', name: 'cor_fundo', class: 'form-control form-control-color', value: a.cor_fundo || '#eef2f7' }))),
+  h('label', { class: 'd-block mb-3' }, 'Tema padrão da unidade', h('select', { name: 'tema_padrao', class: 'form-select' }, [['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático (igual ao aparelho)'], ['horario', 'Por horário (escuro das 18h às 6h)']].map(([v, t]) => h('option', { value: v, selected: (a.tema_padrao || 'claro') === v }, t))),
+    h('span', { class: 'form-text' }, 'Vale para quem não escolheu um tema em seu perfil (menu no nome do usuário).')),
   h('h2', { class: 'h6' }, 'Links úteis (procedimentos, sistemas externos)'), links,
   h('div', {}, h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => links.append(linha()) }, icone('plus-lg'), ' Link')),
   h('div', { class: 'text-end' }, h('button', { class: 'btn btn-primary' }, 'Salvar')));
@@ -191,9 +195,10 @@ async function aparencia(unidadeSel) {
 const MENU = [
   ['painel', 'Painel', 'speedometer2', null, painel],
   ['anos', 'Ano Letivo', 'calendar3', 'anos', anos],
+  ['calendario', 'Calendário anual', 'calendar-range', 'anos', (x, y, z) => calendario(x, y, z)],
   ['unidades', 'Unidades', 'building', 'unidades', () => cadastro('unidades')],
   ['feriados', 'Feriados e Emendas', 'calendar-x', 'feriados', feriados],
-  ['funcionarios', 'Docentes e Equipe', 'people', 'funcionarios', (x) => (x ? funcionario(x) : equipe())],
+  ['funcionarios', 'Docentes e Equipe', 'people', 'funcionarios', (x) => (x && x !== 'minhas' ? funcionario(x) : equipe(x))],
   ['cursos', 'Cursos e UCs', 'mortarboard', 'cursos', cursos],
   ['turmas', 'Turmas e Plano Coletivo', 'collection', 'turmas', turmas],
   ['alunos', 'Alunos', 'people-fill', 'alunos', (x, y) => alunos(x, y)],
@@ -218,7 +223,7 @@ let conteudo, menu, vez = 0;
 
 async function rota() {
   if (!ctx.eu || !conteudo) return;
-  const [nome = 'painel', param, extra] = window.location.hash.replace(/^#\/?/, '').split('/');
+  const [nome = 'painel', param, extra, extra2] = window.location.hash.replace(/^#\/?/, '').split('/');
   const item = MENU.find((m) => m[0] === nome && (!m[3] || pode(m[3]))) || MENU[0];
   menu.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.r === item[0]));
   window.bootstrap.Offcanvas.getInstance(menu.parentElement)?.hide();
@@ -226,7 +231,7 @@ async function rota() {
   limparTela();
   try {
     try { ctx.eu.entidades = await api('/entidades'); } catch { /* mantém as listas já carregadas */ }
-    const tela = await item[4](param, extra);
+    const tela = await item[4](param, extra, extra2);
     if (minha === vez) conteudo.replaceChildren(tela);
   } catch (e) { aviso(e.message, 'danger'); }
 }
@@ -235,15 +240,19 @@ async function iniciar() {
   try { ctx.eu = await api('/eu'); } catch { return telaLogin(); }
   const u = ctx.eu.usuario;
   tema(ctx.eu.aparencia);
-  const sair = h('button', { class: 'btn btn-sm btn-outline-light', onclick: tentar(async () => { await api('/sair', { method: 'POST' }); window.location.hash = ''; await telaLogin(); }) }, icone('box-arrow-right'), ' Sair');
+  const sairAcao = tentar(async () => { await api('/sair', { method: 'POST' }); window.location.hash = ''; await telaLogin(); });
+  const sairSimples = h('button', { class: 'btn btn-sm btn-outline-light', onclick: sairAcao }, icone('box-arrow-right'), ' Sair');
+  const sair = h('button', { class: 'btn btn-sm btn-outline-light d-none d-md-inline-flex', onclick: sairAcao }, icone('box-arrow-right'), ' Sair');
+  aplicarTema(temaDoUsuario());
+  aplicarMenu(ctx.eu.preferencias?.menu_oculto);
   if (u.trocar_senha) {
     conteudo = null;
-    app.replaceChildren(h('header', { class: 'topo p-2 d-flex justify-content-between' }, h('span', {}, 'Primeiro acesso'), sair), h('main', { class: 'p-3' }, formSenha(true)));
+    app.replaceChildren(h('header', { class: 'topo p-2 d-flex justify-content-between' }, h('span', {}, 'Primeiro acesso'), sairSimples), h('main', { class: 'p-3' }, formSenha(true)));
     return;
   }
   if (!u.unidade_id) {
     conteudo = null;
-    app.replaceChildren(h('header', { class: 'topo p-2 d-flex justify-content-between' }, h('span', {}, 'Primeiro acesso'), sair),
+    app.replaceChildren(h('header', { class: 'topo p-2 d-flex justify-content-between' }, h('span', {}, 'Primeiro acesso'), sairSimples),
       h('main', { class: 'p-3 mx-auto', style: 'max-width:60rem' }, primeiraUnidade()));
     return;
   }
@@ -254,9 +263,10 @@ async function iniciar() {
   app.replaceChildren(
     h('header', { class: 'topo px-3 d-flex align-items-center gap-2', style: 'height:56px' },
       h('button', { class: 'btn btn-outline-light btn-sm d-lg-none', 'data-bs-toggle': 'offcanvas', 'data-bs-target': '#lateral', 'aria-label': 'Menu' }, icone('list')),
+      botaoMenu(),
       ctx.eu.aparencia.logo ? h('img', { src: `/arquivos/publico/${ctx.eu.aparencia.logo}`, alt: '', style: 'height:36px' }) : null,
       h('strong', { class: 'me-auto text-truncate' }, `Cronograma · ${u.unidade_acronimo}`),
-      h('span', { class: 'd-none d-md-inline' }, u.nome), sino(), sair),
+      sino(), ...atalhosTopo(), menuUsuario(sairAcao), sair),
     h('div', { class: 'd-flex' },
       h('aside', { class: 'offcanvas-lg offcanvas-start menu', id: 'lateral', tabindex: '-1' }, menu), conteudo));
   await rota();

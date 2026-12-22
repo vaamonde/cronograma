@@ -68,6 +68,18 @@ const PADROES = {
     titulo: 'Unidades de medida do estoque', usos: [['materiais', 'unidade_medida']],
     itens: ['un', 'cx', 'm', 'rolo', 'L', 'kg', 'par', 'kit', 'pacote'],
   },
+  area_atuacao: {
+    titulo: 'Áreas / centros de custo', usos: [['funcionario_areas', 'area']],
+    itens: ['Redes e Infraestrutura', 'Desenvolvimento', 'Aplicativos', 'Dados e IA', 'Hardware', 'Design e Multimídia', 'Segurança'],
+  },
+  formacao_docencia: {
+    titulo: 'Formação para docência (exigência do MEC)', usos: [['funcionarios', 'formacao_docencia', 'set']],
+    itens: ['Licenciatura', 'Pedagogia', 'Pós-graduação em Docência do Ensino Técnico', 'Outra formação pedagógica', 'Em andamento', 'Não possui'],
+  },
+  emissor_certificacao: {
+    titulo: 'Fabricantes e emissores de certificação', usos: [['funcionario_formacoes', 'emissor']],
+    itens: ['AWS', 'Google Cloud', 'Microsoft', 'Cisco', 'Furukawa', 'CompTIA', 'Red Hat', 'Senac / PDE', 'Outro'],
+  },
 };
 // Situações em que o aluno deixa de contar como "ativo" na turma
 const SITUACOES_SAIDA = ['Desistente', 'Cancelado', 'Transferido', 'Trancado'];

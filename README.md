@@ -184,3 +184,20 @@ Menu **Cursos e UCs**. Ordem de cadastro: Curso > Saídas intermediárias > UCs 
 - **Logs de auditoria** (menu Logs de Auditoria): registra usuário, data, hora, função e ação em tudo que é criado, alterado, excluído, além de acessos e tentativas negadas. Somente leitura. Docente vê o seu; Coordenação vê o seu e o de Docentes, Apoio, Secretaria e Recepção; Administrador vê toda a unidade. Só o nível 3 marca registros (observação ou alerta, que não podem ser editados) e encaminha por mensagem interna.
 - **LGPD:** o log guarda apenas os **nomes** dos campos alterados, nunca valores (senha, CPF, telefone, e-mail, foto etc. nem aparecem), e consultar o log também fica registrado. Ainda não há rotina de descarte por prazo de retenção (a definir).
 - **PDF:** imprimir pelo navegador e escolher "Salvar como PDF".
+
+## Versão 1.7 - Faltas, 70/30, TV, calendário anual e aparência (Etapa08)
+
+**Novidades**
+- **Controle de faltas**: "Chamada (faltas)" na aula executada (só as faltas são gravadas; Falta ou Abonada). Limite de 25% da carga da UC, aviso de atenção a 80% do limite; matriz em Alunos > Faltas por UC e em Relatórios > Faltas por aluno e UC; alertas ao docente e à coordenação.
+- **Regra 70/30**: meta de sala por docente (padrão 70%), relatório Carga docente 70/30 e alerta de sobrecarga/fora da meta (só docente e coordenação).
+- **Certificações e formação**: treinamentos PDE, certificações com vencimento (alerta 60 dias antes), formação para docência (MEC) e áreas/centros de custo.
+- **Programação do Dia** e **painéis de TV** (`/tv/<link secreto>`, sem login, sem dados de alunos; modos Automático, Manual e Todos; troca de tela e linhas configuráveis).
+- **Calendário anual** (mês, trimestre, semestre, ano) com feriados, emendas, recesso e férias; ano fixo no perfil.
+- **PO e PC em PDF** na tela do curso, com leitura na própria tela.
+- **Tema claro/escuro/automático/por horário**, menu lateral ocultável, ícones separados de Mensagens e Chat, ajuda (?) nos campos.
+- Relatórios agrupados no hub. Recesso agora entra na contagem do Ano Letivo (unidade fechada).
+- **Relatorio05 (Aprovação do Diretor) não foi feito**: falta a planilha/descrição.
+
+**Atualizar**: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (backup automático do banco).
+
+**LGPD**: a tela da TV mostra apenas curso, turma, sala e observação (docente opcional). Quem tiver o link vê a programação; use "Novo link" para invalidar.

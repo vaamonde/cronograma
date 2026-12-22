@@ -70,3 +70,10 @@ export function modal(titulo, corpo, { largo } = {}) {
   m.show();
   return m;
 }
+
+// Ícone (?) ao lado de campos complexos: abre uma janelinha com a explicação
+export function ajuda(texto, titulo = 'Ajuda') {
+  const b = h('button', { type: 'button', class: 'btn btn-link btn-sm p-0 ms-1 align-baseline ajuda', 'aria-label': `Ajuda sobre ${titulo}`, title: 'Ajuda' }, icone('question-circle'));
+  try { new window.bootstrap.Popover(b, { title: titulo, content: texto, trigger: 'focus', placement: 'auto', container: 'body' }); } catch { /* sem bootstrap: só o title */ }
+  return b;
+}

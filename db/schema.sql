@@ -669,3 +669,75 @@ CREATE TABLE IF NOT EXISTS solicitacoes (
   FOREIGN KEY (material_id) REFERENCES materiais(id) ON DELETE SET NULL,
   FOREIGN KEY (local_id) REFERENCES locais_estoque(id) ON DELETE SET NULL
 );
+
+-- ===== Versão 1.7: preferências, frequência, áreas e formações do docente, painel de TV, PO/PC =====
+-- Preferências de cada usuário (tema, menu lateral, ano fixado no Ano Letivo e nos Feriados)
+CREATE TABLE IF NOT EXISTS preferencias (
+  funcionario_id INT PRIMARY KEY,
+  tema VARCHAR(10) NULL,                       -- NULL = padrão da unidade
+  menu_oculto TINYINT(1) NOT NULL DEFAULT 0,
+  ano_fixo INT NULL,                           -- NULL = sempre o ano corrente
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
+-- Chamada: só são gravados os alunos que faltaram (quem não aparece, estava presente)
+CREATE TABLE IF NOT EXISTS frequencia (
+  aula_id INT NOT NULL, aluno_id INT NOT NULL,
+  situacao VARCHAR(12) NOT NULL,               -- Falta | Abonada (abonada não conta no limite de faltas)
+  obs VARCHAR(160),
+  registrado_por INT, registrado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (aula_id, aluno_id), INDEX (aluno_id),
+  FOREIGN KEY (aula_id) REFERENCES aulas(id) ON DELETE CASCADE,
+  FOREIGN KEY (aluno_id) REFERENCES alunos(id) ON DELETE CASCADE
+);
+
+-- Áreas / centros de custo (coordenador em várias; docente em uma)
+CREATE TABLE IF NOT EXISTS funcionario_areas (
+  funcionario_id INT NOT NULL, area VARCHAR(60) NOT NULL,
+  PRIMARY KEY (funcionario_id, area),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
+-- Treinamentos PDE e certificações (com validade)
+CREATE TABLE IF NOT EXISTS funcionario_formacoes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  funcionario_id INT NOT NULL,
+  tipo VARCHAR(30) NOT NULL,                   -- Treinamento PDE | Certificação | Outro curso
+  titulo VARCHAR(160) NOT NULL,
+  emissor VARCHAR(80),
+  obtido_em DATE, vence_em DATE NULL,
+  registrado_ss TINYINT(1) NOT NULL DEFAULT 0, -- já registrado na Educação Corporativa (Sistema SS)
+  observacao VARCHAR(255),
+  atualizado_por INT, criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (funcionario_id, vence_em),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
+-- Painéis da "Programação do Dia" para as TVs (link com chave secreta, sem login)
+CREATE TABLE IF NOT EXISTS tv_paineis (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  nome VARCHAR(80) NOT NULL,
+  token CHAR(40) NOT NULL UNIQUE,
+  periodos VARCHAR(40) NOT NULL DEFAULT 'Manhã,Tarde,Noite',
+  modo VARCHAR(10) NOT NULL DEFAULT 'Automático',  -- Automático (pelo horário) | Manual (período fixo)
+  periodo_fixo VARCHAR(10) NULL,
+  rotacao_seg INT NOT NULL DEFAULT 10,
+  linhas INT NOT NULL DEFAULT 10,
+  mostrar_docente TINYINT(1) NOT NULL DEFAULT 1,
+  mostrar_encerradas TINYINT(1) NOT NULL DEFAULT 0,
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+);
+
+-- Plano de Oferta (PO) e Plano do Curso (PC) em PDF
+CREATE TABLE IF NOT EXISTS curso_arquivos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  curso_id INT NOT NULL,
+  tipo VARCHAR(4) NOT NULL,                    -- PO | PC
+  arquivo VARCHAR(80) NOT NULL, nome_original VARCHAR(160), tamanho INT,
+  enviado_por INT, criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (curso_id, tipo),
+  FOREIGN KEY (curso_id) REFERENCES cursos(id) ON DELETE CASCADE
+);

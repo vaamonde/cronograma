@@ -21,9 +21,12 @@ const protegerAdmin = (alvo, u) => {
 
 router.get('/funcionarios', async (req, res) => {
   exigir(req.u, 'funcionarios');
+  // ?minhas=1: só quem divide área (centro de custo) com quem está consultando
+  const minhas = req.query.minhas === '1' ? ' AND EXISTS (SELECT 1 FROM funcionario_areas a1 JOIN funcionario_areas a2 ON a2.area=a1.area WHERE a1.funcionario_id=f.id AND a2.funcionario_id=?)' : '';
   res.json(await q(`SELECT f.id, f.nome, f.perfil, f.email, f.celular, f.ch_semanal, f.turnos, f.ativo, f.foto,
+      (SELECT GROUP_CONCAT(a.area ORDER BY a.area SEPARATOR ', ') FROM funcionario_areas a WHERE a.funcionario_id=f.id) areas,
       CASE WHEN f.ativo=0 THEN 'Desativado' WHEN f.bloqueado=1 THEN 'Bloqueado' ELSE 'Ativo' END situacao
-    FROM funcionarios f WHERE ${DA_UNIDADE} OR (f.sistema=1 AND ?=1) ORDER BY f.nome`, [req.u.unidade_id, req.u.todas_unidades]));
+    FROM funcionarios f WHERE (${DA_UNIDADE} OR (f.sistema=1 AND ?=1))${minhas} ORDER BY f.nome`, [req.u.unidade_id, req.u.todas_unidades, ...(minhas ? [req.u.id] : [])]));
 });
 
 router.get('/funcionarios/:id', async (req, res) => {
@@ -34,6 +37,7 @@ router.get('/funcionarios/:id', async (req, res) => {
   f.jornada = Object.fromEntries((await q('SELECT dia, horas FROM funcionario_jornada WHERE funcionario_id=?', [f.id])).map((x) => [x.dia, x.horas]));
   f.grupos = (await q('SELECT grupo_id FROM funcionario_grupo WHERE funcionario_id=?', [f.id])).map((x) => x.grupo_id);
   f.ferias = await q('SELECT * FROM ferias WHERE funcionario_id=? ORDER BY inicio DESC', [f.id]);
+  f.areas = (await q('SELECT area FROM funcionario_areas WHERE funcionario_id=? ORDER BY area', [f.id])).map((x) => x.area).join(',');
   if (!pode(req.u, 'acessos', 1)) for (const k of ['login', 'grupos', 'todas_unidades', 'trocar_senha']) delete f[k];
   res.json(f);
 });
@@ -42,6 +46,13 @@ async function salvar(req, atual) {
   const b = req.body || {};
   const dados = validar(await resolver(entidades.funcionarios.campos, req.u.unidade_id), b);
   if (atual) protegerAdmin(atual, req.u);
+  // Áreas / centros de custo ficam em tabela própria. Docente tem uma só e quem muda é a coordenação.
+  const areasPedidas = b.areas === undefined ? null : String(dados.areas || '').split(',').filter(Boolean);
+  delete dados.areas;
+  if (areasPedidas) {
+    if (!(pode(req.u, 'funcionarios', 2))) throw new Erro('Só a coordenação altera a área.', 403);
+    if (dados.perfil !== 'Coordenador' && areasPedidas.length > 1) throw new Erro('Docentes e demais perfis pertencem a uma só área; coordenadores podem ter várias.');
+  }
 
   const jornada = [1, 2, 3, 4, 5, 6].map((dia) => [dia, Number(String(b.jornada?.[dia] || 0).replace(',', '.'))]).filter(([, h]) => h !== 0);
   if (jornada.some(([, h]) => !(h > 0 && h <= 12))) throw new Erro('Horas por dia devem estar entre 0 e 12.');
@@ -111,6 +122,10 @@ async function salvar(req, atual) {
     if (grupos) {
       await tq('DELETE FROM funcionario_grupo WHERE funcionario_id=?', [id]);
       if (grupos.length) await tq('INSERT INTO funcionario_grupo VALUES ?', [grupos.map((g) => [id, g])]);
+    }
+    if (areasPedidas) {
+      await tq('DELETE FROM funcionario_areas WHERE funcionario_id=?', [id]);
+      if (areasPedidas.length) await tq('INSERT INTO funcionario_areas (funcionario_id, area) VALUES ?', [areasPedidas.map((a) => [id, a])]);
     }
     if (atual) await auth.exigirAdministrador(tq);
     // Senha redefinida ou conta bloqueada/desativada encerra as sessões abertas

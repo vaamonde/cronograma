@@ -89,9 +89,27 @@ async function telaTurma(id, abrirAluno) {
           : (a.ucs[uc.id] ? selo(a.ucs[uc.id], COR[a.ucs[uc.id]] || 'secondary') : '-')))))),
       h('tfoot', {}, rodape)));
   };
-  const desenhar = () => area.replaceChildren(visao === 'carometro' ? carometro() : matriz());
+  const faltasVisao = async () => {
+    const f = await api(`/turmas/${id}/frequencia`);
+    const ucs = f.ucs.filter((u) => u.controla);
+    const mapa = new Map(f.alunos.map((x) => [x.id, x]));
+    const nome1 = (x) => x.nome_social || x.nome;
+    const cel = (x, u) => {
+      const c = x.ucs[u.id];
+      if (!c || c.status === 'Fora da UC') return h('td', { class: 'cel-freq Fora' }, '-');
+      return h('td', { class: `cel-freq ${c.status === 'Excedeu o limite' ? 'Excedeu' : c.status === 'Atenção' ? 'Atencao' : ''}`, title: `${c.status}: ${c.faltas_h} h de falta (limite ${c.limite_h} h), ${c.abonadas_h} h abonadas, frequência ${c.frequencia_pct}%` }, `${c.faltas_h}/${c.limite_h}`);
+    };
+    return h('div', {}, h('p', { class: 'small text-muted' }, 'Horas de falta / limite da UC (25%). Amarelo: atenção; vermelho: excedeu o limite. Faltas abonadas não contam. A chamada é lançada na aula executada (Aulas e Agenda).'),
+      ucs.length ? h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-bordered align-middle bg-white matriz-ucs' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Aluno'), ucs.map((u) => h('th', { class: 'text-center', title: u.nome }, `UC ${u.numero}`)))),
+        h('tbody', {}, visiveis().map((a) => mapa.get(a.id)).filter(Boolean).map((x) => h('tr', {}, h('td', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); formAluno(d, d.alunos.find((y) => y.id === x.id)); } }, nome1(x))), ucs.map((u) => cel(x, u))))))) : h('p', { class: 'text-muted' }, 'Nenhuma UC desta turma controla frequência.'));
+  };
+  const desenhar = async () => {
+    if (visao === 'faltas') { area.replaceChildren(h('p', { class: 'text-muted' }, 'Carregando...')); try { area.replaceChildren(await faltasVisao()); } catch (e) { area.replaceChildren(h('div', { class: 'alert alert-danger' }, e.message)); } return; }
+    area.replaceChildren(visao === 'carometro' ? carometro() : matriz());
+  };
   const aba = (v, rotulo, ic) => h('button', { class: `btn btn-sm ${visao === v ? 'btn-primary' : 'btn-outline-primary'}`, onclick: () => { visao = v; abas.replaceChildren(...botoes()); desenhar(); } }, icone(ic), ` ${rotulo}`);
-  const botoes = () => [aba('carometro', 'Carômetro', 'person-badge'), aba('matriz', 'Situação por UC', 'grid-3x3')];
+  const botoes = () => [aba('carometro', 'Carômetro', 'person-badge'), aba('matriz', 'Situação por UC', 'grid-3x3'), aba('faltas', 'Faltas por UC', 'person-x')];
   const abas = h('div', { class: 'd-flex gap-2' }, ...botoes());
   const alertas = r.avisos.filter((a) => a.nivel !== 'info'), infos = r.avisos.filter((a) => a.nivel === 'info');
   const csv = () => exportarCSV(`alunos-${d.turma.codigo}`, [
@@ -149,6 +167,15 @@ function formAluno(d, reg) {
             pode('alunos', 2) ? h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', class: 'form-control form-control-sm', 'aria-label': 'Enviar foto do aluno', onchange: tentar(async (ev) => {
               await api(`/alunos/${reg.id}/foto`, { method: 'POST', arquivo: ev.target.files[0] }); aviso('Foto atualizada.'); recarregar();
             }) }) : null),
+          h('details', { class: 'mb-2', ontoggle: tentar(async (ev) => {
+            if (!ev.target.open || ev.target.dataset.ok) return;
+            ev.target.dataset.ok = '1';
+            const f = await api(`/alunos/${reg.id}/frequencia`);
+            ev.target.append(f.ucs.length ? h('table', { class: 'table table-sm mt-2' }, h('thead', {}, h('tr', {}, ['UC', 'Faltas', 'Limite', 'Frequência', 'Situação'].map((c) => h('th', {}, c)))),
+              h('tbody', {}, f.ucs.map((u) => h('tr', {}, h('td', {}, `UC ${u.numero}`), h('td', {}, u.faltas_h ?? 0), h('td', {}, u.limite_h ?? ''), h('td', {}, u.frequencia_pct === undefined ? '' : `${u.frequencia_pct}%`), h('td', {}, u.status ? selo(u.status, u.status === 'Regular' ? 'success' : u.status === 'Atenção' ? 'warning' : u.status === 'Excedeu o limite' ? 'danger' : 'secondary') : '')))))
+              : h('p', { class: 'small text-muted mt-2' }, 'Sem UCs com controle de frequência.'),
+              f.faltas.length ? h('ul', { class: 'small' }, f.faltas.map((x) => h('li', {}, `${dataBR(x.data)} · ${x.uc_numero ? `UC ${x.uc_numero}` : 'Evento'} · ${x.situacao} · ${x.horas} h${x.obs ? ` · ${x.obs}` : ''}`))) : null);
+          }) }, h('summary', { class: 'fw-semibold' }, 'Frequência e faltas')),
           h('details', {}, h('summary', { class: 'fw-semibold' }, `Histórico de situação (${a.historico.length})`),
             h('table', { class: 'table table-sm mt-2' }, h('tbody', {}, a.historico.map((x) => {
               const uc = d.ucs.find((u) => u.id === x.uc_id);

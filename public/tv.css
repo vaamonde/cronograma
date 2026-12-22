@@ -1,0 +1,23 @@
+:root { --cor: #004587; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: #0f1720; color: #f2f5f8; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: clamp(14px, 1.9vmin, 34px); }
+#tv { min-height: 100%; display: flex; flex-direction: column; padding: 1.2vmin 2vmin; gap: 1.2vmin; }
+.tv-cab { display: flex; align-items: center; gap: 2vmin; background: var(--cor); border-radius: 1vmin; padding: 1vmin 2vmin; }
+.tv-cab img { height: 7vmin; max-width: 20vmin; object-fit: contain; background: #fff; border-radius: .6vmin; padding: .3vmin; }
+.tv-cab h1 { margin: 0; font-size: 3.2vmin; flex: 1; line-height: 1.1; }
+.tv-cab small { display: block; font-weight: 400; font-size: 2vmin; opacity: .9; }
+.tv-relogio { text-align: right; font-size: 3.6vmin; font-weight: 700; line-height: 1.05; }
+.tv-relogio small { font-size: 1.9vmin; font-weight: 400; }
+.tv-tabela { width: 100%; border-collapse: collapse; flex: 1; }
+.tv-tabela th { text-align: left; font-size: 2vmin; text-transform: uppercase; letter-spacing: .05em; color: #9fb3c8; padding: .8vmin 1.2vmin; border-bottom: .3vmin solid #2b3947; }
+.tv-tabela td { padding: 1.2vmin; border-bottom: .15vmin solid #26323f; font-size: 2.7vmin; vertical-align: middle; }
+.tv-tabela tr.canc td { opacity: .6; text-decoration: line-through; }
+.tv-sala { font-weight: 700; font-size: 3.2vmin; white-space: nowrap; }
+.tv-per { white-space: nowrap; color: #9fb3c8; font-size: 2vmin; }
+.tv-obs { display: inline-block; padding: .3vmin 1.2vmin; border-radius: 99px; font-size: 2.2vmin; font-weight: 600; background: #1e7d4f; color: #fff; white-space: nowrap; }
+.tv-obs.alerta { background: #b9770e; } .tv-obs.perigo { background: #b02a37; } .tv-obs.neutro { background: #5b6672; }
+.tv-rodape { display: flex; justify-content: space-between; color: #9fb3c8; font-size: 1.8vmin; }
+.tv-pontos { display: flex; gap: .8vmin; } .tv-pontos span { width: 1.2vmin; height: 1.2vmin; border-radius: 50%; background: #3a4958; } .tv-pontos span.ativo { background: #fff; }
+.tv-msg { margin: auto; font-size: 4vmin; text-align: center; color: #cfd8e3; }
+@media (max-width: 700px) { .tv-tabela thead { display: none; } .tv-tabela, .tv-tabela tbody, .tv-tabela tr, .tv-tabela td { display: block; } .tv-tabela tr { border-bottom: 1px solid #2b3947; padding: .5rem 0; } .tv-tabela td { border: 0; padding: .15rem .5rem; font-size: 1rem; } .tv-sala { font-size: 1.2rem; } .tv-obs { font-size: .9rem; } .tv-cab h1 { font-size: 1.1rem; } .tv-relogio { font-size: 1.3rem; } .tv-cab img { height: 2.4rem; } }

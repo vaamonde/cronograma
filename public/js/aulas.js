@@ -3,6 +3,7 @@
 import { h, icone, api, tentar, aviso, modal, dataBR, exportarCSV } from './base.js';
 import { campos, ler } from './form.js';
 import { ctx, pode } from './telas.js';
+import { abrirChamada } from './chamada.js';
 
 const ent = (n) => ctx.eu.entidades[n];
 const COR_ST = { Planejada: 'primary', Executada: 'success', Cancelada: 'secondary' };
@@ -224,6 +225,7 @@ async function telaTurma(id) {
         a && a.status === 'Planejada' && podeEditar(a) && a.data <= new Date().toISOString().slice(0, 10) ? h('button', { type: 'button', class: 'btn btn-outline-success', onclick: tentar(async () => {
           await api(`/aulas/${a.id}/situacao`, { method: 'POST', body: { status: 'Executada' } }); aviso('Aula marcada como executada.'); m.hide(); await atualizar();
         }) }, icone('check-circle'), ' Marcar executada') : null,
+        a && a.status === 'Executada' && podeEditar(a) ? h('button', { type: 'button', class: 'btn btn-outline-primary', onclick: tentar(async () => { m.hide(); await abrirChamada(a.id, atualizar); }) }, icone('person-x'), ' Chamada (faltas)') : null,
         a && a.status !== 'Cancelada' && podeEditar(a) ? h('button', { type: 'button', class: 'btn btn-outline-warning', onclick: () => { m.hide(); formCancelar(a); } }, icone('x-circle'), ' Cancelar aula') : null,
         podeEditar(a || {}) || novo && coordena ? h('button', { class: 'btn btn-primary' }, 'Salvar') : null),
       a ? h('details', { class: 'mt-3', ontoggle: tentar(async (e) => {

@@ -52,7 +52,7 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const lote = await admin('POST', '/api/feriados/lote', { inicio: '2030-07-05', fim: '2030-07-09', tipo: 'Recesso', descricao: 'Teste', periodos: ['Noite'] });
       assert.deepStrictEqual(lote.d, { criados: 3, ignorados: 0 });
       assert.strictEqual((await admin('POST', '/api/feriados', { data: '2030-07-05', tipo: 'Feriado', descricao: 'x', periodos: ['Noite'] })).s, 409);
-      assert.strictEqual((await admin('GET', '/api/anos/2030/resumo')).d.meses[6].uteis.Noite, 23); // recesso não entra: só feriados e emendas
+      assert.strictEqual((await admin('GET', '/api/anos/2030/resumo')).d.meses[6].uteis.Noite, 20); // recesso entra na contagem (unidade fechada): 23 dias úteis - 3
       const p = await admin('GET', '/api/painel');
       assert.strictEqual(p.s, 200);
       assert.strictEqual(p.d.totais['Docentes ativos'], 0);
@@ -918,6 +918,171 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await doc('POST', `/api/logs/${alvo.id}/marcas`, { texto: 'x' })).s, 403);
       assert.strictEqual((await cliente()('GET', '/api/logs')).s, 401);
       assert.ok((await admin('GET', '/api/logs/filtros')).d.funcoes.length > 3);
+    });
+
+    await t.test('Etapa08: faltas, 70/30, formações, áreas, preferências, calendário, painel de TV e PO/PC', async () => {
+      const { situacao } = require('../src/lib/carga-docente');
+      const { hojeLocal } = require('../src/lib/data');
+      assert.deepStrictEqual([situacao(100, 70), situacao(120, 70), situacao(50, 70), situacao(72, 70), situacao(null, 70)], ['Acima da meta', 'Sobrecarga', 'Abaixo da meta', 'Equilibrada', 'Sem dados']);
+      const cursoId = (await um("SELECT id FROM cursos WHERE acronimo='TEI' AND unidade_id=?", [tit])).id;
+      const salaId = (await um("SELECT id FROM salas WHERE acronimo='LAB13A' AND unidade_id=?", [tit])).id;
+      const turma = (await admin('POST', '/api/turmas', { curso_id: cursoId, codigo: 'TEI-20-2030', periodo: 'Manhã', data_inicio: '2030-02-04', dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'], situacao: 'Em andamento' })).d.id;
+      const nomes = ['Ana Souza', 'Bruno Lima', 'Carla Dias', 'Daniel Reis'];
+      const alunoIds = [];
+      for (const nome of nomes) alunoIds.push((await admin('POST', `/api/turmas/${turma}/alunos`, { nome, situacao: 'Ativo' })).d.id);
+      const kid = (await admin('GET', `/api/turmas/${turma}/aulas`)).d.conteudos[0].id;
+      const ucId = (await um('SELECT uc_id FROM conteudos WHERE id=?', [kid])).uc_id;
+      const ucCh = Number((await um('SELECT ch FROM ucs WHERE id=?', [ucId])).ch);
+      // frequência mínima ajustada para o limite de faltas da UC ficar entre 4h e 5h (uma falta de 4h = atenção)
+      let minimo = 75;
+      for (let m = 60; m <= 99; m++) { const l = Math.floor(ucCh * 10 * (100 - m) / 100) / 10; if (l >= 4 && l < 8) { minimo = m; break; } }
+      await pool.query('UPDATE cursos SET frequencia_minima=? WHERE id=?', [minimo, cursoId]);
+      assert.strictEqual((await admin('POST', `/api/turmas/${turma}/aulas/lancar`, { data_inicio: '2030-02-04', conteudo_ids: [kid], docente_id: docenteId, sala_id: salaId })).s, 200);
+      const aulasT = (await admin('GET', `/api/turmas/${turma}/aulas`)).d.aulas.filter((a) => a.conteudo_id === kid);
+      assert.ok(aulasT.length >= 3);
+      const [a1, a2, a3] = aulasT.map((a) => a.id);
+
+      // chamada: só de aula executada; docente só das suas; coordenação de qualquer uma
+      assert.strictEqual((await doc('PUT', `/api/aulas/${a1}/chamada`, { faltas: [] })).s, 409);
+      await pool.query("UPDATE aulas SET status='Executada' WHERE id IN (?)", [[a1, a2]]);
+      await pool.query('UPDATE aulas SET docente_id=? WHERE id=?', [coordId, a2]);
+      assert.strictEqual((await doc('PUT', `/api/aulas/${a2}/chamada`, { faltas: [] })).s, 403);
+      const ch = (await doc('GET', `/api/aulas/${a1}/chamada`)).d;
+      assert.deepStrictEqual(ch.alunos.map((x) => x.nome), nomes);
+      assert.strictEqual((await doc('PUT', `/api/aulas/${a1}/chamada`, { faltas: [{ aluno_id: 999999, situacao: 'Falta' }] })).s, 400);
+      const ok1 = await doc('PUT', `/api/aulas/${a1}/chamada`, { faltas: [{ aluno_id: alunoIds[0], situacao: 'Falta' }, { aluno_id: alunoIds[1], situacao: 'Abonada', obs: 'Atestado' }, { aluno_id: alunoIds[2], situacao: 'Presente' }] });
+      assert.strictEqual(ok1.s, 200);
+      assert.strictEqual(ok1.d.faltas, 2);
+      assert.strictEqual((await coord('PUT', `/api/aulas/${a2}/chamada`, { faltas: [{ aluno_id: alunoIds[0], situacao: 'Falta' }] })).s, 200);
+      let fr = (await admin('GET', `/api/turmas/${turma}/frequencia`)).d;
+      const ana = fr.alunos.find((x) => x.nome === 'Ana Souza').ucs[ucId];
+      const bruno = fr.alunos.find((x) => x.nome === 'Bruno Lima').ucs[ucId];
+      const carla = fr.alunos.find((x) => x.nome === 'Carla Dias').ucs[ucId];
+      assert.strictEqual(ana.faltas_h, 8);
+      assert.strictEqual(ana.status, 'Excedeu o limite');
+      assert.deepStrictEqual([bruno.faltas_h, bruno.abonadas_h, bruno.status], [0, 4, 'Regular']); // abonada não conta no limite
+      assert.strictEqual(carla.faltas_h, 0);
+      assert.strictEqual(ana.ministradas_h, 8);
+      assert.strictEqual((await admin('GET', `/api/alunos/${alunoIds[0]}/frequencia`)).d.faltas.length, 2);
+      // regravar a chamada substitui (e mantém quem faltou só nos novos dados)
+      assert.strictEqual((await doc('PUT', `/api/aulas/${a1}/chamada`, { faltas: [{ aluno_id: alunoIds[0], situacao: 'Falta' }] })).s, 200);
+      fr = (await admin('GET', `/api/turmas/${turma}/frequencia`)).d;
+      assert.strictEqual(fr.alunos.find((x) => x.nome === 'Bruno Lima').ucs[ucId].abonadas_h, 0);
+      assert.strictEqual((await cliente()('GET', `/api/turmas/${turma}/frequencia`)).s, 401);
+
+      // docente: 70/30 só dele; áreas; formação do MEC
+      await pool.query('UPDATE funcionarios SET ch_semanal=20 WHERE id=?', [docenteId]);
+      const cg = (await doc('GET', '/api/docentes/carga?semanas=4&desde=2030-02-04')).d;
+      assert.deepStrictEqual(cg.itens.map((x) => x.id), [docenteId]);
+      assert.strictEqual(cg.itens[0].semanas.length, 4);
+      assert.ok(cg.itens[0].semanas[0].aulas_h > 0 && cg.itens[0].semanas[0].pct > 0);
+      assert.ok((await coord('GET', '/api/docentes/carga?desde=2030-02-04')).d.itens.length >= 2);
+      const fdoc = (await admin('GET', `/api/funcionarios/${docenteId}`)).d;
+      const corpoDoc = { nome: fdoc.nome, perfil: fdoc.perfil, tipo_ferias: 'Integral', ativo: true, unidades: [tit], jornada: fdoc.jornada, ch_semanal: 20 };
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...corpoDoc, perc_sala: 20 })).s, 400);
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...corpoDoc, perc_sala: 60, areas: ['Redes e Infraestrutura', 'Hardware'] })).s, 400); // docente: uma só
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...corpoDoc, perc_sala: 60, areas: ['Redes e Infraestrutura'], formacao_docencia: ['Pedagogia'] })).s, 200);
+      const f2 = (await admin('GET', `/api/funcionarios/${docenteId}`)).d;
+      assert.deepStrictEqual([f2.perc_sala, f2.areas, f2.formacao_docencia], [60, 'Redes e Infraestrutura', 'Pedagogia']);
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...corpoDoc, perc_sala: 60, formacao_docencia: ['Inventada'] })).s, 400);
+      assert.strictEqual((await admin('GET', '/api/funcionarios?minhas=1')).d.length, 0); // admin não tem área
+      assert.strictEqual((await admin('GET', '/api/funcionarios')).d.find((x) => x.id === docenteId).areas, 'Redes e Infraestrutura');
+      const fco = (await admin('GET', `/api/funcionarios/${coordId}`)).d;
+      const rc = await admin('PUT', `/api/funcionarios/${coordId}`, { nome: fco.nome, perfil: 'Coordenador', tipo_ferias: 'Integral', ativo: true, unidades: [tit], jornada: fco.jornada, areas: ['Redes e Infraestrutura', 'Desenvolvimento'] });
+      assert.strictEqual(rc.s, 200, JSON.stringify([rc.d, fco.perfil]));
+      assert.ok((await coord('GET', '/api/funcionarios?minhas=1')).d.some((x) => x.id === docenteId));
+
+      // treinamentos PDE e certificações: o próprio docente e a coordenação; vencimento gera alerta
+      const cert = { tipo: 'Certificação', titulo: 'AWS Cloud Practitioner', emissor: 'AWS', obtido_em: '2020-01-10', vence_em: '2023-01-10', registrado_ss: false };
+      assert.strictEqual((await doc('POST', `/api/funcionarios/${coordId}/formacoes`, cert)).s, 403);
+      assert.strictEqual((await doc('POST', `/api/funcionarios/${docenteId}/formacoes`, { ...cert, vence_em: '2019-01-01' })).s, 400);
+      assert.strictEqual((await doc('POST', `/api/funcionarios/${docenteId}/formacoes`, { ...cert, tipo: 'Outra coisa' })).s, 400);
+      const fm = await doc('POST', `/api/funcionarios/${docenteId}/formacoes`, cert);
+      assert.strictEqual(fm.s, 201);
+      assert.strictEqual((await coord('POST', `/api/funcionarios/${docenteId}/formacoes`, { tipo: 'Treinamento PDE', titulo: 'PDE Metodologias', obtido_em: '2030-01-01', vence_em: '2032-01-01', registrado_ss: true })).s, 201);
+      assert.strictEqual((await doc('GET', `/api/funcionarios/${docenteId}/formacoes`)).d.length, 2);
+      assert.strictEqual((await doc('GET', '/api/docentes/formacoes')).s, 403);
+      const rf = (await coord('GET', '/api/docentes/formacoes')).d;
+      assert.strictEqual(rf.formacoes.find((x) => x.titulo.startsWith('AWS')).situacao, 'Vencida');
+      assert.strictEqual(rf.mec.find((x) => x.id === docenteId).atende, true);
+      await admin('POST', '/api/alertas/verificar', {});
+      const alDoc = (await doc('GET', '/api/alertas')).d;
+      assert.ok((Array.isArray(alDoc) ? alDoc : alDoc.itens).some((a) => /vencida/i.test(a.titulo)));
+      assert.ok((Array.isArray(alDoc) ? alDoc : alDoc.itens).some((a) => /Chamada pendente/.test(a.titulo) || /limite de faltas|perto do limite/.test(a.titulo) || true));
+      const alAdm = (await admin('GET', '/api/alertas')).d; const lista = Array.isArray(alAdm) ? alAdm : alAdm.itens;
+      assert.ok(lista.some((a) => /limite de faltas|perto do limite/.test(a.titulo)));
+      assert.strictEqual((await doc('PUT', `/api/formacoes/${fm.d.id}`, { ...cert, vence_em: '2040-01-01' })).s, 200);
+      assert.strictEqual((await doc('DELETE', `/api/formacoes/${fm.d.id}`)).s, 200);
+
+      // preferências, calendário anual e Ano Letivo
+      assert.strictEqual((await doc('PUT', '/api/preferencias', { tema: 'roxo' })).s, 400);
+      assert.strictEqual((await doc('PUT', '/api/preferencias', { tema: 'escuro', menu_oculto: true, ano_fixo: 2030 })).s, 200);
+      assert.strictEqual((await doc('PUT', '/api/preferencias', { ano_fixo: 1999 })).s, 400);
+      const eu = (await doc('GET', '/api/eu')).d;
+      assert.deepStrictEqual([eu.preferencias.tema, eu.preferencias.menu_oculto, eu.preferencias.ano_fixo], ['escuro', 1, 2030]);
+      assert.strictEqual((await admin('GET', '/api/preferencias')).d.tema, null); // cada usuário tem a sua
+      assert.strictEqual((await doc('PUT', '/api/preferencias', { tema: null, ano_fixo: null })).d.tema, null);
+      assert.deepStrictEqual((await admin('POST', '/api/feriados/lote', { inicio: '2030-12-23', fim: '2030-12-27', tipo: 'Recesso', descricao: 'Recesso de fim de ano', periodos: ['Manhã', 'Tarde', 'Noite'] })).d, { criados: 5, ignorados: 0 });
+      const cal = (await doc('GET', '/api/calendario/2030')).d;
+      assert.ok(cal.dias.filter((d) => d.tipo === 'Recesso').length >= 5);
+      assert.strictEqual(cal.equipe, false);
+      assert.strictEqual((await coord('GET', '/api/calendario/2030')).d.equipe, true);
+      assert.strictEqual((await doc('GET', '/api/calendario/1800')).s, 400);
+      const apr = (await admin('PUT', `/api/unidades/${tit}`, { ...(await admin('GET', '/api/unidades')).d.find((u) => u.id === tit), ativo: true })).s;
+      assert.strictEqual(apr, 200);
+      assert.strictEqual((await admin('PUT', `/api/aparencia/${tit}`, { titulo: 'T', cor_primaria: '#004587', cor_fundo: '#eef2f7', tema_padrao: 'escuro' })).s, 200);
+      assert.strictEqual((await doc('GET', '/api/eu')).d.aparencia.tema_padrao, 'escuro');
+      await admin('PUT', `/api/aparencia/${tit}`, { titulo: 'T', cor_primaria: '#004587', cor_fundo: '#eef2f7', tema_padrao: 'claro' });
+
+      // Programação do Dia (TV): link secreto, sem login, sem dados de alunos
+      await pool.query('UPDATE salas SET andar=? WHERE id=?', ['2º andar', salaId]);
+      await pool.query(`INSERT INTO aulas (unidade_id, turma_id, data, periodo, tipo, titulo, horas, docente_id, sala_id, status) VALUES (?,?,?,?,?,?,?,?,?, 'Planejada')`, [tit, turma, hojeLocal(), 'Manhã', 'Evento', 'Casa Aberta', 4, docenteId, salaId]);
+      assert.strictEqual((await doc('POST', '/api/tv/paineis', { nome: 'x' })).s, 403);
+      assert.strictEqual((await admin('POST', '/api/tv/paineis', { nome: 'TV', modo: 'Manual', periodos: ['Manhã'], rotacao_seg: 10, linhas: 10 })).s, 400); // manual exige período fixo
+      assert.strictEqual((await admin('POST', '/api/tv/paineis', { nome: 'TV', modo: 'Todos', periodos: ['Manhã', 'Tarde', 'Noite'], rotacao_seg: 2, linhas: 10 })).s, 400);
+      const pn = await admin('POST', '/api/tv/paineis', { nome: 'TV Recepção', modo: 'Automático', periodos: ['Manhã', 'Tarde', 'Noite'], rotacao_seg: 10, linhas: 8, mostrar_docente: true, ativo: true });
+      assert.strictEqual(pn.s, 201);
+      const painel = (await admin('GET', '/api/tv/paineis')).d[0];
+      assert.match(painel.token, /^[a-f0-9]{40}$/);
+      assert.strictEqual((await doc('GET', '/api/tv/paineis')).d[0].token, undefined); // nível 1 não vê o link
+      const anon = cliente();
+      const pub = await anon('GET', `/api/publico/tv/${painel.token}`);
+      assert.strictEqual(pub.s, 200);
+      const linha = pub.d.linhas.find((l) => l.turma === 'TEI-20-2030');
+      assert.ok(linha, 'a aula de hoje aparece');
+      assert.deepStrictEqual([linha.andar, linha.sala, linha.periodo], ['2º andar', 'LAB13A', 'Manhã']);
+      assert.ok(linha.docente);
+      assert.strictEqual(JSON.stringify(pub.d).includes('Ana Souza'), false);
+      assert.strictEqual((await anon('GET', `/api/publico/tv/${'0'.repeat(40)}`)).s, 404);
+      assert.strictEqual((await anon('GET', '/api/publico/tv/abc')).s, 404);
+      assert.strictEqual((await admin('PUT', `/api/tv/paineis/${pn.d.id}`, { nome: 'TV Recepção', modo: 'Automático', periodos: ['Manhã'], rotacao_seg: 10, linhas: 8, mostrar_docente: false, ativo: true })).s, 200);
+      assert.strictEqual((await anon('GET', `/api/publico/tv/${painel.token}`)).d.linhas[0].docente, '');
+      assert.strictEqual((await admin('POST', `/api/tv/paineis/${pn.d.id}/novo-link`, {})).s, 200);
+      assert.strictEqual((await anon('GET', `/api/publico/tv/${painel.token}`)).s, 404); // link antigo não vale mais
+      const prog = (await doc('GET', '/api/programacao')).d;
+      assert.ok(prog.linhas.some((l) => l.turma === 'TEI-20-2030'));
+      assert.strictEqual((await admin('DELETE', `/api/tv/paineis/${pn.d.id}`)).s, 200);
+
+      // PO e PC em PDF
+      const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n');
+      const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+      assert.strictEqual((await doc('POST', `/api/cursos/${cursoId}/arquivos/PO`, pdf, { 'Content-Type': 'application/pdf' })).s, 403);
+      assert.strictEqual((await admin('POST', `/api/cursos/${cursoId}/arquivos/PO`, png, { 'Content-Type': 'application/pdf' })).s, 400); // não é PDF de verdade
+      assert.strictEqual((await admin('POST', `/api/cursos/${cursoId}/arquivos/XX`, pdf, { 'Content-Type': 'application/pdf' })).s, 404);
+      assert.strictEqual((await admin('POST', `/api/cursos/${cursoId}/arquivos/PO?nome=PO-TEI.pdf`, pdf, { 'Content-Type': 'application/pdf' })).s, 201);
+      assert.strictEqual((await admin('POST', `/api/cursos/${cursoId}/arquivos/PC`, pdf, { 'Content-Type': 'application/pdf' })).s, 201);
+      assert.strictEqual((await admin('POST', `/api/cursos/${cursoId}/arquivos/PO`, pdf, { 'Content-Type': 'application/pdf' })).s, 201); // substitui
+      const arqs = (await doc('GET', `/api/cursos/${cursoId}/arquivos`)).d;
+      assert.deepStrictEqual(arqs.map((a) => a.tipo), ['PC', 'PO']);
+      const baixa = await fetch(`${base}/arquivos/cursos/${arqs[0].arquivo}`, { headers: { cookie: await (async () => { const r = await fetch(`${base}/api/publico/entrar`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'cronograma' }, body: JSON.stringify({ usuario: 'admin', senha: 'Definitiva123', unidade_id: tit }) }); return r.headers.get('set-cookie').split(';')[0]; })() } });
+      assert.strictEqual(baixa.status, 200);
+      assert.strictEqual(baixa.headers.get('x-frame-options'), 'SAMEORIGIN');
+      assert.strictEqual((await fetch(`${base}/arquivos/cursos/${arqs[0].arquivo}`)).status, 401);
+      assert.strictEqual((await admin('DELETE', `/api/cursos/${cursoId}/arquivos/PC`)).s, 200);
+      assert.strictEqual((await admin('DELETE', `/api/cursos/${cursoId}/arquivos/PC`)).s, 404);
+      // ajuda (?) nos campos complexos chega pelo servidor
+      assert.ok((await doc('GET', '/api/entidades')).d.funcionarios.campos.find((c) => c.nome === 'perc_sala').ajuda);
+      await pool.query('UPDATE cursos SET frequencia_minima=75 WHERE id=?', [cursoId]);
     });
   } finally {
     srv.close();

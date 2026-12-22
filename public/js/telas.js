@@ -2,6 +2,7 @@ import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
 import { campos, ler, texto } from './form.js';
 import { lista } from './lista.js';
 import { blocoArquivosSala } from './arquivos.js';
+import { anoPadrao, fixadorAno } from './preferencias.js';
 
 export const ctx = { eu: null };
 export const pode = (m, n = 1) => (ctx.eu.usuario.permissoes[m] || 0) >= n;
@@ -76,7 +77,7 @@ export async function cadastro(nome) {
 // ---------- Ano letivo ----------
 export async function anos(ano) {
   const regs = await api('/anos');
-  const atual = Number(ano) || regs.find((r) => r.ano === new Date().getFullYear())?.ano || regs[0]?.ano || new Date().getFullYear();
+  const atual = Number(ano) || regs.find((r) => r.ano === anoPadrao())?.ano || regs[0]?.ano || anoPadrao();
   const { meses } = await api(`/anos/${atual}/resumo`);
   const reg = regs.find((r) => r.ano === atual);
   const cols = [
@@ -90,6 +91,8 @@ export async function anos(ano) {
       h('h1', { class: 'h4 me-auto mb-0' }, `Ano Letivo ${atual}`),
       h('select', { class: 'form-select w-auto nao-imprime', 'aria-label': 'Ano', onchange: (e) => { window.location.hash = `#/anos/${e.target.value}`; } },
         [...new Set([...regs.map((r) => r.ano), atual])].sort().map((a) => h('option', { value: a, selected: a === atual }, a))),
+      fixadorAno(atual),
+      h('a', { class: 'btn btn-outline-secondary nao-imprime', href: `#/calendario/${atual}/ano/1` }, icone('calendar-range'), ' Calendário'),
       pode('anos', 2) ? h('button', { class: 'btn btn-primary nao-imprime', onclick: () => editar('anos') }, icone('plus-lg'), ' Novo ano') : null,
       reg && pode('anos', 2) ? h('button', { class: 'btn btn-outline-secondary nao-imprime', onclick: () => editar('anos', reg) }, icone('pencil-square'), ' Editar') : null,
       h('button', { class: 'btn btn-outline-secondary nao-imprime', onclick: () => window.print() }, icone('printer'), ' Imprimir')),
@@ -99,12 +102,12 @@ export async function anos(ano) {
       h('thead', {}, h('tr', {}, cols.map(([r]) => h('th', {}, r)))),
       h('tbody', {}, meses.map((m) => h('tr', {}, cols.map(([r, f]) => h('td', { 'data-r': r }, f(m))))),
         h('tr', { class: 'fw-bold' }, cols.map(([r, f], i) => h('td', { 'data-r': r }, i === 0 ? 'Total' : i < 4 ? '' : i === 6 ? '' : soma(f)))))),
-    h('p', { class: 'small text-muted' }, 'Úteis: segunda a sexta, descontados somente Feriados e Emendas da unidade (férias, recessos e dias sem aula de curso não entram, pois cursos livres começam antes do retorno das férias dos técnicos). Semanas: semanas de segunda a domingo que têm dias no mês.'));
+    h('p', { class: 'small text-muted' }, 'Úteis: segunda a sexta, descontados Feriados, Emendas e Recesso da unidade (a unidade fica fechada; férias das turmas e dias sem aula de curso não entram, pois cursos livres começam antes do retorno das férias dos técnicos). Semanas: semanas de segunda a domingo que têm dias no mês.'));
 }
 
 // ---------- Feriados ----------
 export async function feriados(ano) {
-  const atual = Number(ano) || new Date().getFullYear();
+  const atual = Number(ano) || anoPadrao();
   const e = ctx.eu.entidades.feriados;
   const linhas = await api(`/feriados?ano=${atual}`);
   const cols = colunas(e.campos);
@@ -133,7 +136,7 @@ export async function feriados(ano) {
   return lista({
     titulo: `Feriados e dias sem aula - ${atual}`, arquivo: `feriados-${atual}`, colunas: cols, linhas,
     novo: pode('feriados', 2) ? () => editar('feriados') : null, abrir: (l) => editar('feriados', l),
-    extras: [seletor, pode('feriados', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: lote }, icone('calendar-range'), ' Período') : null],
+    extras: [seletor, fixadorAno(atual), pode('feriados', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: lote }, icone('calendar-range'), ' Período') : null],
   });
 }
 

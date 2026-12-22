@@ -8,12 +8,12 @@ const FUNCOES = {
   cursos: 'Cursos e UCs', ucs: 'Cursos e UCs', conteudos: 'Cursos e UCs', indicadores: 'Cursos e UCs', turmas: 'Turmas', planos: 'Plano Coletivo',
   projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades', listas: 'Listas Personalizadas', alunos: 'Alunos', aulas: 'Aulas e Agenda',
   mensagens: 'Mensagens', alertas: 'Alertas', equipamentos: 'Equipamentos', chamados: 'Chamados da Manutenção', materiais: 'Materiais',
-  estoque: 'Estoque', 'locais-estoque': 'Locais de estoque', solicitacoes: 'Solicitações de materiais', logs: 'Logs', eu: 'Meu perfil',
+  estoque: 'Estoque', frequencia: 'Frequência', formacoes: 'Formações do docente', docentes: 'Docentes e Equipe', tv: 'Programação do Dia (TV)', preferencias: 'Preferências', calendario: 'Calendário', 'locais-estoque': 'Locais de estoque', solicitacoes: 'Solicitações de materiais', logs: 'Logs', eu: 'Meu perfil',
 };
 const ACAO = { POST: 'criar', PUT: 'alterar', PATCH: 'alterar', DELETE: 'excluir' };
 const SENSIVEL = /senha|token|cpf|rg|nascimento|restrit|telefone|celular|email|foto/i;
 // Ações do dia a dia que só fariam barulho no log
-const IGNORAR = [/^\/chat\//, /^\/alertas\//, /^\/mensagens\/\d+\/(lida|fixar)$/, /^\/sair$/];
+const IGNORAR = [/^\/preferencias$/, /^\/chat\//, /^\/alertas\//, /^\/mensagens\/\d+\/(lida|fixar)$/, /^\/sair$/];
 
 async function registrar(r) {
   try {

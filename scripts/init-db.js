@@ -158,6 +158,16 @@ async function main() {
         CONCAT(a.acao, ' em ', a.entidade), a.ip FROM auditoria a LEFT JOIN funcionarios f ON f.id=a.funcionario_id`);
     await q("INSERT INTO migracoes (nome) VALUES ('perm-inventario-1.6')");
   }
+  // v1.7: colunas novas (perc. 70/30, formação MEC, andar da sala, observação da TV, chamada, tema padrão)
+  await coluna('funcionarios', 'perc_sala', 'TINYINT NOT NULL DEFAULT 70'); await coluna('funcionarios', 'formacao_docencia', 'VARCHAR(255)');
+  await coluna('aulas', 'chamada_em', 'DATETIME NULL'); await coluna('aulas', 'obs_tv', 'VARCHAR(120) NULL');
+  await coluna('salas', 'andar', 'VARCHAR(30) NULL');
+  await coluna('unidade_aparencia', 'tema_padrao', "VARCHAR(10) NOT NULL DEFAULT 'claro'");
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-etapa08-1.7'")) {
+    // relatórios: coordenação cria painéis de TV (nível 3); chamada usa o módulo Aulas já existente
+    for (const g of await q("SELECT id FROM grupos WHERE nome IN ('Administrador','Coordenação')")) await q("UPDATE grupo_permissoes SET nivel=3 WHERE grupo_id=? AND modulo='relatorios'", [g.id]);
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-etapa08-1.7')");
+  }
   // v1.4: módulo Aulas nos grupos padrão (uma única vez)
   if (!await um("SELECT nome FROM migracoes WHERE nome='perm-aulas-1.4'")) {
     const NIVEIS = { Administrador: 3, 'Coordenação': 3, Docente: 2, 'Secretaria e Apoio': 1, 'Recepção': 1 };
@@ -198,6 +208,15 @@ async function main() {
     ['Relatórios', 'Painel e indicadores', 'O Painel mostra números e gráficos da unidade: aulas de hoje e da semana, aulas sem fechamento, conflitos, aulas sem docente ou sala, andamento das turmas, carga dos docentes e ocupação das salas. Clique nos indicadores para ir direto à tela do problema.'],
     ['Alertas', 'Alertas, sino e leitura', 'O sino ao lado do seu nome mostra alertas, mensagens e chat não lidos. O sistema verifica a cada 5 minutos: conflitos de docente, sala e turma, docente de férias ou fora da escala, aulas sem docente ou sala, UC atrasada, turma sem aulas lançadas, capacidade da sala e evasão. Marque como lido ou fixe os importantes; quando o problema é resolvido o alerta sai sozinho. A coordenação vê todos; o docente vê os que envolvem as suas aulas.'],
     ['Alertas', 'Mensagens internas e Chat', 'Mensagens é o correio interno entre colaboradores (por pessoa ou por grupo, só texto). Chat tem conversa geral, por grupo e direta, e atualiza sozinho. Alunos não têm acesso. Grupos criados depois precisam ter os módulos Relatórios, Alertas, Mensagens e Chat liberados em Grupos e Permissões.'],
+  );
+  NOVOS_DOCS.push(
+    ['Aulas', 'Chamada e controle de faltas', 'Depois de marcar a aula como Executada, abra a aula e use "Chamada (faltas)". Todos começam presentes: marque só Falta ou Abonada (com observação, como atestado). O sistema soma as horas de falta de cada aluno por UC e compara com o limite de 25% da carga horária da UC. Amarelo: atenção (80% do limite). Vermelho: excedeu. Falta abonada não conta no limite. Em turma dividida, só os alunos do grupo da aula aparecem. Veja a matriz em Alunos > Faltas por UC ou em Relatórios > Faltas por aluno e UC. O docente só faz a chamada das próprias aulas.'],
+    ['Docentes', 'Regra 70/30 e carga docente', 'Por padrão o docente passa 70% da carga semanal em sala e 30% em planejamento. A meta pode ser alterada no cadastro do docente (Meta de sala de aula). O relatório Carga docente 70/30 mostra, semana a semana, as horas de aula contra o esperado, descontando feriados, emendas, recesso e férias aprovadas. Acima de 100% é sobrecarga; fora da meta (±5 pontos) o sistema avisa somente o docente e a coordenação.'],
+    ['Docentes', 'Certificações, treinamentos PDE e formação MEC', 'No perfil do docente registre treinamentos PDE, certificações (AWS, Google Cloud, Microsoft, Cisco, Furukawa...) e outros cursos, com data de vencimento. O sistema avisa 60 dias antes e quando vencer. O docente edita as próprias; a coordenação edita as de todos. Para cursos técnicos o MEC exige Licenciatura, Pedagogia ou Pós-graduação em Docência do Ensino Técnico (Pós em Docência do Ensino Superior não vale): informe em Formação para docência. A área / centro de custo é alterada somente pela coordenação (coordenador pode ter várias; docente, uma).'],
+    ['Calendário', 'Calendário anual e Ano Letivo fixo', 'Calendário anual mostra o ano por mês, trimestre, semestre ou ano, com feriados, emendas, recesso e férias. O recesso fecha a unidade e entra na contagem dos dias úteis; as férias das turmas são informativas. O docente vê as próprias férias; a coordenação vê as da equipe. O sistema abre no ano corrente: use o botão de alfinete para fixar outro ano no seu perfil (vale também em Feriados).'],
+    ['Relatórios', 'Programação do Dia e painéis de TV', 'Em Relatórios > Programação do Dia veja as aulas do dia por período, curso, andar, sala e observação (Em andamento, Curso planejado, encerrado, cancelado ou remanejado). Para as TVs, crie um painel (Relatórios nível 3): escolha o modo (Automático pelo horário, Manual ou Todos), os períodos, os segundos de troca de tela e as linhas por tela; copie o link e abra no navegador da TV, sem login. O link é secreto e a TV não mostra dados de alunos: se vazar, use Novo link.'],
+    ['Cursos', 'PO e PC em PDF', 'Na tela do curso, abra "PO e PC em PDF" para enviar o Plano de Oferta e o Plano de Curso (PDF até 15 MB). Use Ver para ler na própria tela ou abra em outra aba. Enviar outro arquivo substitui o anterior.'],
+    ['Aparência', 'Tema claro/escuro, menu e ajuda nos campos', 'Clique no seu nome no topo: escolha tema Claro, Escuro, Automático (igual ao aparelho) ou Por horário, e esconda ou mostre o menu lateral. A unidade define o tema padrão em Aparência. O envelope abre as Mensagens e o balão abre o Chat, cada um com seu contador. O ícone (?) ao lado dos campos explica o preenchimento; o asterisco (*) marca o obrigatório.'],
   );
   for (const d of NOVOS_DOCS) {
     if (!await um('SELECT id FROM documentos WHERE titulo=?', [d[1]])) await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES (?)', [d]);

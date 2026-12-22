@@ -139,3 +139,54 @@ body { background: #f5f7fa; }
 .lista-msg { max-height: 60vh; overflow-y: auto; }
 .leitura-msg .pre { word-break: break-word; }
 .tab-rel td strong { white-space: nowrap; }
+
+/* Menu lateral oculto (preferência do usuário) */
+@media (min-width: 992px) { body.menu-oculto .menu { display: none !important; } }
+
+/* Calendário anual (estilo 365) */
+.c365-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: .8rem; }
+.c365-cab { font-weight: 600; color: #678; } .c365-cab.fds { color: #b44; }
+.c365-dia { padding: .2rem 0; border-radius: .3rem; min-height: 1.9rem; display: flex; align-items: center; justify-content: center; }
+.c365-dia.vazio { visibility: hidden; } .c365-dia.fds { color: #b44; }
+.c365-dia.hoje { outline: 2px solid var(--cor); font-weight: 700; }
+.c365-dia.com-ferias { box-shadow: inset 0 -4px 0 #6f42c1; }
+.t-feriado { background: #dc3545; color: #fff !important; } .t-emenda { background: #fd7e14; color: #fff !important; }
+.t-recesso { background: #6f42c1; color: #fff !important; } .t-ferias { background: #20c997; color: #052 !important; } .t-outro { background: #adb5bd; color: #222 !important; }
+.c365-dia.parcial { background-image: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.6) 50%); }
+.leg365 { display: inline-block; width: .9rem; height: .9rem; border-radius: .2rem; vertical-align: middle; border: 1px solid rgba(0,0,0,.15); }
+.leg365.com-ferias { box-shadow: inset 0 -4px 0 #6f42c1; }
+
+/* Frequência / chamada */
+.st-freq-Regular { color: #198754; } .st-freq-Atenção { color: #b8860b; font-weight: 600; } .st-freq-Excedeu { color: #dc3545; font-weight: 700; }
+.cel-freq { text-align: center; white-space: nowrap; }
+.cel-freq.Atencao { background: #fff3cd; } .cel-freq.Excedeu { background: #f8d7da; } .cel-freq.Fora { background: #eee; color: #888; }
+
+/* Tema escuro: ajustes das cores fixas */
+[data-bs-theme=dark] body { background: #14181d; }
+[data-bs-theme=dark] .bg-white { background-color: var(--bs-body-bg) !important; }
+[data-bs-theme=dark] .menu, [data-bs-theme=dark] .dia-cal, [data-bs-theme=dark] .matriz-ucs td:first-child, [data-bs-theme=dark] .matriz-ucs th:first-child, [data-bs-theme=dark] table.cartoes tr { background: var(--bs-body-bg); }
+[data-bs-theme=dark] .menu .nav-link { color: #cfd8e3; }
+[data-bs-theme=dark] .menu .nav-link.active { color: #fff; }
+@media (min-width: 992px) { [data-bs-theme=dark] .menu { border-right-color: #2b323a; } }
+[data-bs-theme=dark] .cal-grade { background: #2b323a; border-color: #2b323a; }
+[data-bs-theme=dark] .cab-cal { background: #1d232a; }
+[data-bs-theme=dark] .dia-cal.fora { background: #1a1f25; } [data-bs-theme=dark] .dia-cal.fds { background: #181d22; }
+[data-bs-theme=dark] .dia-cal.bloqueado { background: repeating-linear-gradient(45deg, #3b2f1a, #3b2f1a 6px, #4a3a1f 6px, #4a3a1f 12px); }
+[data-bs-theme=dark] .dia-cal.alvo { background: #1d3350; }
+[data-bs-theme=dark] .motivo-bloqueio { color: #e8b25a; }
+[data-bs-theme=dark] .chip-aula { background: #1d3350; } [data-bs-theme=dark] .chip-aula .chip-det { color: #9fb3c8; }
+[data-bs-theme=dark] .chip-aula.st-Executada { background: #173a27; } [data-bs-theme=dark] .chip-aula.st-Cancelada { background: #2a2e33; }
+[data-bs-theme=dark] table.cartoes tr { border-color: #2b323a; } [data-bs-theme=dark] table.cartoes td::before { color: #9fb3c8; }
+[data-bs-theme=dark] .foto-g { border-color: #2b323a; } [data-bs-theme=dark] .cartao-aluno .retrato { background: #232a31; color: #9fb3c8; border-color: #2b323a; }
+[data-bs-theme=dark] .c365-cab { color: #9fb3c8; } [data-bs-theme=dark] .c365-cab.fds, [data-bs-theme=dark] .c365-dia.fds { color: #ff8a8a; }
+[data-bs-theme=dark] .cel-freq.Atencao { background: #4a3d12; } [data-bs-theme=dark] .cel-freq.Excedeu { background: #4a1d22; } [data-bs-theme=dark] .cel-freq.Fora { background: #232a31; color: #889; }
+[data-bs-theme=dark] .numero { color: #7fb2ee; }
+[data-bs-theme=dark] .barra-trilho { background: #2b323a; } [data-bs-theme=dark] .rosca-centro { background: var(--bs-body-bg); }
+[data-bs-theme=dark] .painel-sino { background: #1d232a; color: #e3e8ee; } [data-bs-theme=dark] .item-alerta { border-bottom-color: #2b323a; }
+[data-bs-theme=dark] .lista-msg .item.nao-lida { background: #1d2a3a; } [data-bs-theme=dark] .lista-msg .item.ativa { background: #1d3350; }
+[data-bs-theme=dark] .chat-area { background: #1a1f25; } [data-bs-theme=dark] .bolha { background: #262d35; }
+[data-bs-theme=dark] .rel-mensal th, [data-bs-theme=dark] .tab-rel th { background: #1d232a; } [data-bs-theme=dark] .rel-mensal td.sem, [data-bs-theme=dark] .tab-rel tr.total td { background: #1a1f25; }
+[data-bs-theme=dark] .rel-mensal td.fora { background: #20262c; color: #778; }
+[data-bs-theme=dark] .rel-aula { background: #1d3350; } [data-bs-theme=dark] .rel-aula.st-Executada { background: #173a27; } [data-bs-theme=dark] .rel-aula.st-Cancelada { background: #2a2e33; } [data-bs-theme=dark] .rel-aula.evento { background: #2a2140; }
+[data-bs-theme=dark] .datas-uc span { background: #1d3350; } [data-bs-theme=dark] .datas-uc span.prevista { background: #4a3a1f; }
+@media print { [data-bs-theme=dark] body { background: #fff; color: #000; } }

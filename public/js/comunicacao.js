@@ -62,6 +62,20 @@ export function sino() {
   return sinoEl;
 }
 
+// Ícones de Mensagens e Chat no topo, iguais ao do sino, com o número de não lidas
+export function atalhosTopo() {
+  const mk = (modulo, rota, ic, rotulo, pegar) => {
+    if (!pode(modulo)) return null;
+    const marca = h('span', { class: 'sino-marca' });
+    const a = h('a', { href: `#/${rota}`, class: 'btn btn-outline-light btn-sm sino position-relative', 'aria-label': rotulo, title: rotulo }, icone(ic), marca);
+    const desenhar = (r) => { if (!r) return; const n = pegar(r); marca.replaceChildren(...[crachaNum(n, 'danger')].filter(Boolean)); a.title = `${rotulo}: ${n} não lida(s)`; };
+    aoAtualizarResumo(desenhar);
+    desenhar(resumoAtual);
+    return a;
+  };
+  return [mk('mensagens', 'mensagens', 'envelope-fill', 'Mensagens', (r) => r.mensagens.nao_lidas), mk('chat', 'chat', 'chat-dots-fill', 'Chat', (r) => r.chat.nao_lidas)].filter(Boolean);
+}
+
 // ---------- Tela de Alertas ----------
 const FILTROS = [['ativos', 'Ativos'], ['nao_lidos', 'Não lidos'], ['fixados', 'Fixados'], ['resolvidos', 'Resolvidos']];
 let filtroAlerta = 'ativos';

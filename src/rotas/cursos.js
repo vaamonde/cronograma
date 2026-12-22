@@ -67,7 +67,9 @@ router.put('/cursos/:id', async (req, res) => {
 router.delete('/cursos/:id', async (req, res) => {
   exigir(req.u, 'cursos', 3);
   const c = await cursoDe(req.params.id, req.u);
+  const pdfs = await q('SELECT arquivo FROM curso_arquivos WHERE curso_id=?', [c.id]);
   await q('DELETE FROM cursos WHERE id=?', [c.id]); // apaga junto UCs, conteúdos e indicadores
+  for (const a of pdfs) await require('../lib/arquivos').apagar('cursos', a.arquivo); // só depois de excluir de fato
   await auditar(req, 'excluir', 'cursos', c.id);
   res.json({ ok: true });
 });

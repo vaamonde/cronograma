@@ -2,15 +2,17 @@ import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
 import { campos, ler, texto } from './form.js';
 import { lista } from './lista.js';
 import { ctx, pode } from './telas.js';
+import { blocoFormacoes, blocoCarga } from './formacoes.js';
 
 const DIAS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 const semFoto = () => h('i', { class: 'bi bi-person-circle fs-2 text-secondary', 'aria-hidden': 'true' });
 const foto = (arq, classe) => (arq ? h('img', { src: `/arquivos/fotos/${arq}`, alt: 'Foto', class: classe }) : semFoto());
 
-export async function equipe() {
+export async function equipe(filtro) {
   const e = ctx.eu.entidades.funcionarios;
-  const linhas = await api('/funcionarios');
+  const minhas = filtro === 'minhas';
+  const linhas = await api(`/funcionarios${minhas ? '?minhas=1' : ''}`);
   const cols = e.campos.filter((c) => c.lista).map((c) => ({ chave: c.nome, rotulo: c.rotulo, texto: (l) => texto(c, l[c.nome]) }));
   const i = cols.findIndex((c) => c.chave === 'ativo');
   cols.splice(i, 1, { chave: 'situacao', rotulo: 'Situação', texto: (l) => l.situacao,
@@ -18,6 +20,7 @@ export async function equipe() {
   cols[0].no = (l) => h('span', { class: 'd-inline-flex align-items-center gap-2' }, foto(l.foto, 'foto'), l.nome);
   return lista({ titulo: e.titulo, colunas: cols, linhas,
     novo: pode('funcionarios', 2) ? () => { window.location.hash = '#/funcionarios/novo'; } : null,
+    extras: [h('a', { class: `btn ${minhas ? 'btn-primary' : 'btn-outline-primary'}`, href: minhas ? '#/funcionarios' : '#/funcionarios/minhas', title: 'Mostrar só quem atua nas mesmas áreas que você' }, icone('funnel'), ' Minhas áreas')],
     abrir: (l) => { window.location.hash = `#/funcionarios/${l.id}`; } });
 }
 
@@ -118,6 +121,8 @@ export async function funcionario(id) {
     h('div', { class: 'd-flex align-items-center gap-3 my-3' }, foto(f.foto, 'foto-g'),
       h('div', {}, h('h1', { class: 'h4' }, novo ? 'Novo funcionário' : f.nome), !novo && pode('funcionarios', 2) ? envioFoto(f.id, recarregar) : h('small', { class: 'text-muted' }, novo ? 'Salve para enviar a foto.' : ''))),
     form,
+    novo ? null : await blocoFormacoes(f.id, { edita: pode('funcionarios', 2) || f.id === ctx.eu.usuario.id }),
+    novo ? null : await blocoCarga(f.id).catch(() => null),
     novo ? null : cartao('Férias', tabelaFerias(f.ferias, { decidir: pode('funcionarios', 2), excluir: () => pode('funcionarios', 2) }), pode('funcionarios', 2) ? formFerias(f.id) : null));
 }
 
