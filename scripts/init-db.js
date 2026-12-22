@@ -162,6 +162,9 @@ async function main() {
   await coluna('funcionarios', 'perc_sala', 'TINYINT NOT NULL DEFAULT 70'); await coluna('funcionarios', 'formacao_docencia', 'VARCHAR(255)');
   await coluna('aulas', 'chamada_em', 'DATETIME NULL'); await coluna('aulas', 'obs_tv', 'VARCHAR(120) NULL');
   await coluna('salas', 'andar', 'VARCHAR(30) NULL');
+  await coluna('equipamentos', 'foto', 'VARCHAR(60) NULL'); await coluna('materiais', 'foto', 'VARCHAR(60) NULL'); await coluna('materiais', 'link_referencia', 'VARCHAR(500) NULL');
+  await coluna('estoque_mov', 'solicitacao_id', 'INT NULL'); await coluna('estoque_mov', 'estornado', 'TINYINT(1) NOT NULL DEFAULT 0'); await coluna('estoque_mov', 'estorno_de', 'BIGINT NULL');
+  await coluna('solicitacoes', 'editado_em', 'DATETIME NULL');
   await coluna('unidade_aparencia', 'tema_padrao', "VARCHAR(10) NOT NULL DEFAULT 'claro'");
   if (!await um("SELECT nome FROM migracoes WHERE nome='perm-etapa08-1.7'")) {
     // relatórios: coordenação cria painéis de TV (nível 3); chamada usa o módulo Aulas já existente
@@ -216,6 +219,8 @@ async function main() {
     ['Calendário', 'Calendário anual e Ano Letivo fixo', 'Calendário anual mostra o ano por mês, trimestre, semestre ou ano, com feriados, emendas, recesso e férias. O recesso fecha a unidade e entra na contagem dos dias úteis; as férias das turmas são informativas. O docente vê as próprias férias; a coordenação vê as da equipe. O sistema abre no ano corrente: use o botão de alfinete para fixar outro ano no seu perfil (vale também em Feriados).'],
     ['Relatórios', 'Programação do Dia e painéis de TV', 'Em Relatórios > Programação do Dia veja as aulas do dia por período, curso, andar, sala e observação (Em andamento, Curso planejado, encerrado, cancelado ou remanejado). Para as TVs, crie um painel (Relatórios nível 3): escolha o modo (Automático pelo horário, Manual ou Todos), os períodos, os segundos de troca de tela e as linhas por tela; copie o link e abra no navegador da TV, sem login. O link é secreto e a TV não mostra dados de alunos: se vazar, use Novo link.'],
     ['Cursos', 'PO e PC em PDF', 'Na tela do curso, abra "PO e PC em PDF" para enviar o Plano de Oferta e o Plano de Curso (PDF até 15 MB). Use Ver para ler na própria tela ou abra em outra aba. Enviar outro arquivo substitui o anterior.'],
+    ['Inventário', 'Duplicar equipamento e foto', 'Na ficha do equipamento use Duplicar para criar vários iguais (ex.: 31 computadores do laboratório): o hardware é copiado e você informa só patrimônio, posição e nº de série, um por linha. Há um gerador de sequência (prefixo, começo, quantidade). Use Adicionar foto na ficha para facilitar o reconhecimento do equipamento (PNG, JPG ou WEBP até 6 MB).'],
+    ['Estoque', 'Foto, link de compra, edição e estorno', 'Cada material pode ter foto e um link de referência da loja ou fornecedor (aparece na Lista de compras). Solicitação pendente ou aprovada pode ser editada ou cancelada. Se já foi atendida ou recebida por engano, use Estornar (volta a Pendente para corrigir) ou Cancelar (desfaz): o saldo é corrigido com lançamentos de estorno e o motivo é obrigatório. Movimentações avulsas lançadas por engano também têm o botão Estornar.'],
     ['Aparência', 'Tema claro/escuro, menu e ajuda nos campos', 'Clique no seu nome no topo: escolha tema Claro, Escuro, Automático (igual ao aparelho) ou Por horário, e esconda ou mostre o menu lateral. A unidade define o tema padrão em Aparência. O envelope abre as Mensagens e o balão abre o Chat, cada um com seu contador. O ícone (?) ao lado dos campos explica o preenchimento; o asterisco (*) marca o obrigatório.'],
   );
   for (const d of NOVOS_DOCS) {

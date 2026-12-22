@@ -100,10 +100,11 @@ function importacao() {
     try { doc = JSON.parse(area.value); } catch { throw new Error('O texto não é um JSON válido.'); }
     const r = await api(`/cursos/importar${simular ? '?simular=1' : ''}`, { method: 'POST', body: doc });
     const x = r.resumo;
-    saida.replaceChildren(
+    saida.replaceChildren(...[
       h('div', { class: `alert alert-${simular ? 'info' : 'success'}` },
         `${simular ? 'Prévia (nada foi gravado): ' : 'Importado: '}curso ${x.curso}, ${x.saidas} saída(s), ${x.ucs} UC(s), ${x.conteudos} conteúdo(s), ${x.indicadores} indicador(es).`),
-      r.avisos.length ? h('ul', { class: 'small' }, r.avisos.map((a) => h('li', {}, a.texto))) : null);
+      r.avisos.length ? h('ul', { class: 'small' }, r.avisos.map((a) => h('li', {}, a.texto))) : null,
+    ].filter(Boolean));
     if (!simular) { aviso('Importação concluída.'); recarregar(); }
   });
   const copiarPrompt = tentar(async () => {

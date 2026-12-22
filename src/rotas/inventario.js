@@ -7,6 +7,11 @@ const { Erro, validar, dataValida } = require('../lib/validacao');
 const { resolver } = require('../lib/listas');
 const E = require('../entidades');
 const { enviarMensagem, texto } = require('./comunicacao');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const config = require('../config');
+const { apagar } = require('../lib/arquivos');
 
 const hoje = () => new Date().toISOString().slice(0, 10);
 const br = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
@@ -86,6 +91,44 @@ router.post('/equipamentos', async (req, res) => {
   res.status(201).json({ id });
 });
 
+// Duplicar: cria vários equipamentos iguais (mesmo hardware) mudando só patrimônio, série e posição. Ex.: 31 computadores do Lab45.
+router.post('/equipamentos/:id/duplicar', async (req, res) => {
+  exigir(req.u, 'inventario', 2);
+  const e = await equip(req.params.id, req.u);
+  if (e.protegido) exigir(req.u, 'inventario', 3);
+  const itens = Array.isArray(req.body?.itens) ? req.body.itens : [];
+  if (!itens.length) throw new Erro('Informe pelo menos um item (patrimônio) para criar.');
+  if (itens.length > 100) throw new Erro('Crie no máximo 100 itens por vez.');
+  const sala = req.body?.sala_id === undefined ? e.sala_id : await salaDe(req.body.sala_id, req.u);
+  const lim = (v, n) => (v === null || v === undefined ? '' : String(v).trim().slice(0, n));
+  const novos = itens.map((i) => ({ patrimonio: lim(i?.patrimonio, 40).toUpperCase(), numero_serie: lim(i?.numero_serie, 80), posicao: lim(i?.posicao, 120) }));
+  const pats = novos.map((n) => n.patrimonio).filter(Boolean);
+  const repetidos = pats.filter((p, i) => pats.indexOf(p) !== i);
+  if (repetidos.length) throw new Erro(`Patrimônio repetido na lista: ${[...new Set(repetidos)].slice(0, 5).join(', ')}.`, 409);
+  if (pats.length) {
+    const ja = await q('SELECT patrimonio FROM equipamentos WHERE unidade_id=? AND patrimonio IN (?)', [req.u.unidade_id, pats]);
+    if (ja.length) throw new Erro(`Já existe(m) na unidade: ${ja.slice(0, 5).map((x) => x.patrimonio).join(', ')}${ja.length > 5 ? '...' : ''}.`, 409);
+  }
+  const base = {};
+  for (const k of ['tipo', 'classe', 'fabricante', 'modelo', 'cpu', 'ram', 'discos', 'placa_video', 'placas_rede', 'monitor', 'sistema_operacional', 'situacao', 'protegido', 'observacoes']) base[k] = e[k];
+  const ids = await transacao(async (tq) => {
+    const criados = [];
+    for (const n of novos) {
+      let foto = null;
+      if (e.foto) { // cada item guarda sua própria cópia: apagar a foto de um não afeta os outros
+        foto = `${crypto.randomBytes(16).toString('hex')}${path.extname(e.foto)}`;
+        await fs.copyFile(path.join(config.uploadDir, 'inventario', e.foto), path.join(config.uploadDir, 'inventario', foto)).catch(() => { foto = null; });
+      }
+      const r = await tq('INSERT INTO equipamentos SET ?', [{ ...base, unidade_id: req.u.unidade_id, sala_id: sala, patrimonio: n.patrimonio || null, numero_serie: n.numero_serie || null, posicao: n.posicao || null, foto }]);
+      await hist(tq, r.insertId, req.u, 'Cadastro', `Duplicado do equipamento #${e.id}${e.patrimonio ? ` (${e.patrimonio})` : ''} em ${await nomeSala(sala, tq)}${n.posicao ? `, ${n.posicao}` : ''}${n.patrimonio ? `. Patrimônio ${n.patrimonio}` : ''}.`);
+      criados.push(r.insertId);
+    }
+    return criados;
+  });
+  await auditar(req, 'incluir', 'equipamentos', ids[0]);
+  res.status(201).json({ criados: ids.length, ids });
+});
+
 router.put('/equipamentos/:id', async (req, res) => {
   exigir(req.u, 'inventario', 2);
   const e = await equip(req.params.id, req.u);
@@ -115,6 +158,7 @@ router.delete('/equipamentos/:id', async (req, res) => {
   const sub = await um('SELECT COUNT(*) n FROM equipamentos WHERE substitui_id=?', [e.id]);
   if (Number(mov.n) || Number(ch.n) || Number(sub.n)) throw new Erro('Este equipamento tem histórico. Use "Dar baixa" para preservar o registro.', 409);
   await q('DELETE FROM equipamentos WHERE id=?', [e.id]);
+  await apagar('inventario', e.foto);
   await auditar(req, 'excluir', 'equipamentos', e.id);
   res.json({ ok: true });
 });

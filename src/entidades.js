@@ -313,6 +313,7 @@ module.exports = {
       c('unidade_medida', 'Unidade de medida', 'enum', { obrig: true, col: 4, lista: true, inicial: 'un', dinamica: 'unidade_medida', opcoes: [] }),
       c('estoque_minimo', 'Estoque mínimo', 'dec', { col: 4, min: 0, maxv: 9999999, inicial: 0, dica: 'Abaixo disso o item entra na lista de compras e gera alerta.' , ajuda: 'Quando a quantidade em estoque fica igual ou abaixo deste valor, o sistema avisa o Almoxarifado.' }),
       c('especificacao', 'Especificação', 'texto', { max: 300, dica: 'Ex.: Cat6A blindado, plugue RJ45 blindado.' }),
+      c('link_referencia', 'Link de referência para compra', 'url', { dica: 'Página do produto ou do fornecedor (https://...). Facilita a próxima compra.', ajuda: 'Cole o endereço de uma loja ou fornecedor onde o material já foi comprado ou cotado. Aparece como botão na lista de compras.' }),
       c('observacoes', 'Observações', 'texto', { max: 500 }),
       c('ativo', 'Ativo', 'bool', { inicial: 1, lista: true }),
     ],

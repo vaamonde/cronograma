@@ -1,5 +1,7 @@
 // Inventário de equipamentos: ficha, histórico, saída temporária, substituição, baixa e chamados para a Manutenção.
 import { h, icone, api, tentar, aviso, modal, dataBR, exportarCSV } from './base.js';
+import { blocoFoto } from './foto-item.js';
+import { duplicarEquipamento } from './duplicar.js';
 import { ctx, pode } from './telas.js';
 import { campos, ler } from './form.js';
 import { lista } from './lista.js';
@@ -74,6 +76,7 @@ async function ficha(id) {
   const saida = e.saidas.find((s) => !s.voltou_em);
   const botoes = [
     editar ? h('button', { class: 'btn btn-outline-primary', onclick: () => formEquip(ss, e, async (d) => { await api(`/equipamentos/${e.id}`, { method: 'PUT', body: d }); aviso('Equipamento atualizado.'); reler(); }, 'Editar equipamento') }, icone('pencil-square'), ' Editar') : null,
+    pode('inventario', 2) && (!e.protegido || pode('inventario', 3)) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => duplicarEquipamento(e, ss) }, icone('copy'), ' Duplicar') : null,
     editar ? h('button', { class: 'btn btn-outline-secondary', onclick: () => {
       const defs = defsEquip(ss).filter((c) => !['sala_id', 'posicao', 'situacao'].includes(c.nome));
       const form = h('form', { onsubmit: tentar(async (ev) => { ev.preventDefault(); const novo = ler(form, defs); const mot = form.elements.__motivo.value;
@@ -97,11 +100,11 @@ async function ficha(id) {
       h('div', { class: 'd-flex flex-wrap justify-content-between gap-2 mb-2' },
         h('h2', { class: 'h5 mb-0' }, [e.fabricante, e.modelo].filter(Boolean).join(' ') || e.tipo, ' ', selo(e.situacao, COR_SIT[e.situacao] || 'secondary'), e.protegido ? h('span', { class: 'ms-2', title: 'Protegido: só a Manutenção/Almoxarifado altera ou move' }, icone('lock-fill')) : null),
         h('div', { class: 'd-flex flex-wrap gap-2 nao-imprime' }, botoes)),
-      h('div', { class: 'row g-2' }, linha('Tipo', e.tipo), linha('Classe', e.classe), linha('Laboratório', e.sala), linha('Posição', e.posicao), linha('Patrimônio (tombo)', e.patrimonio), linha('Nº de série', e.numero_serie),
+      h('div', { class: 'd-flex flex-wrap gap-3' }, blocoFoto('equipamentos', e, 'inventario', editar, reler), h('div', { class: 'row g-2 flex-grow-1 align-content-start' }, linha('Tipo', e.tipo), linha('Classe', e.classe), linha('Laboratório', e.sala), linha('Posição', e.posicao), linha('Patrimônio (tombo)', e.patrimonio), linha('Nº de série', e.numero_serie),
         linha('CPU', e.cpu), linha('RAM', e.ram), linha('Discos', e.discos), linha('Placa de vídeo', e.placa_video), linha('Placas de rede', e.placas_rede), linha('Monitor', e.monitor), linha('Sistema operacional', e.sistema_operacional),
         e.substitui ? linha('Substituiu', h('a', { href: `#/inventario/equipamento/${e.substitui.id}` }, `${e.substitui.modelo || ''} ${e.substitui.patrimonio || '#' + e.substitui.id}`)) : null,
         e.substituido_por ? linha('Substituído por', h('a', { href: `#/inventario/equipamento/${e.substituido_por.id}` }, `${e.substituido_por.modelo || ''} ${e.substituido_por.patrimonio || '#' + e.substituido_por.id}`)) : null,
-        linha('Observações', e.observacoes)),
+        linha('Observações', e.observacoes))),
       saida ? h('div', { class: 'alert alert-info mt-3 mb-0 py-2' }, `Fora do laboratório desde ${dataBR(saida.saiu_em)}: ${saida.motivo}${saida.retorno_previsto ? `. Retorno previsto ${dataBR(saida.retorno_previsto)}` : ''}.`) : null),
     h('h2', { class: 'h6 mt-3' }, 'Histórico'),
     tab(['Data/hora', 'Usuário', 'Evento', 'Descrição'], e.historico.map((x) => h('tr', {}, h('td', {}, dataHora(x.quando)), h('td', {}, x.usuario_nome || ''), h('td', {}, selo(x.tipo, 'light text-dark border')), h('td', {}, x.descricao)))),

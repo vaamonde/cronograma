@@ -1,5 +1,7 @@
 ## Checklsit de validação do ambiente - atualizado: 22/12/2026 - 11:00
 
+BUG: Sessões.
+
 0) Tela de Login.
 - OK
 ---
@@ -9,6 +11,7 @@
 ---
 
 2) Ano Letivo;
+- NOVO: Marcar/Sinalizar meses com mais de 5 semanas, exemplo Maio/2027, esses meses são atipicos;
 - OK
 ---
 
@@ -17,6 +20,7 @@
 ---
 
 4) Unidades;
+- NOVO: Cadastro dos horários de funciononamento da unidade, segunda a sexta (geralmente os cursos ofertados são: Manhã (08:00 - 12:00hs), Tarde (13:30 - 17:30hs) e Noite (19:00 - 22:30hs)) sábado (geralmente os cursos ofertados são: Manhã (08:00 - 12:00hs), não ofertamos mais cursos no perío da tarde, mais deixar essa opção, pois pode voltar no próximo ano, no período da tarde é: 13:30 - 17:30hs).
 - OK.
 ---
 

@@ -201,3 +201,10 @@ Menu **Cursos e UCs**. Ordem de cadastro: Curso > Saídas intermediárias > UCs 
 **Atualizar**: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (backup automático do banco).
 
 **LGPD**: a tela da TV mostra apenas curso, turma, sala e observação (docente opcional). Quem tiver o link vê a programação; use "Novo link" para invalidar.
+
+## Versão 1.8 - Correções do checklist, Inventário e Estoque (Etapa09)
+
+- **Correções**: "null%" na frequência (Alunos) e "null" acima do botão Responder (Mensagens); o mesmo padrão foi corrigido na importação de PO/PC.
+- **Inventário**: botão **Duplicar** na ficha (cria vários equipamentos iguais; informa só patrimônio, posição e nº de série, com gerador de sequência) e **foto** do equipamento.
+- **Estoque**: **foto** e **link de referência** do material (aparece na Lista de compras); **editar** solicitação pendente/aprovada; **estornar** ou **cancelar com reversão** solicitação já atendida/recebida; **estorno** de movimentações lançadas por engano (lançamento inverso, com motivo, preservando o histórico).
+- Atualizar: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh`. As fotos ficam em `uploads/inventario` e `uploads/estoque` (incluídas no backup de uploads).

@@ -120,7 +120,7 @@ export async function mensagens() {
   const abrir = (id) => tentar(async () => {
     atual = id;
     const m = await api(`/mensagens/${id}`);
-    leitura.replaceChildren(
+    leitura.replaceChildren(...[
       h('h2', { class: 'h5' }, m.assunto),
       h('div', { class: 'small text-muted mb-2' }, `De ${m.remetente} · ${quando(m.enviada_em)}`, h('br'), `Para: ${m.para || ''}`),
       h('div', { class: 'pre border rounded p-2 mb-2 bg-body-tertiary' }, m.corpo),
@@ -129,7 +129,8 @@ export async function mensagens() {
         h('button', { class: 'btn btn-sm btn-primary', onclick: () => escrever({ resposta: m }) }, icone('reply'), ' Responder'),
         !m.minha ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: tentar(async () => { await api(`/mensagens/${m.id}/fixar`, { method: 'POST', body: { fixada: !m.fixada } }); await abrir(m.id); }) }, icone('pin-angle'), m.fixada ? ' Desafixar' : ' Fixar') : null,
         !m.minha ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: tentar(async () => { await api(`/mensagens/${m.id}/lida`, { method: 'POST', body: { lida: false } }); atual = null; leitura.replaceChildren(h('p', { class: 'text-muted mb-0' }, 'Marcada como não lida.')); await carregar(); atualizarResumo(); }) }, icone('envelope'), ' Não lida') : null,
-        h('button', { class: 'btn btn-sm btn-outline-danger', onclick: tentar(async () => { await api(`/mensagens/${m.id}`, { method: 'DELETE' }); atual = null; leitura.replaceChildren(h('p', { class: 'text-muted mb-0' }, 'Mensagem excluída da sua caixa.')); await carregar(); }) }, icone('trash'), ' Excluir')));
+        h('button', { class: 'btn btn-sm btn-outline-danger', onclick: tentar(async () => { await api(`/mensagens/${m.id}`, { method: 'DELETE' }); atual = null; leitura.replaceChildren(h('p', { class: 'text-muted mb-0' }, 'Mensagem excluída da sua caixa.')); await carregar(); }) }, icone('trash'), ' Excluir')),
+    ].filter(Boolean));
     await carregar();
     atualizarResumo();
   })();

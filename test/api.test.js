@@ -1084,6 +1084,87 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.ok((await doc('GET', '/api/entidades')).d.funcionarios.campos.find((c) => c.nome === 'perc_sala').ajuda);
       await pool.query('UPDATE cursos SET frequencia_minima=75 WHERE id=?', [cursoId]);
     });
+
+    await t.test('Etapa09: duplicar equipamento, fotos, link do material, editar/estornar solicitações e movimentos', async () => {
+      const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+      const IMG = { 'Content-Type': 'image/png' };
+      const sala = (await admin('POST', '/api/salas', { nome: 'Lab 45 Etapa09', acronimo: 'L45E9', tipo: 'Laboratório', capacidade_alunos: 30, ativo: true })).d.id;
+      const eqR = await admin('POST', '/api/equipamentos', { tipo: 'Desktop', classe: 'Educacional (patrimônio)', modelo: 'Optiplex', cpu: 'i5', patrimonio: 'e9-001', sala_id: sala, posicao: 'Mesa 1', situacao: 'Em uso', protegido: false });
+      assert.strictEqual(eqR.s, 201, JSON.stringify(eqR.d));
+      const eq = eqR.d.id;
+      assert.strictEqual((await admin('POST', `/api/equipamentos/${eq}/foto`, Buffer.from('nao e imagem'), IMG)).s, 400);
+      const ft = await admin('POST', `/api/equipamentos/${eq}/foto`, png, IMG);
+      assert.strictEqual(ft.s, 201);
+      assert.strictEqual((await fetch(`${base}/arquivos/inventario/${ft.d.foto}`)).status, 401);
+      // duplicar: 3 iguais, só muda patrimônio e posição
+      const dup = await admin('POST', `/api/equipamentos/${eq}/duplicar`, { itens: [{ patrimonio: 'e9-002', posicao: 'Mesa 2' }, { patrimonio: 'e9-003', posicao: 'Mesa 3', numero_serie: 'SN3' }, { patrimonio: 'e9-004' }] });
+      assert.strictEqual(dup.s, 201);
+      assert.strictEqual(dup.d.criados, 3);
+      const c3 = (await admin('GET', `/api/equipamentos/${dup.d.ids[1]}`)).d;
+      assert.strictEqual(c3.patrimonio, 'E9-003');
+      assert.strictEqual(c3.cpu, 'i5');
+      assert.strictEqual(c3.sala_id, sala);
+      assert.strictEqual(c3.numero_serie, 'SN3');
+      assert.ok(c3.foto && c3.foto !== ft.d.foto);
+      assert.strictEqual((await admin('POST', `/api/equipamentos/${eq}/duplicar`, { itens: [{ patrimonio: 'E9-002' }] })).s, 409);
+      assert.strictEqual((await admin('POST', `/api/equipamentos/${eq}/duplicar`, { itens: [{ patrimonio: 'x1' }, { patrimonio: 'X1' }] })).s, 409);
+      assert.strictEqual((await admin('POST', `/api/equipamentos/${eq}/duplicar`, { itens: [] })).s, 400);
+      assert.strictEqual((await doc('POST', `/api/equipamentos/${eq}/duplicar`, { itens: [{ patrimonio: 'z1' }] })).s, 403);
+      assert.strictEqual((await admin('DELETE', `/api/equipamentos/${eq}/foto`)).s, 200);
+      assert.strictEqual((await admin('GET', `/api/equipamentos/${eq}`)).d.foto, null);
+      assert.strictEqual((await admin('GET', `/api/equipamentos/${dup.d.ids[0]}`)).d.foto !== null, true); // a cópia continua com a própria foto
+
+      // material: foto e link de referência
+      const loc = (await admin('POST', '/api/estoque/locais', { nome: 'Almox E9', tipo: 'Almoxarifado', acesso: 'Livre' })).d.id;
+      assert.strictEqual((await admin('POST', '/api/materiais', { nome: 'Cabo E9', categoria: 'Cabeamento de rede', natureza: 'Consumo', unidade_medida: 'un', link_referencia: 'javascript:alert(1)', ativo: true })).s, 400);
+      const mat = (await admin('POST', '/api/materiais', { nome: 'Cabo E9', categoria: 'Cabeamento de rede', natureza: 'Consumo', unidade_medida: 'un', link_referencia: 'https://loja.exemplo.com/cabo', estoque_minimo: 5, ativo: true }));
+      assert.strictEqual(mat.s, 201, JSON.stringify(mat.d));
+      const matId = mat.d.id;
+      assert.strictEqual((await admin('GET', `/api/materiais/${matId}`)).d.link_referencia, 'https://loja.exemplo.com/cabo');
+      assert.strictEqual((await admin('POST', `/api/materiais/${matId}/foto`, png, IMG)).s, 201);
+      assert.ok((await admin('GET', `/api/materiais/${matId}`)).d.foto);
+      assert.strictEqual((await doc('POST', `/api/materiais/${matId}/foto`, png, IMG)).s, 403);
+
+      // editar solicitação de compra (pendente) e movimentos
+      const sol = (await admin('POST', '/api/solicitacoes', { tipo: 'Compra', material_id: matId, quantidade: 10, local_id: loc })).d.id;
+      assert.strictEqual((await admin('PUT', `/api/solicitacoes/${sol}`, { material_id: matId, quantidade: 20, local_id: loc, justificativa: 'corrigido' })).s, 200);
+      assert.strictEqual((await admin('GET', '/api/solicitacoes?tipo=Compra')).d.find((x) => x.id === sol).quantidade, 20);
+      assert.strictEqual((await admin('PUT', `/api/solicitacoes/${sol}`, { material_id: matId, quantidade: 0 })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/solicitacoes/${sol}/acao`, { acao: 'aprovar' })).s, 200);
+      assert.strictEqual((await admin('POST', `/api/solicitacoes/${sol}/acao`, { acao: 'atender' })).s, 200);
+      assert.strictEqual((await admin('POST', `/api/solicitacoes/${sol}/acao`, { acao: 'receber', quantidade: 20, local_id: loc })).s, 200);
+      assert.strictEqual((await admin('PUT', `/api/solicitacoes/${sol}`, { material_id: matId, quantidade: 5 })).s, 409); // já recebida
+      const saldo = async () => Number((await admin('GET', `/api/materiais/${matId}`)).d.saldos.find((x) => x.local_id === loc)?.quantidade ?? 0);
+      assert.strictEqual(await saldo(), 20);
+      assert.strictEqual((await admin('POST', `/api/solicitacoes/${sol}/acao`, { acao: 'estornar' })).s, 400); // exige motivo
+      assert.strictEqual((await admin('POST', `/api/solicitacoes/${sol}/acao`, { acao: 'estornar', resposta: 'quantidade errada' })).s, 200);
+      assert.strictEqual(await saldo(), 0);
+      const st = (await admin('GET', '/api/solicitacoes?tipo=Compra')).d.find((x) => x.id === sol);
+      assert.strictEqual(st.status, 'Pendente');
+      assert.strictEqual((await admin('PUT', `/api/solicitacoes/${sol}`, { material_id: matId, quantidade: 8, local_id: loc })).s, 200);
+      assert.strictEqual((await admin('POST', `/api/solicitacoes/${sol}/acao`, { acao: 'aprovar' })).s, 200);
+      assert.strictEqual((await admin('POST', `/api/solicitacoes/${sol}/acao`, { acao: 'receber', local_id: loc })).s, 200);
+      assert.strictEqual(await saldo(), 8);
+      assert.strictEqual((await admin('POST', `/api/solicitacoes/${sol}/acao`, { acao: 'cancelar', resposta: 'compra duplicada' })).s, 200);
+      assert.strictEqual(await saldo(), 0);
+      assert.strictEqual((await admin('GET', '/api/solicitacoes?tipo=Compra')).d.find((x) => x.id === sol).status, 'Cancelada');
+
+      // estorno de movimentação lançada por engano
+      const mv = (await admin('POST', '/api/estoque/movimentos', { tipo: 'Entrada', material_id: matId, local_id: loc, quantidade: 12 })).d.id;
+      assert.strictEqual(await saldo(), 12);
+      assert.strictEqual((await admin('POST', `/api/estoque/movimentos/${mv}/estornar`, {})).s, 400);
+      assert.strictEqual((await admin('POST', `/api/estoque/movimentos/${mv}/estornar`, { motivo: 'lançado no material errado' })).s, 201);
+      assert.strictEqual(await saldo(), 0);
+      assert.strictEqual((await admin('POST', `/api/estoque/movimentos/${mv}/estornar`, { motivo: 'de novo' })).s, 409);
+      const lista = (await admin('GET', `/api/estoque/movimentos?material_id=${matId}`)).d;
+      assert.ok(lista.find((x) => x.id === mv).estornado);
+      const estorno = lista.find((x) => x.estorno_de === mv);
+      assert.ok(estorno);
+      assert.strictEqual((await admin('POST', `/api/estoque/movimentos/${estorno.id}/estornar`, { motivo: 'x' })).s, 409);
+      // movimentação ligada a uma solicitação só se desfaz pela solicitação
+      const mvSol = lista.find((x) => x.solicitacao_id);
+      assert.strictEqual((await admin('POST', `/api/estoque/movimentos/${mvSol.id}/estornar`, { motivo: 'x' })).s, 409);
+    });
   } finally {
     srv.close();
     await pool.end();

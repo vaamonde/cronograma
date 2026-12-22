@@ -8,6 +8,7 @@ const { Erro, validar, dataValida } = require('../lib/validacao');
 const { resolver } = require('../lib/listas');
 const E = require('../entidades');
 const { texto } = require('./comunicacao');
+const { apagar } = require('../lib/arquivos');
 
 const TIPOS_MOV = ['Entrada', 'Saída', 'Ajuste', 'Transferência', 'Descarte', 'Devolução', 'Compra'];
 const num = (v, rotulo = 'Quantidade') => {
@@ -33,7 +34,7 @@ async function salaDe(id, u) {
 }
 
 // Movimenta o saldo dentro de uma transação, com trava na linha de saldo
-async function mover(tq, u, { material, local, tipo, qtd, destino = null, motivo = null, turma = null }) {
+async function mover(tq, u, { material, local, tipo, qtd, destino = null, motivo = null, turma = null, solicitacao = null, estornoDe = null }) {
   const saldoDe = async (loc) => {
     await tq('INSERT IGNORE INTO estoque_saldo (material_id, local_id, quantidade) VALUES (?,?,0)', [material.id, loc]);
     return Number((await tq('SELECT quantidade FROM estoque_saldo WHERE material_id=? AND local_id=? FOR UPDATE', [material.id, loc]))[0].quantidade);
@@ -51,8 +52,8 @@ async function mover(tq, u, { material, local, tipo, qtd, destino = null, motivo
     await saldoDe(destino.id);
     await tq('UPDATE estoque_saldo SET quantidade=quantidade+? WHERE material_id=? AND local_id=?', [qtd, material.id, destino.id]);
   }
-  const r = await tq(`INSERT INTO estoque_mov (unidade_id, material_id, local_id, local_destino_id, tipo, quantidade, saldo_antes, saldo_depois, motivo, turma_id, funcionario_id, usuario_nome)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [u.unidade_id, material.id, local.id, destino?.id || null, tipo, qtd, antes, Math.round(depois * 100) / 100, motivo ? String(motivo).slice(0, 300) : null, turma, u.id, u.nome]);
+  const r = await tq(`INSERT INTO estoque_mov (unidade_id, material_id, local_id, local_destino_id, tipo, quantidade, saldo_antes, saldo_depois, motivo, turma_id, funcionario_id, usuario_nome, solicitacao_id, estorno_de)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [u.unidade_id, material.id, local.id, destino?.id || null, tipo, qtd, antes, Math.round(depois * 100) / 100, motivo ? String(motivo).slice(0, 300) : null, turma, u.id, u.nome, solicitacao, estornoDe]);
   return r.insertId;
 }
 
@@ -143,6 +144,7 @@ router.delete('/materiais/:id', async (req, res) => {
   const m = await materialDe(req.params.id, req.u);
   if (Number((await um('SELECT COUNT(*) n FROM estoque_mov WHERE material_id=?', [m.id])).n)) throw new Erro('Este material tem movimentações. Desative em vez de excluir.', 409);
   await q('DELETE FROM materiais WHERE id=?', [m.id]);
+  await apagar('estoque', m.foto);
   await auditar(req, 'excluir', 'materiais', m.id);
   res.json({ ok: true });
 });
@@ -180,7 +182,7 @@ router.get('/estoque/movimentos', async (req, res) => {
   if (TIPOS_MOV.includes(req.query.tipo)) { cond.push('v.tipo=?'); p.push(req.query.tipo); }
   if (Number(req.query.material_id) > 0) { cond.push('v.material_id=?'); p.push(Number(req.query.material_id)); }
   if (Number(req.query.local_id) > 0) { cond.push('(v.local_id=? OR v.local_destino_id=?)'); p.push(Number(req.query.local_id), Number(req.query.local_id)); }
-  res.json(await q(`SELECT v.id, v.quando, v.tipo, v.quantidade, v.saldo_antes, v.saldo_depois, v.motivo, v.usuario_nome, m.nome material, m.unidade_medida, l.nome local, d.nome destino, t.codigo turma
+  res.json(await q(`SELECT v.id, v.quando, v.tipo, v.estornado, v.estorno_de, v.solicitacao_id, v.quantidade, v.saldo_antes, v.saldo_depois, v.motivo, v.usuario_nome, m.nome material, m.unidade_medida, l.nome local, d.nome destino, t.codigo turma
     FROM estoque_mov v JOIN materiais m ON m.id=v.material_id JOIN locais_estoque l ON l.id=v.local_id LEFT JOIN locais_estoque d ON d.id=v.local_destino_id LEFT JOIN turmas t ON t.id=v.turma_id
     WHERE ${cond.join(' AND ')} ORDER BY v.id DESC LIMIT 1000`, p));
 });
@@ -239,6 +241,80 @@ router.post('/solicitacoes', async (req, res) => {
   res.status(201).json({ id: r.insertId });
 });
 
+// Desfaz todas as movimentações de uma solicitação (saldo líquido por local) com lançamentos de estorno
+async function estornarSolicitacao(tq, u, s, motivo) {
+  const movs = await tq('SELECT local_id, tipo, quantidade FROM estoque_mov WHERE solicitacao_id=? AND unidade_id=?', [s.id, u.unidade_id]);
+  const liquido = new Map();
+  for (const v of movs) liquido.set(v.local_id, (liquido.get(v.local_id) || 0) + (['Compra', 'Devolução', 'Entrada'].includes(v.tipo) ? 1 : -1) * Number(v.quantidade));
+  if (!s.material_id) return;
+  const material = await materialDe(s.material_id, u, tq);
+  for (const [localId, n] of liquido) {
+    const q2 = Math.round(Math.abs(n) * 100) / 100;
+    if (!q2) continue;
+    const local = await localDe(localId, u, tq);
+    exigir(u, 'estoque', nivelLocal(local));
+    await mover(tq, u, { material, local, tipo: n > 0 ? 'Saída' : 'Entrada', qtd: q2, motivo: `Estorno da solicitação #${s.id}: ${motivo}`, solicitacao: s.id });
+  }
+}
+
+// Editar a solicitação enquanto está Pendente ou Aprovada (erros de digitação, quantidade, material...)
+router.put('/solicitacoes/:id', async (req, res) => {
+  exigir(req.u, 'estoque');
+  const s = await um('SELECT * FROM solicitacoes WHERE id=? AND unidade_id=?', [Number(req.params.id) || 0, req.u.unidade_id]);
+  if (!s) throw new Erro('Solicitação não encontrada.', 404);
+  if (!(s.solicitante_id === req.u.id || pode(req.u, 'estoque', 2))) throw new Erro('Sem permissão para editar.', 403);
+  if (!['Pendente', 'Aprovada'].includes(s.status)) throw new Erro('Só é possível editar solicitação pendente ou aprovada. Se já foi atendida, estorne primeiro.', 409);
+  const qtd = num(req.body?.quantidade);
+  if (qtd <= 0) throw new Erro('Informe uma quantidade maior que zero.');
+  let material = null, local = null;
+  if (Number(req.body?.material_id) > 0) material = await materialDe(req.body.material_id, req.u);
+  if (Number(req.body?.local_id) > 0) local = await localDe(req.body.local_id, req.u);
+  const descricao = req.body?.descricao ? texto(req.body.descricao, 200, 'a descrição') : null;
+  if (s.tipo === 'Uso' && (!material || !local)) throw new Erro('Escolha o material e o local onde ele está.');
+  if (s.tipo === 'Compra' && !material && !descricao) throw new Erro('Escolha o material ou descreva o item a comprar.');
+  const nec = req.body?.necessidade || null;
+  if (nec && !dataValida(nec)) throw new Erro('Data de necessidade inválida.');
+  const turma = Number(req.body?.turma_id) > 0 ? (await um('SELECT id FROM turmas WHERE id=? AND unidade_id=?', [Number(req.body.turma_id), req.u.unidade_id]))?.id : null;
+  await q('UPDATE solicitacoes SET material_id=?, descricao=?, quantidade=?, local_id=?, turma_id=?, necessidade=?, justificativa=?, editado_em=NOW() WHERE id=?',
+    [material?.id || null, descricao, qtd, local?.id || null, turma || null, nec, String(req.body?.justificativa || '').trim().slice(0, 400) || null, s.id]);
+  await auditar(req, 'alterar', 'solicitacoes', s.id);
+  res.json({ id: s.id });
+});
+
+// Estorno de uma movimentação lançada por engano: cria o lançamento inverso e marca o original
+router.post('/estoque/movimentos/:id/estornar', async (req, res) => {
+  exigir(req.u, 'estoque', 2);
+  const motivo = texto(req.body?.motivo, 300, 'o motivo do estorno');
+  const id = await transacao(async (tq) => {
+    const v = (await tq('SELECT * FROM estoque_mov WHERE id=? AND unidade_id=? FOR UPDATE', [Number(req.params.id) || 0, req.u.unidade_id]))[0];
+    if (!v) throw new Erro('Movimentação não encontrada.', 404);
+    if (v.estornado) throw new Erro('Esta movimentação já foi estornada.', 409);
+    if (v.estorno_de) throw new Erro('Um estorno não pode ser estornado. Faça um novo lançamento.', 409);
+    if (v.solicitacao_id) throw new Erro(`Esta movimentação veio da solicitação #${v.solicitacao_id}. Estorne ou cancele pela solicitação.`, 409);
+    const material = await materialDe(v.material_id, req.u, tq);
+    const local = await localDe(v.local_id, req.u, tq);
+    exigir(req.u, 'estoque', nivelLocal(local));
+    const qtd = Number(v.quantidade);
+    const rotulo = `Estorno do lançamento #${v.id}: ${motivo}`;
+    let novo;
+    if (['Entrada', 'Compra', 'Devolução'].includes(v.tipo)) novo = await mover(tq, req.u, { material, local, tipo: 'Saída', qtd, motivo: rotulo, estornoDe: v.id });
+    else if (['Saída', 'Descarte'].includes(v.tipo)) novo = await mover(tq, req.u, { material, local, tipo: 'Entrada', qtd, motivo: rotulo, estornoDe: v.id });
+    else if (v.tipo === 'Transferência') {
+      const destino = await localDe(v.local_destino_id, req.u, tq);
+      exigir(req.u, 'estoque', nivelLocal(destino));
+      novo = await mover(tq, req.u, { material, local: destino, tipo: 'Transferência', qtd, destino: local, motivo: rotulo, estornoDe: v.id });
+    } else if (v.tipo === 'Ajuste') {
+      const atual = Number((await tq('SELECT quantidade FROM estoque_saldo WHERE material_id=? AND local_id=?', [v.material_id, v.local_id]))[0]?.quantidade ?? 0);
+      if (Math.abs(atual - Number(v.saldo_depois)) > 0.001) throw new Erro('O saldo já mudou depois deste ajuste. Faça um novo ajuste com a contagem atual.', 409);
+      novo = await mover(tq, req.u, { material, local, tipo: 'Ajuste', qtd: Number(v.saldo_antes), motivo: rotulo, estornoDe: v.id });
+    } else throw new Erro('Tipo de movimentação não pode ser estornado.');
+    await tq('UPDATE estoque_mov SET estornado=1 WHERE id=?', [v.id]);
+    return novo;
+  });
+  await auditar(req, 'estornar', 'estoque_mov', id);
+  res.status(201).json({ id });
+});
+
 // Ações sobre a solicitação: aprovar, negar, atender (saída do estoque ou compra feita), receber (entrada da compra), devolver (ferramenta) e cancelar
 router.post('/solicitacoes/:id/acao', async (req, res) => {
   exigir(req.u, 'estoque');
@@ -253,8 +329,21 @@ router.post('/solicitacoes/:id/acao', async (req, res) => {
     const abertas = ['Pendente', 'Aprovada'];
     if (acao === 'cancelar') {
       if (!(s.solicitante_id === req.u.id || pode(req.u, 'estoque', 2))) throw new Erro('Sem permissão para cancelar.', 403);
-      if (!abertas.includes(s.status)) throw new Erro('Esta solicitação não pode mais ser cancelada.');
+      if (abertas.includes(s.status)) return marcar('Cancelada');
+      if (!['Atendida', 'Recebida', 'Devolvida'].includes(s.status)) throw new Erro('Esta solicitação não pode mais ser cancelada.');
+      // Já movimentou o estoque (lançamento por engano): cancela desfazendo as movimentações
+      exigir(req.u, 'estoque', nivel);
+      if (!resposta) throw new Erro('Informe o motivo do cancelamento.');
+      await estornarSolicitacao(tq, req.u, s, resposta);
       return marcar('Cancelada');
+    }
+    if (acao === 'estornar') {
+      exigir(req.u, 'estoque', nivel);
+      if (!['Atendida', 'Recebida', 'Devolvida'].includes(s.status)) throw new Erro('Só é possível estornar o que já movimentou o estoque.');
+      if (!resposta) throw new Erro('Informe o motivo do estorno.');
+      await estornarSolicitacao(tq, req.u, s, resposta);
+      await tq("UPDATE solicitacoes SET status='Pendente', resolvido_por=NULL, resolvido_nome=NULL, resolvido_em=NULL, resposta=? WHERE id=?", [`Estornada: ${resposta}`.slice(0, 300), s.id]);
+      return undefined;
     }
     exigir(req.u, 'estoque', nivel);
     if (acao === 'aprovar' || acao === 'negar') {
@@ -264,7 +353,7 @@ router.post('/solicitacoes/:id/acao', async (req, res) => {
     if (acao === 'atender') {
       if (!abertas.includes(s.status)) throw new Erro('A solicitação não está em aberto.');
       if (s.tipo === 'Uso') {
-        await mover(tq, req.u, { material: await materialDe(s.material_id, req.u, tq), local, tipo: 'Saída', qtd: Number(s.quantidade), motivo: `Solicitação #${s.id} de ${s.solicitante_nome}`, turma: s.turma_id });
+        await mover(tq, req.u, { material: await materialDe(s.material_id, req.u, tq), local, tipo: 'Saída', qtd: Number(s.quantidade), motivo: `Solicitação #${s.id} de ${s.solicitante_nome}`, turma: s.turma_id, solicitacao: s.id });
       }
       return marcar('Atendida');
     }
@@ -272,7 +361,7 @@ router.post('/solicitacoes/:id/acao', async (req, res) => {
       if (s.tipo !== 'Uso' || s.status !== 'Atendida') throw new Erro('Só é possível devolver o que foi retirado.');
       const m = await materialDe(s.material_id, req.u, tq);
       if (m.natureza !== 'Ferramenta') throw new Erro('Material de consumo não volta ao estoque. Registre a sobra como Entrada.');
-      await mover(tq, req.u, { material: m, local, tipo: 'Devolução', qtd: Number(req.body?.quantidade) > 0 ? num(req.body.quantidade) : Number(s.quantidade), motivo: `Devolução da solicitação #${s.id}` });
+      await mover(tq, req.u, { material: m, local, tipo: 'Devolução', qtd: Number(req.body?.quantidade) > 0 ? num(req.body.quantidade) : Number(s.quantidade), motivo: `Devolução da solicitação #${s.id}`, solicitacao: s.id });
       return marcar('Devolvida');
     }
     if (acao === 'receber') {
@@ -280,7 +369,7 @@ router.post('/solicitacoes/:id/acao', async (req, res) => {
       if (!s.material_id) throw new Erro('Cadastre o material antes de dar entrada (a solicitação tem só descrição).');
       const destino = await localDe(req.body?.local_id || s.local_id, req.u, tq);
       exigir(req.u, 'estoque', nivelLocal(destino));
-      await mover(tq, req.u, { material: await materialDe(s.material_id, req.u, tq), local: destino, tipo: 'Compra', qtd: Number(req.body?.quantidade) > 0 ? num(req.body.quantidade) : Number(s.quantidade), motivo: `Compra da solicitação #${s.id}` });
+      await mover(tq, req.u, { material: await materialDe(s.material_id, req.u, tq), local: destino, tipo: 'Compra', qtd: Number(req.body?.quantidade) > 0 ? num(req.body.quantidade) : Number(s.quantidade), motivo: `Compra da solicitação #${s.id}`, solicitacao: s.id });
       return marcar('Recebida');
     }
     throw new Erro('Ação inválida.');

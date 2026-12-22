@@ -126,7 +126,7 @@ async function faltas(area, o) {
       const x = a.ucs[u.id];
       if (!x || x.status === 'Fora da UC') return h('td', { class: 'cel-freq Fora' }, '-');
       const cls = x.status === 'Excedeu o limite' ? 'Excedeu' : x.status === 'Atenção' ? 'Atencao' : '';
-      return h('td', { class: `cel-freq ${cls}`, title: `${x.status}: ${n1(x.faltas_h)} h de falta (limite ${n1(x.limite_h)} h), ${n1(x.abonadas_h)} h abonadas, frequência ${n1(x.frequencia_pct)}%` }, `${n1(x.faltas_h)}/${n1(x.limite_h)}`);
+      return h('td', { class: `cel-freq ${cls}`, title: `${x.status}: ${n1(x.faltas_h)} h de falta (limite ${n1(x.limite_h)} h), ${n1(x.abonadas_h)} h abonadas, frequência ${x.frequencia_pct == null ? 'sem aulas ainda' : `${n1(x.frequencia_pct)}%`}` }, `${n1(x.faltas_h)}/${n1(x.limite_h)}`);
     };
     const csv = () => exportarCSV(`faltas-${r.turma.codigo}`, ['Aluno', ...ucs.map((u) => `UC ${u.numero}`)], r.alunos.map((a) => [a.nome, ...ucs.map((u) => (a.ucs[u.id] ? `${n1(a.ucs[u.id].faltas_h)}/${n1(a.ucs[u.id].limite_h)} ${a.ucs[u.id].status}` : ''))]));
     saida.replaceChildren(acoes(csv),

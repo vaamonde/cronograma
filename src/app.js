@@ -55,6 +55,7 @@ api.use(require('./rotas/docentes').router);
 api.use(require('./rotas/preferencias').router);
 api.use(require('./rotas/tv').router);
 api.use(require('./rotas/cursos-arquivos').router);
+api.use(require('./rotas/fotos-itens').router);
 api.use(require('./rotas/salas').router);
 api.use(require('./rotas/cadastros'));
 api.use((req, res) => res.status(404).json({ erro: 'Recurso não encontrado.' }));
@@ -70,6 +71,8 @@ app.use('/arquivos/cursos', auth.exigirLogin, comModulo('cursos'), (req, res, ne
 }, express.static(path.join(config.uploadDir, 'cursos')));
 // Painel de TV (Programação do Dia): página própria, abre pelo link secreto
 app.get('/tv/:token', (req, res) => res.sendFile(path.join(raiz, 'public/tv.html')));
+app.use('/arquivos/inventario', auth.exigirLogin, comModulo('inventario'), express.static(path.join(config.uploadDir, 'inventario')));
+app.use('/arquivos/estoque', auth.exigirLogin, comModulo('estoque'), express.static(path.join(config.uploadDir, 'estoque')));
 app.use('/arquivos/alunos', auth.exigirLogin, comModulo('alunos'), express.static(path.join(config.uploadDir, 'alunos')));
 
 const DB = {
