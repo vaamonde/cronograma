@@ -229,10 +229,17 @@ async function main() {
   );
   NOVOS_DOCS.push(
     ['Cadastros', 'Horários de funcionamento da unidade', 'Em Unidades, abra a unidade e use "Horários de funcionamento". Segunda a sexta: unidade aberta das 08:00 às 22:30, manhã 08:00-12:00, tarde 13:30-17:30 e noite 19:00-22:30. Sábado: aberta das 08:00 às 12:00, com manhã; a tarde fica desligada e pode ser ligada se voltar a ser ofertada (lembre de ampliar o horário em que a unidade fica aberta). Cada período pode ser ligado ou desligado. O sistema não deixa gravar períodos fora do funcionamento ou sobrepostos.'],
-    ['Docentes', 'Escala 5x2 flexível', 'Na ficha do docente preencha entrada e saída de cada dia: são cinco dias de trabalho e dois de descanso, e os horários podem mudar de um dia para o outro. Regras: no máximo 5 dias por semana; pelo menos 11 horas entre a saída de um dia e a entrada do dia seguinte (CLT); jornada com dois períodos (manhã e tarde, ou tarde e noite) desconta 1h30 de almoço ou janta, e um período único não tem intervalo; a escala precisa caber no horário de funcionamento da unidade. A agenda avisa quando uma aula cai fora dos horários do docente naquele dia.'],
+    ['Docentes', 'Escala 5x2 flexível', 'Na ficha do docente preencha entrada e saída de cada dia: são cinco dias de trabalho e dois de descanso, e os horários podem mudar de um dia para o outro. Regras: no máximo 5 dias por semana; pelo menos 11 horas entre a saída de um dia e a entrada do dia seguinte (CLT); jornada com dois períodos (manhã e tarde, ou tarde e noite) desconta 1 hora de almoço ou janta, e um período único não tem intervalo; a escala precisa caber no horário de funcionamento da unidade. A agenda avisa quando uma aula cai fora dos horários do docente naquele dia.'],
     ['Docentes', 'Contratos CLT, PJ e PF', 'Na ficha do docente, em Contratos, registre cada vínculo. CLT não tem prazo. PJ (pessoa jurídica) e PF (pessoa física) têm início e término e, depois do término, uma carência (padrão 3 meses, ajustável por contrato) antes de um novo contrato PJ/PF; o profissional pode virar CLT sem carência. A turma deve começar e terminar dentro do contrato: se houver aulas fora do período, a agenda avisa e a coordenação recebe um alerta, e o fim do contrato também é avisado com 30 dias de antecedência. PJ e PF costumam atuar em cursos livres.'],
     ['Ano Letivo', 'Meses atípicos (mais de 5 semanas)', 'No Ano Letivo, meses que tocam mais de 5 semanas (de segunda a domingo), como maio de 2027, aparecem com a marca "Atípico" e no Painel. Nesses meses o planejamento fica fora do padrão: confira o cronograma das turmas.'],
   );
+  // v2.0.1: o almoço/janta da escala é de 1 h (e não 1h30): recalcula as horas líquidas já gravadas (uma única vez)
+  if (!await um("SELECT nome FROM migracoes WHERE nome='escala-almoco-1h-2.0.1'")) {
+    await q(`UPDATE funcionario_jornada j JOIN funcionario_escala e ON e.funcionario_id=j.funcionario_id AND e.dia=j.dia
+      SET j.horas = ROUND(TIME_TO_SEC(TIMEDIFF(e.saida, e.entrada)) / 3600 - IF(TIME_TO_SEC(TIMEDIFF(e.saida, e.entrada)) / 3600 > 6, 1, 0), 2)`);
+    await q("UPDATE documentos SET conteudo=REPLACE(conteudo, '1h30 de almoço ou janta', '1 hora de almoço ou janta') WHERE titulo='Escala 5x2 flexível'");
+    await q("INSERT INTO migracoes (nome) VALUES ('escala-almoco-1h-2.0.1')");
+  }
   for (const d of NOVOS_DOCS) {
     if (!await um('SELECT id FROM documentos WHERE titulo=?', [d[1]])) await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES (?)', [d]);
   }

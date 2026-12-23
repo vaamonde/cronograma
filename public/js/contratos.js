@@ -4,12 +4,12 @@ import { h, icone, api, tentar, aviso, modal, dataBR, ajuda } from './base.js';
 const DIAS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const min = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const fmt = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
-// Mesmas regras do servidor (o servidor é quem decide): jornada acima de 6 h seguidas desconta 1h30 de almoço/janta.
+// Mesmas regras do servidor (o servidor é quem decide): jornada acima de 6 h seguidas desconta 1 h de almoço/janta.
 export const horasDia = (ent, sai) => {
   const a = min(ent), b = min(sai);
   if (a === null || b === null || b <= a) return 0;
   const bruto = (b - a) / 60;
-  return bruto > 6 ? bruto - 1.5 : bruto;
+  return bruto > 6 ? bruto - 1 : bruto;
 };
 
 // Escala: tabela com entrada/saída por dia, horas líquidas, dias trabalhados e descanso entre jornadas
@@ -44,7 +44,7 @@ export function blocoEscala(f, editavel) {
   };
   linhas.forEach((l) => { l.ent.oninput = calcular; l.sai.oninput = calcular; });
   const corpo = h('div', {},
-    h('p', { class: 'small text-muted' }, 'Regra 5x2: cinco dias de trabalho e dois de descanso, com horários livres em cada dia. Entre a saída de um dia e a entrada do dia seguinte são necessárias pelo menos 11 horas. Jornada com dois períodos (manhã e tarde, ou tarde e noite) desconta 1h30 de almoço ou janta; período único não tem intervalo.'),
+    h('p', { class: 'small text-muted' }, 'Regra 5x2: cinco dias de trabalho e dois de descanso, com horários livres em cada dia. Entre a saída de um dia e a entrada do dia seguinte são necessárias pelo menos 11 horas. Jornada com dois períodos (manhã e tarde, ou tarde e noite) desconta 1 h de almoço ou janta; período único não tem intervalo.'),
     legado ? h('div', { class: 'alert alert-info py-2 small' }, `Esta jornada foi cadastrada só em horas por dia (${DIAS.map((d, i) => (f.jornada[i + 1] ? `${d} ${fmt(Number(f.jornada[i + 1]))}h` : null)).filter(Boolean).join(', ')}). Preencha entrada e saída para usar a escala flexível; enquanto isso, as horas atuais são mantidas.`) : null,
     h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle mb-0' },
       h('thead', {}, h('tr', {}, ['Dia', 'Entrada', 'Saída', 'Horas'].map((t, i) => h('th', { class: i === 3 ? 'text-end' : '' }, t)))),

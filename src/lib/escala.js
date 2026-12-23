@@ -2,7 +2,7 @@
 // 5x2: no máximo 5 dias trabalhados por semana (dois de descanso), com horários livres em cada dia,
 // desde que haja pelo menos 11 horas entre a saída de um dia e a entrada do dia seguinte (CLT, art. 66).
 const INTERVALO_MIN_H = 11;      // descanso mínimo entre jornadas
-const ALMOCO_H = 1.5;            // intervalo quando a jornada passa por dois períodos
+const ALMOCO_H = 1;              // 1 h de almoço/janta quando a jornada passa por dois períodos
 const UM_PERIODO_MAX_H = 6;      // até 6 h seguidas: período único, sem almoço/janta
 const JORNADA_MAX_H = 10;        // horas líquidas por dia
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -22,7 +22,7 @@ const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String
 const norm = (t) => { const m = minutos(t); return m === null ? null : hhmm(m); };
 const arred = (n) => Math.round(n * 100) / 100;
 
-/** Horas líquidas do dia: jornada que passa por dois períodos (mais de 6 h seguidas) desconta 1h30 de almoço/janta. */
+/** Horas líquidas do dia: jornada que passa por dois períodos (mais de 6 h seguidas) desconta 1 h de almoço/janta. */
 function horasLiquidas(entrada, saida) {
   const a = minutos(entrada), b = minutos(saida);
   if (a === null || b === null || b <= a) return 0;

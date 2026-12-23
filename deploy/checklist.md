@@ -12,7 +12,6 @@ a) OK.
 ---
 
 2) Ano Letivo;
-- NOVO: Marcar/Sinalizar meses com mais de 5 semanas, exemplo Maio/2027, esses meses são atipicos é o planejamento fica fora do padrão;
 - OK
 ---
 
@@ -21,7 +20,6 @@ a) OK.
 ---
 
 4) Unidades;
-- NOVO: Cadastro dos horários de funciononamento da unidade, segunda a sexta (geralmente os cursos ofertados são de: Manhã (08:00 - 12:00hs), Tarde (13:30 - 17:30hs) e Noite (19:00 - 22:30hs)) sábado (geralmente os cursos ofertados são de: Manhã (08:00 - 12:00hs), não ofertamos mais cursos no período da tarde, mais deixar essa opção, pois pode voltar no próximo ano de 2027 essa oferta, no período da tarde é: 13:30 - 17:30hs), unidade começa a funcionar as: 08:00 até 22:30hs de segunda a sexta, sábado das: 08:00 até 12:00hs.
 - OK.
 ---
 
@@ -30,8 +28,13 @@ a) OK.
 ---
 
 6) Docentes e Equipe;
-- NOVO: Nova regra do 5x2 (Cinco dias trabalhando, dois dias descansando, não horas trabalhadas), essa regra fez mudar o conceito do planejamento, abrindo possibilidade de horários flexiveis, como por exemplo essa escala de trabalho: Segunda-Feira: 13:30hs até 17:30hs, Terça-Feira: 18:30 até 22:30, Quarta-Feira: 13:30hs até 22:30hs, etc... agora temos escalas flexíveis, a lógica é sempre ter uma diferente de 11:30hs (maior de 11hs) de uma saída e uma nova entrada, devido as regras do CLT, com isso o docente pode está no três período só que com horários e cargas horárias diferentes, quando temos dois horários (Manhã/Tarde - entrada: 08:00 até 17:30hs ou Tarde/Noite: entrada 13:30 até 22:30hs temos 01:30hs de almoço, um período único não tem almoço/janta).
-- NOVO: Trabalhando com Docentes CLT, PJ (Pessoa Júridica) e PF (Pessoa Física), geralmente PJ e PF são contratos de trabalho com ínicio e fim, o contrato não é longo para não criar vínculo, existe duas regras básicas: Carência, se um PJ ou PF for contratado, ele vai iniciar e terminar a turma no período de contrato, não pode extender gerando um alertar para a coordenação sobre esse detalhe, ele depois tem um período de carência para poder voltar, geralmente de 3 a 4 meses ou períodos diferentes conforme contrato, ele depois pode virar CLT, os PJ e PF geralmente são alocados em Cursos Livres não em Cursos Técnicos pois tem longas durações.
+- BUG: Na escala de trabalhho, no procedimento anterior posso ter me expressado errado, isso tem um BUG no lançamento, exemplo da minha esala de trabalho abaixo:
+Segunda-Feira: 18:30 até 22:30 = 4hs (sem janta)
+Terça-Feira: 13:30 até 22:30 = 8hs (1h de almoço)
+Quarta-Feira: 18:30 até 22:30 = 4hs (sem janta)
+Quinta-Feira: 13:30 até 22:30 = 8hs (1h de almoço)
+Sexta-Feira: 13:30 até 22:30 = 8hs (1h de almoço)
+Devo te me expressado falando que temos 1:30hs de almoço, não isso é a diferente da finalizando de uma turma da Manhã/Tarde e o início da outro turma, exemplo: Tarde Finalizamos a aula as 17:30hs a turma da Noite só começa às: 19hs mais nosso horário de almoço ainda é 1h.
 - OK
 ---
 

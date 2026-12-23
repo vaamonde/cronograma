@@ -1222,7 +1222,7 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual(cr.s, 201, JSON.stringify(cr.d));
       const did = cr.d.id;
       const ficha = (await admin('GET', `/api/funcionarios/${did}`)).d;
-      assert.deepStrictEqual([ficha.escala[3].entrada, Number(ficha.jornada[1]), Number(ficha.jornada[2]), Number(ficha.jornada[3])], ['13:30', 4, 4, 7.5]); // 1h30 de almoço só com dois períodos
+      assert.deepStrictEqual([ficha.escala[3].entrada, Number(ficha.jornada[1]), Number(ficha.jornada[2]), Number(ficha.jornada[3])], ['13:30', 4, 4, 8]); // 1 h de almoço só com dois períodos (13:30-22:30 = 8 h)
       const tenta = (escala) => admin('PUT', `/api/funcionarios/${did}`, { ...base0, escala });
       const seis = Object.fromEntries([1, 2, 3, 4, 5, 6].map((d) => [d, { entrada: '08:00', saida: d === 6 ? '12:00' : '12:00' }]));
       const r6 = await tenta(seis);

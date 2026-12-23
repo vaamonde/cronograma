@@ -1,4 +1,4 @@
-# Sistema de Cronogramas de Aulas - v2.0.0
+# Sistema de Cronogramas de Aulas - v2.0.1
 
 Gestão dos cronogramas de aulas dos cursos técnicos e livres: Ano Letivo, Unidades, Feriados, Docentes e Equipe, Cursos e UCs, Turmas, Alunos, Aulas e Agenda, Relatórios, Painel, Alertas, Inventário e Estoque.
 
@@ -395,8 +395,12 @@ Itens "Novo" do checklist.
 
 - **Ano Letivo**: meses com **mais de 5 semanas** (segunda a domingo que tocam o mês, como na planilha) ficam marcados como **Atípico**, com aviso na tela e no Painel (ex.: Maio/2027).
 - **Unidades > Horários de funcionamento**: segunda a sexta (unidade aberta 08:00-22:30; manhã 08:00-12:00, tarde 13:30-17:30, noite 19:00-22:30) e sábado (aberta 08:00-12:00; manhã; tarde opcional, desligada por padrão). Cada período pode ser ligado/desligado e ajustado; o sistema confere se cabe no funcionamento e se os períodos não se sobrepõem.
-- **Docentes > Escala semanal 5x2**: entrada e saída em cada dia, horários livres. Regras: no máximo **5 dias trabalhados** por semana; mínimo de **11 h** entre a saída de um dia e a entrada do seguinte; jornada com dois períodos (manhã+tarde ou tarde+noite) desconta **1h30** de almoço/janta, período único não tem intervalo; a escala precisa caber no funcionamento da unidade. As horas líquidas por dia alimentam o 70/30 e os alertas existentes. Jornadas antigas (só horas) continuam valendo até a escala ser preenchida.
+- **Docentes > Escala semanal 5x2**: entrada e saída em cada dia, horários livres. Regras: no máximo **5 dias trabalhados** por semana; mínimo de **11 h** entre a saída de um dia e a entrada do seguinte; jornada com dois períodos (manhã+tarde ou tarde+noite) desconta **1 h** de almoço/janta, período único não tem intervalo; a escala precisa caber no funcionamento da unidade. As horas líquidas por dia alimentam o 70/30 e os alertas existentes. Jornadas antigas (só horas) continuam valendo até a escala ser preenchida.
 - **Agenda**: aula fora do horário de entrada/saída do docente naquele dia gera aviso de "Fora da escala" (nunca bloqueia).
 - **Docentes > Contratos (CLT, PJ e PF)**: histórico por pessoa. PJ e PF têm início e término obrigatórios e **carência** (padrão 3 meses; ajustável) antes de um novo contrato PJ/PF; virar CLT não exige carência; contratos não podem se sobrepor. Aula fora do período do contrato avisa na agenda e gera **alerta para a coordenação** (também 30 dias antes do fim do contrato). A lista de docentes mostra o vínculo atual.
 - Atualizar: backup, `git pull` e `deploy/instalar.sh` (ou `docker compose up -d --build`). As tabelas novas são criadas sozinhas.
 - Novidade de instalação: procedimentos **manuais** passo a passo e instalação com **Docker** (veja o início deste arquivo).
+
+## Versão 2.0.1 - Correção da escala de trabalho
+
+- O intervalo de **almoço/janta é de 1 hora** (antes o sistema descontava 1h30). Jornada com dois períodos (mais de 6 h seguidas) desconta 1 h: 13:30-22:30 = 8 h; 18:30-22:30 = 4 h. A migração recalcula sozinha as horas das escalas já gravadas.
