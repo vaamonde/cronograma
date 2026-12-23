@@ -1,7 +1,7 @@
 ## Checklsit de validação do ambiente - atualizado: 22/12/2026 - 22:00
 
 SEGURANÇA: Segurança geral da aplicação:
-a) tempo de sessão inativa, ou fechar o navegador, ou ficar com a página muito tempo aberta/ociosa, autenticação em cache (cookies), verificar as possibilidade de finalização de sessão/logoff para forçar um novo login, não deixando essa possibilidade para alguém acessar ou usar o sistema sem finalizar sessão, trabalhar, lógico, nos conceitos de operação de segurança padrão.
+a) OK.
 
 0) Tela de Login.
 - OK
@@ -44,7 +44,6 @@ a) tempo de sessão inativa, ou fechar o navegador, ou ficar com a página muito
 ---
 
 9) Alunos;
-- BUG: debaixo de Frequências e faltas em cima de Histórico de situação, no meio ainda está aparecendo null
 - OK
 ---
 
