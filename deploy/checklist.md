@@ -1,6 +1,7 @@
-## Checklsit de validação do ambiente - atualizado: 22/12/2026 - 11:00
+## Checklsit de validação do ambiente - atualizado: 22/12/2026 - 22:00
 
-BUG: Sessões.
+SEGURANÇA: Segurança geral da aplicação:
+a) tempo de sessão inativa, ou fechar o navegador, ou ficar com a página muito tempo aberta/ociosa, autenticação em cache (cookies), verificar as possibilidade de finalização de sessão/logoff para forçar um novo login, não deixando essa possibilidade para alguém acessar ou usar o sistema sem finalizar sessão, trabalhar, lógico, nos conceitos de operação de segurança padrão.
 
 0) Tela de Login.
 - OK
@@ -11,7 +12,7 @@ BUG: Sessões.
 ---
 
 2) Ano Letivo;
-- NOVO: Marcar/Sinalizar meses com mais de 5 semanas, exemplo Maio/2027, esses meses são atipicos;
+- NOVO: Marcar/Sinalizar meses com mais de 5 semanas, exemplo Maio/2027, esses meses são atipicos é o planejamento fica fora do padrão;
 - OK
 ---
 
@@ -20,7 +21,7 @@ BUG: Sessões.
 ---
 
 4) Unidades;
-- NOVO: Cadastro dos horários de funciononamento da unidade, segunda a sexta (geralmente os cursos ofertados são: Manhã (08:00 - 12:00hs), Tarde (13:30 - 17:30hs) e Noite (19:00 - 22:30hs)) sábado (geralmente os cursos ofertados são: Manhã (08:00 - 12:00hs), não ofertamos mais cursos no perío da tarde, mais deixar essa opção, pois pode voltar no próximo ano, no período da tarde é: 13:30 - 17:30hs).
+- NOVO: Cadastro dos horários de funciononamento da unidade, segunda a sexta (geralmente os cursos ofertados são de: Manhã (08:00 - 12:00hs), Tarde (13:30 - 17:30hs) e Noite (19:00 - 22:30hs)) sábado (geralmente os cursos ofertados são de: Manhã (08:00 - 12:00hs), não ofertamos mais cursos no período da tarde, mais deixar essa opção, pois pode voltar no próximo ano de 2027 essa oferta, no período da tarde é: 13:30 - 17:30hs), unidade começa a funcionar as: 08:00 até 22:30hs de segunda a sexta, sábado das: 08:00 até 12:00hs.
 - OK.
 ---
 
@@ -29,6 +30,8 @@ BUG: Sessões.
 ---
 
 6) Docentes e Equipe;
+- NOVO: Nova regra do 5x2 (Cinco dias trabalhando, dois dias descansando, não horas trabalhadas), essa regra fez mudar o conceito do planejamento, abrindo possibilidade de horários flexiveis, como por exemplo essa escala de trabalho: Segunda-Feira: 13:30hs até 17:30hs, Terça-Feira: 18:30 até 22:30, Quarta-Feira: 13:30hs até 22:30hs, etc... agora temos escalas flexíveis, a lógica é sempre ter uma diferente de 11:30hs (maior de 11hs) de uma saída e uma nova entrada, devido as regras do CLT, com isso o docente pode está no três período só que com horários e cargas horárias diferentes, quando temos dois horários (Manhã/Tarde - entrada: 08:00 até 17:30hs ou Tarde/Noite: entrada 13:30 até 22:30hs temos 01:30hs de almoço, um período único não tem almoço/janta).
+- NOVO: Trabalhando com Docentes CLT, PJ (Pessoa Júridica) e PF (Pessoa Física), geralmente PJ e PF são contratos de trabalho com ínicio e fim, o contrato não é longo para não criar vínculo, existe duas regras básicas: Carência, se um PJ ou PF for contratado, ele vai iniciar e terminar a turma no período de contrato, não pode extender gerando um alertar para a coordenação sobre esse detalhe, ele depois tem um período de carência para poder voltar, geralmente de 3 a 4 meses ou períodos diferentes conforme contrato, ele depois pode virar CLT, os PJ e PF geralmente são alocados em Cursos Livres não em Cursos Técnicos pois tem longas durações.
 - OK
 ---
 
@@ -41,7 +44,7 @@ BUG: Sessões.
 ---
 
 9) Alunos;
-- BUG: Campo frequência aparecendo null% e no final da listagem da UC com null, fazer o tratamento de erro;
+- BUG: debaixo de Frequências e faltas em cima de Histórico de situação, no meio ainda está aparecendo null
 - OK
 ---
 
@@ -50,16 +53,10 @@ BUG: Sessões.
 ---
 
 11) Inventário;
-- NOVO: Criar opção de duplicar o lançamento, por exemplo, no Lab45 temos 31 computadores igual, mudando apenas o número do patrimonio e sua localização, com isso facilita o lançamento de vários computadores ou dispositivos no mesmo lab, isso acontece com Switch, Routers, etc.
-- NOVO: Criar a opção de adicionar o Upload da Foto do equipmento para facilitar o entendimento do hardware.
 - OK
 ---
 
 12) Estoque de Materiais
-- NOVO: Criar campo para fazer o Upload da Foto do produto para facilitar o entendimento dos materiais e qual material temos em estoque;
-- NOVO: Criar campo para deixar um link de referência do material para futuras compras;
-- NOVO: Criar possibilidade de cancelar as compras ou solicitações (erros no procedimento);
-- NOVO: Criar possibilidade de editar a compra ou solicitação (erros no procedimento).
 - OK
 ---
 
@@ -76,7 +73,6 @@ BUG: Sessões.
 ---
 
 16) Mensagens;
-- BUG: Quando clicar no ícone de mensagem levar para a opção Entrada, tratativa de erro abaixo da mensagem, em cima do botão Responder tem o valor null aparecendo.
 - OK
 ---
 
@@ -97,7 +93,7 @@ BUG: Sessões.
 ---
 
 21) Listas Personalizadas;
-- Adicionar mais opções somente se necessário em relação aos novos cadastros;
+- OBSERVAÇÃO: Adicionar mais opções somente se necessário em relação aos novos recursos e cadastros;
 - OK
 ---
 
@@ -110,8 +106,8 @@ BUG: Sessões.
 ---
 
 24) Documentação;
-- Evoluir na documentação dos procedimentos de como usar as opções para facilitar todos os apoiadores do sistema;
-- Adicionar campos de ajuda, exemplo ícone do lado do campo quando ele for complexo ou fora dos padrões (dificil de entender para leigos ou até profissionais que já trabalha a bastante tempo), criando uma mini janela de ajuda/explicação do que ele precisa fazer, verificar os campos que são obrigatórios com *, o conceito de exemplo embaixo dos campos está perfeito.
+- OBSERVAÇÃO: Continuar na evoluação continua da documentação
+- OK
 ---
 
 25) Meu Perfil;
