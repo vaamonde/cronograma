@@ -1,54 +1,50 @@
-# Sistema de Cronogramas de Aulas - v1.7.0
+# Sistema de Cronogramas de Aulas - v2.0.0
 
-Login por unidade e os cadastros de Ano Letivo, Unidades, Feriados/Emendas, Docentes e Equipe (com grupos, permissões e férias) e Salas/Laboratórios.
+Gestão dos cronogramas de aulas dos cursos técnicos e livres: Ano Letivo, Unidades, Feriados, Docentes e Equipe, Cursos e UCs, Turmas, Alunos, Aulas e Agenda, Relatórios, Painel, Alertas, Inventário e Estoque.
 
-## Requisitos do Sistema (já instalados no servidor)
-- Ubuntu Server 26.04.x LTS;
-- Node.js >= 26.15, instalado para todo o sistema;
-- MySQL Server >= 8.4, com um banco de dados **vazio** e um usuário com permissão nele.
+Há **três formas de instalar**. Escolha uma:
 
-## Criando o Banco de Dados do Cronograma no MySQL Server
+| Forma | Quando usar |
+|---|---|
+| [1. Instalação automática (script)](#1-instalação-automática-com-o-script) | Servidor Ubuntu com Node.js e MySQL já instalados (o caminho mais curto) |
+| [2. Instalação manual (passo a passo)](#2-instalação-manual-passo-a-passo) | Quando quiser entender e executar cada passo, ou o script não puder ser usado |
+| [3. Instalação com Docker](#3-instalação-com-docker) | Quando preferir contêineres: o MySQL e o sistema sobem juntos, sem instalar Node.js nem MySQL no servidor |
+
+## Requisitos
+- **Formas 1 e 2**: Ubuntu Server 26.04 LTS, Node.js >= 26.15 instalado para todo o sistema (não use `nvm` em pasta de usuário), MySQL Server >= 8.4 e Git.
+- **Forma 3**: apenas Docker Engine com o plugin Docker Compose e Git.
+- Porta padrão do sistema: **20000** (HTTP).
+
+## Criando o banco de dados no MySQL (formas 1 e 2)
 
 ```bash
-#Acessando o Banco de Dados do MySQL
+# Acessando o MySQL
 sudo mysql -u root -p
 ```
 ```sql
--- Criando o Banco de Dados do Cronograma
+-- Banco de dados do Cronograma
 CREATE DATABASE cronograma CHARACTER SET utf8mb4;
 
--- Criando o usuário e senha de acesso ao Banco de Dados Cronograma
+-- Usuário e senha de acesso (troque a senha)
 CREATE USER 'cronograma' IDENTIFIED WITH caching_sha2_password BY 'cronograma';
 
--- Aplicando as Permissões do Usuário no Banco de Dados Cronograma
+-- Permissões somente no banco do Cronograma
 GRANT USAGE ON *.* TO 'cronograma';
-GRANT ALL PRIVILEGES ON wordpress.* TO 'cronograma';
+GRANT ALL PRIVILEGES ON cronograma.* TO 'cronograma';
 FLUSH PRIVILEGES;
 
--- Verificando o usuário criado no Banco de Dados MySQL
-SELECT user,host,authentication_string FROM mysql.user WHERE user='cronograma';
-
--- Visualizando os Banco de Dados do MySQL
+-- Conferindo
+SELECT user,host FROM mysql.user WHERE user='cronograma';
 SHOW DATABASES;
-
--- Usando o Banco de Dados de Cronograma
-USE cronograma;
 exit
 ```
 
-## Instalação do Cronograma no Ubuntu Server
+## 1. Instalação automática com o script
 
 ```bash
-#Acessando o diretório /opt (Options)
 cd /opt
-```
-```bash
-#Clonando o projeto do Github
 sudo git clone https://github.com/vaamonde/cronograma
-```
-```bash
-#Acessando e instalando o Cronograma no Ubuntu Server
-cd cronograma/
+cd cronograma
 sudo ./deploy/instalar.sh
 ```
 
@@ -60,7 +56,183 @@ O instalador pergunta somente (Enter aceita o padrão):
 | Nome do banco | `cronograma` |
 | Usuário do banco | `cronograma` |
 | Senha do usuário | `cronograma` |
----
+
+Ele instala as dependências, grava o `.env`, cria as tabelas, cria o usuário de sistema `cronograma` e registra o serviço `systemd`. Para atualizar depois: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz o backup do banco antes).
+
+## 2. Instalação manual (passo a passo)
+
+Os passos abaixo fazem, um a um, o que o script faz. Execute em um Ubuntu Server 26.04 limpo.
+
+**Passo 1 - Atualizar o sistema e instalar as ferramentas**
+```bash
+sudo apt update && sudo apt -y upgrade
+sudo apt -y install git curl ca-certificates mysql-server
+```
+
+**Passo 2 - Instalar o Node.js (versão 26.15 ou maior) para todo o sistema**
+
+Use o método oficial de sua preferência (pacote do repositório NodeSource, binário oficial em `/usr/local` ou o pacote da sua organização). Exemplo com NodeSource (confirme a versão no site https://nodejs.org):
+```bash
+curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
+sudo apt -y install nodejs
+node -v      # precisa mostrar v26.15.0 ou maior
+npm -v
+```
+Confirme que o `node` está fora de `/home` e `/root`: `readlink -f $(command -v node)`.
+
+**Passo 3 - Criar o banco e o usuário no MySQL**
+
+Execute os comandos da seção "Criando o banco de dados no MySQL" acima (use uma senha forte no lugar de `cronograma`).
+
+**Passo 4 - Baixar o sistema**
+```bash
+cd /opt
+sudo git clone https://github.com/vaamonde/cronograma
+cd /opt/cronograma
+```
+O sistema precisa ficar em `/opt/cronograma` (o serviço `systemd` aponta para esse caminho).
+
+**Passo 5 - Instalar as dependências (sem pacotes de desenvolvimento)**
+```bash
+sudo npm ci --omit=dev --ignore-scripts
+```
+
+**Passo 6 - Criar o arquivo de configuração `.env`**
+```bash
+sudo cp .env.example .env
+sudo nano .env
+```
+Ajuste, no mínimo, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` e `DB_NAME`, e confira `UPLOAD_DIR=/opt/cronograma/uploads`. Outras opções:
+
+| Variável | Para que serve | Padrão |
+|---|---|---|
+| `PORTA` | Porta do sistema | `20000` |
+| `HOST` | Endereço em que escuta (`127.0.0.1` quando houver proxy HTTPS) | `0.0.0.0` |
+| `COOKIE_SECURE` | `true` somente com HTTPS na frente | `false` |
+| `SESSAO_HORAS` | Duração máxima de uma sessão | `10` |
+| `SESSAO_OCIOSA_MIN` | Encerra a sessão após N minutos sem uso (5 a 480) | `30` |
+| `CONSULTAS_EXTERNAS` | Consulta de CEP e CNPJ (precisa de internet) | `true` |
+
+**Passo 7 - Criar as tabelas (pode repetir sem medo: não apaga dados)**
+```bash
+sudo node --env-file=.env scripts/init-db.js
+```
+Deve terminar com `Banco pronto.`
+
+**Passo 8 - Testar antes de criar o serviço**
+```bash
+sudo node --env-file=.env src/server.js
+```
+Abra `http://IP-DO-SERVIDOR:20000`; para parar, use `Ctrl+C`.
+
+**Passo 9 - Criar o usuário de sistema e ajustar as permissões**
+```bash
+sudo useradd --system --home /opt/cronograma --shell /usr/sbin/nologin cronograma
+sudo mkdir -p /opt/cronograma/uploads
+sudo chown root:cronograma /opt/cronograma/.env && sudo chmod 640 /opt/cronograma/.env
+sudo chown -R cronograma:cronograma /opt/cronograma/uploads && sudo chmod 750 /opt/cronograma/uploads
+```
+
+**Passo 10 - Registrar e iniciar o serviço systemd**
+```bash
+NODE="$(readlink -f "$(command -v node)")"
+sudo sh -c "sed 's#__NODE__#$NODE#' /opt/cronograma/deploy/cronograma.service > /etc/systemd/system/cronograma.service"
+sudo systemctl daemon-reload
+sudo systemctl enable --now cronograma
+systemctl status cronograma --no-pager
+```
+
+**Passo 11 - Liberar a porta no firewall (se o UFW estiver ativo)**
+```bash
+sudo ufw allow 20000/tcp
+```
+
+**Passo 12 - Primeiro acesso**: veja a seção "Primeiro acesso" abaixo.
+
+**Atualizar uma instalação manual**
+```bash
+sudo /opt/cronograma/deploy/backup.sh                 # backup do banco e dos arquivos
+sudo git -C /opt/cronograma pull
+cd /opt/cronograma && sudo npm ci --omit=dev --ignore-scripts
+sudo node --env-file=.env scripts/init-db.js           # atualiza as tabelas sem apagar dados
+sudo systemctl restart cronograma
+```
+
+**Backup automático diário (opcional)**: `sudo crontab -e` e acrescente `30 2 * * * /opt/cronograma/deploy/backup.sh`.
+
+## 3. Instalação com Docker
+
+O `docker-compose.yml` sobe dois contêineres: **db** (MySQL 8.4, sem porta exposta na rede) e **app** (o Cronograma, porta 20000). Os dados ficam em dois volumes (`cronograma_dados-mysql` e `cronograma_arquivos`), que sobrevivem a atualizações e reinícios.
+
+**Passo 1 - Instalar o Docker Engine e o plugin Compose** (Ubuntu): siga o guia oficial https://docs.docker.com/engine/install/ubuntu/ e confira:
+```bash
+docker --version
+docker compose version
+```
+
+**Passo 2 - Baixar o sistema**
+```bash
+cd /opt
+sudo git clone https://github.com/vaamonde/cronograma
+cd /opt/cronograma
+```
+
+**Passo 3 - Criar o arquivo `.env` do Docker e trocar as senhas**
+```bash
+sudo cp .env.docker.example .env
+sudo nano .env      # MYSQL_ROOT_PASSWORD e DB_PASSWORD obrigatórios
+sudo chmod 600 .env
+```
+
+**Passo 4 - Construir a imagem e subir**
+```bash
+sudo docker compose up -d --build
+```
+Na primeira vez o MySQL leva alguns segundos; o sistema espera o banco ficar pronto, cria as tabelas e inicia sozinho.
+
+**Passo 5 - Conferir**
+```bash
+sudo docker compose ps                    # db e app devem estar "healthy"/"running"
+sudo docker compose logs -f app           # Ctrl+C para sair
+```
+Acesse `http://IP-DO-SERVIDOR:20000` e faça o primeiro acesso (seção abaixo).
+
+**Comandos do dia a dia**
+| Tarefa | Comando |
+|---|---|
+| Parar / iniciar | `sudo docker compose stop` / `sudo docker compose start` |
+| Ver o log | `sudo docker compose logs -f app` |
+| Recuperar a senha do admin | `sudo docker compose exec app node scripts/redefinir-senha.js admin` |
+| Entrar no MySQL | `sudo docker compose exec db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'` |
+| Remover os contêineres (os dados ficam) | `sudo docker compose down` |
+| Remover tudo, **inclusive os dados** | `sudo docker compose down -v` (irreversível) |
+
+**Atualizar a versão**
+```bash
+cd /opt/cronograma
+# 1) backup (veja abaixo)
+sudo git pull
+sudo docker compose up -d --build        # reconstrói a imagem; as tabelas são atualizadas na partida
+```
+
+**Backup e restauração**
+```bash
+# Banco de dados
+sudo docker compose exec -T db sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --no-tablespaces --default-character-set=utf8mb4 "$MYSQL_DATABASE"' | gzip > banco_$(date +%F).sql.gz
+# Arquivos enviados (fotos, plantas, PDFs)
+sudo docker run --rm -v cronograma_arquivos:/dados -v "$PWD":/backup alpine tar czf /backup/uploads_$(date +%F).tar.gz -C /dados .
+
+# Restaurar o banco (em um sistema recém-criado)
+gunzip -c banco_AAAA-MM-DD.sql.gz | sudo docker compose exec -T db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+# Restaurar os arquivos
+sudo docker run --rm -v cronograma_arquivos:/dados -v "$PWD":/backup alpine sh -c 'cd /dados && tar xzf /backup/uploads_AAAA-MM-DD.tar.gz'
+sudo docker compose restart app
+```
+Os backups têm dados pessoais (LGPD): guarde-os com permissão restrita.
+
+**HTTPS**: coloque Nginx/Apache (ou outro proxy) na frente, aponte para `127.0.0.1:20000` e use `COOKIE_SECURE=true` no `.env`. Para publicar apenas no próprio servidor, troque a linha `ports` do `docker-compose.yml` para `"127.0.0.1:20000:20000"`.
+
+**Mudar de systemd para Docker** (ou o contrário): faça o backup do banco e dos arquivos na instalação atual, instale a outra forma e restaure os dois no destino.
 
 ## Primeiro acesso ao Sistema de Cronograma
 1. Abra `http://IP-DO-SERVIDOR:20000` e entre com **admin** / **admin**.
@@ -78,7 +250,7 @@ Faça isso **logo após instalar**: até a troca, qualquer pessoa na rede pode e
 
 O `admin` só pode ser bloqueado ou desativado por outro administrador geral.
 
-## Operação
+## Operação (instalação com systemd)
 | Tarefa | Comando |
 |---|---|
 | Ver o serviço | `systemctl status cronograma` |
@@ -106,14 +278,14 @@ O `admin` só pode ser bloqueado ou desativado por outro administrador geral.
     db/         schema.sql
     scripts/    configuração, criação das tabelas e recuperação de senha
     deploy/     instalação, serviço systemd e backup
+    docker/     entrada do contêiner (Dockerfile e docker-compose.yml ficam na raiz)
 
 ## Testes
     npm test                      # regras de calendário e CNPJ
     TESTE_DB=1 npm test           # inclui a API (usa o banco do .env; SOMENTE banco de testes vazio)
 
 ## Próximas etapas sugeridas
-- v1.1 Cursos, UCs, conteúdos e indicadores (importação de PC/PO) · v1.2 Turmas e alunos ·
-- v1.4 Aulas (entregue) · v1.5 Relatórios, Painel e Alertas (entregue) · próximo: controle de faltas, Inventário e API · v2.0 2FA/TOTP, perfil personalizável, inventário por sala e containers.
+- 2FA/TOTP, perfil personalizável, inventário por sala, API de integrações. O Relatório 05 será tratado em outro projeto.
 
 ## Versão 1.1 - Cursos, UCs, Conteúdos e Indicadores
 
@@ -216,3 +388,15 @@ Menu **Cursos e UCs**. Ordem de cadastro: Curso > Saídas intermediárias > UCs 
 - Pequeno ajuste: `/favicon.ico` não gera mais erro 404 no console.
 - **Adiado para a 2.0.0 (itens "Novo" do checklist)**: meses com mais de 5 semanas no Ano Letivo, horários de funcionamento da Unidade, escala 5x2 flexível com intervalo mínimo de 11 h, e contratos CLT/PJ/PF dos docentes.
 - Atualizar: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (o banco recebe a coluna nova automaticamente). Para mudar o tempo, acrescente `SESSAO_OCIOSA_MIN=20` (por exemplo) ao `/opt/cronograma/.env` e reinicie o serviço.
+
+## Versão 2.0 - Escala 5x2, horários da unidade, contratos e meses atípicos (Etapa11)
+
+Itens "Novo" do checklist.
+
+- **Ano Letivo**: meses com **mais de 5 semanas** (segunda a domingo que tocam o mês, como na planilha) ficam marcados como **Atípico**, com aviso na tela e no Painel (ex.: Maio/2027).
+- **Unidades > Horários de funcionamento**: segunda a sexta (unidade aberta 08:00-22:30; manhã 08:00-12:00, tarde 13:30-17:30, noite 19:00-22:30) e sábado (aberta 08:00-12:00; manhã; tarde opcional, desligada por padrão). Cada período pode ser ligado/desligado e ajustado; o sistema confere se cabe no funcionamento e se os períodos não se sobrepõem.
+- **Docentes > Escala semanal 5x2**: entrada e saída em cada dia, horários livres. Regras: no máximo **5 dias trabalhados** por semana; mínimo de **11 h** entre a saída de um dia e a entrada do seguinte; jornada com dois períodos (manhã+tarde ou tarde+noite) desconta **1h30** de almoço/janta, período único não tem intervalo; a escala precisa caber no funcionamento da unidade. As horas líquidas por dia alimentam o 70/30 e os alertas existentes. Jornadas antigas (só horas) continuam valendo até a escala ser preenchida.
+- **Agenda**: aula fora do horário de entrada/saída do docente naquele dia gera aviso de "Fora da escala" (nunca bloqueia).
+- **Docentes > Contratos (CLT, PJ e PF)**: histórico por pessoa. PJ e PF têm início e término obrigatórios e **carência** (padrão 3 meses; ajustável) antes de um novo contrato PJ/PF; virar CLT não exige carência; contratos não podem se sobrepor. Aula fora do período do contrato avisa na agenda e gera **alerta para a coordenação** (também 30 dias antes do fim do contrato). A lista de docentes mostra o vínculo atual.
+- Atualizar: backup, `git pull` e `deploy/instalar.sh` (ou `docker compose up -d --build`). As tabelas novas são criadas sozinhas.
+- Novidade de instalação: procedimentos **manuais** passo a passo e instalação com **Docker** (veja o início deste arquivo).

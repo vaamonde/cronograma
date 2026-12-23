@@ -1,0 +1,56 @@
+# Cronograma + MySQL 8.4 em contêineres.
+#   cp .env.docker.example .env   (edite as senhas)
+#   docker compose up -d --build
+# Acesso: http://IP-DO-SERVIDOR:20000   (usuário admin, senha admin: troque no primeiro acesso)
+name: cronograma
+services:
+  db:
+    image: mysql:8.4
+    container_name: cronograma-db
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Defina MYSQL_ROOT_PASSWORD no arquivo .env}
+      MYSQL_DATABASE: ${DB_NAME:-cronograma}
+      MYSQL_USER: ${DB_USER:-cronograma}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no arquivo .env}
+      TZ: America/Sao_Paulo
+    volumes:
+      - dados-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    # O banco não é publicado na rede: só o contêiner do sistema acessa
+
+  app:
+    build: .
+    image: cronograma:latest
+    container_name: cronograma-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORTA: 20000
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-cronograma}
+      DB_USER: ${DB_USER:-cronograma}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_SSL: "false"          # rede interna do Docker
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SESSAO_HORAS: ${SESSAO_HORAS:-10}
+      SESSAO_OCIOSA_MIN: ${SESSAO_OCIOSA_MIN:-30}
+      CONSULTAS_EXTERNAS: ${CONSULTAS_EXTERNAS:-true}
+      TZ: America/Sao_Paulo
+    ports:
+      - "${PORTA_PUBLICA:-20000}:20000"
+    volumes:
+      - arquivos:/data/uploads
+
+volumes:
+  dados-mysql:
+  arquivos:

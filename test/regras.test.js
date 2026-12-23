@@ -11,6 +11,9 @@ test('calendário 2026 confere com a planilha (referência)', () => {
   assert.deepStrictEqual(m.map((x) => x.totalDias), [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
   assert.deepStrictEqual(m.map((x) => x.diasSemana), [22, 20, 22, 22, 21, 22, 23, 21, 22, 22, 21, 23]);
   assert.deepStrictEqual(m.map((x) => x.semanas), [5, 5, 6, 5, 5, 5, 5, 6, 5, 5, 6, 5]);
+  // meses com mais de 5 semanas são atípicos (Março, Agosto e Novembro de 2026; Maio de 2027)
+  assert.deepStrictEqual(m.filter((x) => x.atipico).map((x) => x.nome), ['Março', 'Agosto', 'Novembro']);
+  assert.deepStrictEqual(resumoAno(2027, []).filter((x) => x.atipico).map((x) => x.nome), ['Maio', 'Agosto']);
   // J da planilha (cronograma da manhã)
   assert.deepStrictEqual(m.map((x) => x.uteis['Manhã']), [5, 16, 22, 19, 20, 20, 11, 21, 21, 21, 19, 4]);
 });
@@ -54,4 +57,26 @@ test('carga horária: dias, faltas e correquisitos', () => {
   assert.strictEqual(normalizarCorrequisito('1-4, 9', 10), '1,2,3,4,9');
   assert.strictEqual(normalizarCorrequisito('4', 4), null);
   assert.strictEqual(formatarCorrequisito('9,10,11'), '9, 10 e 11');
+});
+
+test('escala 5x2: horas líquidas, almoço só com dois períodos e descanso mínimo de 11 h', () => {
+  const E = require('../src/lib/escala');
+  assert.deepStrictEqual([E.horasLiquidas('13:30', '17:30'), E.horasLiquidas('08:00', '17:30'), E.horasLiquidas('13:30', '22:30')], [4, 8, 7.5]);
+  const ok = E.validarEscala({ 1: { entrada: '13:30', saida: '17:30' }, 2: { entrada: '18:30', saida: '22:30' }, 3: { entrada: '13:30', saida: '22:30' } }, E.PADRAO);
+  assert.deepStrictEqual(ok.erros, []);
+  assert.ok(E.validarEscala({ 3: { entrada: '13:30', saida: '22:30' }, 4: { entrada: '08:00', saida: '12:00' } }).erros[0].includes('9,5 h'));
+  const seis = Object.fromEntries([1, 2, 3, 4, 5, 6].map((d) => [d, { entrada: '08:00', saida: '12:00' }]));
+  assert.ok(E.validarEscala(seis).erros.some((e) => e.includes('5x2')));
+  assert.ok(E.validarEscala({ 6: { entrada: '08:00', saida: '17:30' } }, E.PADRAO).erros.some((e) => e.includes('fora do funcionamento')));
+});
+
+test('contratos: PJ/PF têm término, carência e sem sobreposição; CLT não tem carência', () => {
+  const E = require('../src/lib/escala');
+  const antigo = { id: 1, vinculo: 'PJ', inicio: '2026-08-01', fim: '2026-12-20', carencia_meses: 4 };
+  assert.ok(E.validarContrato({ vinculo: 'PJ', inicio: '2027-02-01', fim: '2027-06-30' }, [antigo])[0].includes('20/04/2027'));
+  assert.deepStrictEqual(E.validarContrato({ vinculo: 'PJ', inicio: '2027-04-20', fim: '2027-06-30' }, [antigo]), []);
+  assert.deepStrictEqual(E.validarContrato({ vinculo: 'CLT', inicio: '2027-01-10' }, [antigo]), []);
+  assert.ok(E.validarContrato({ vinculo: 'PF', inicio: '2027-01-10' }, []).some((e) => e.includes('término')));
+  assert.ok(E.validarContrato({ vinculo: 'CLT', inicio: '2026-12-01' }, [antigo])[0].includes('sobrepõe'));
+  assert.strictEqual(E.somarMeses('2026-11-30', 3), '2027-02-28');
 });

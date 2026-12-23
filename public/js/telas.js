@@ -2,6 +2,7 @@ import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
 import { campos, ler, texto } from './form.js';
 import { lista } from './lista.js';
 import { blocoArquivosSala } from './arquivos.js';
+import { blocoHorarios } from './horarios.js';
 import { anoPadrao, fixadorAno } from './preferencias.js';
 
 export const ctx = { eu: null };
@@ -41,6 +42,7 @@ export function editar(nome, reg) {
       h('button', { class: 'btn btn-primary' }, 'Salvar'))));
   if (nome === 'unidades') ligarConsultas(form);
   if (nome === 'salas' && reg) form.append(blocoArquivosSala(reg, pode('salas', 2)));
+  if (nome === 'unidades' && reg) form.append(blocoHorarios(reg, pode('unidades', 2)));
   m = modal(`${reg ? 'Editar' : 'Novo'} - ${e.titulo}`, form, { largo: true });
 }
 
@@ -81,7 +83,7 @@ export async function anos(ano) {
   const { meses } = await api(`/anos/${atual}/resumo`);
   const reg = regs.find((r) => r.ano === atual);
   const cols = [
-    ['Mês', (m) => m.nome], ['Abrev.', (m) => m.abreviado], ['Início', (m) => dataBR(m.inicio)], ['Fim', (m) => dataBR(m.fim)],
+    ['Mês', (m) => (m.atipico ? h('span', {}, m.nome, ' ', h('span', { class: 'badge text-bg-warning', title: `${m.semanas} semanas: o planejamento fica fora do padrão de 5 semanas` }, 'Atípico')) : m.nome)], ['Abrev.', (m) => m.abreviado], ['Início', (m) => dataBR(m.inicio)], ['Fim', (m) => dataBR(m.fim)],
     ['Dias', (m) => m.totalDias], ['Seg-Sex', (m) => m.diasSemana], ['Semanas', (m) => m.semanas],
     ['Úteis manhã', (m) => m.uteis['Manhã']], ['Úteis tarde', (m) => m.uteis['Tarde']], ['Úteis noite', (m) => m.uteis['Noite']], ['Sábados', (m) => m.uteis['Sábado']],
   ];
@@ -100,8 +102,9 @@ export async function anos(ano) {
     reg?.ptu ? h('p', { class: 'pre' }, reg.ptu) : null,
     h('table', { class: 'table table-sm table-striped bg-white cartoes' },
       h('thead', {}, h('tr', {}, cols.map(([r]) => h('th', {}, r)))),
-      h('tbody', {}, meses.map((m) => h('tr', {}, cols.map(([r, f]) => h('td', { 'data-r': r }, f(m))))),
+      h('tbody', {}, meses.map((m) => h('tr', { class: m.atipico ? 'table-warning' : '' }, cols.map(([r, f]) => h('td', { 'data-r': r }, f(m))))),
         h('tr', { class: 'fw-bold' }, cols.map(([r, f], i) => h('td', { 'data-r': r }, i === 0 ? 'Total' : i < 4 ? '' : i === 6 ? '' : soma(f)))))),
+    meses.some((m) => m.atipico) ? h('p', { class: 'alert alert-warning py-2' }, icone('exclamation-triangle'), ` Meses atípicos (mais de 5 semanas de aula): ${meses.filter((m) => m.atipico).map((m) => `${m.nome} (${m.semanas} semanas)`).join(', ')}. O planejamento desses meses fica fora do padrão; confira o cronograma das turmas.`) : null,
     h('p', { class: 'small text-muted' }, 'Úteis: segunda a sexta, descontados Feriados, Emendas e Recesso da unidade (a unidade fica fechada; férias das turmas e dias sem aula de curso não entram, pois cursos livres começam antes do retorno das férias dos técnicos). Semanas: semanas de segunda a domingo que têm dias no mês.'));
 }
 

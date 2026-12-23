@@ -23,6 +23,16 @@ router.get('/painel', async (req, res) => {
   if (pode(u, 'anos', 1) && mes >= 9 && !await um('SELECT id FROM anos_letivos WHERE ano=?', [ano + 1])) {
     add('warning', `O ano letivo de ${ano + 1} ainda não foi cadastrado (PTU).`, 'anos');
   }
+  if (pode(u, 'anos', 1)) {
+    // Meses com mais de 5 semanas (segunda a domingo) fogem do padrão de planejamento: avisa do mês atual até o fim do ano seguinte
+    const { resumoAno } = require('../lib/calendario');
+    const hojeAnoMes = ano * 12 + mes - 1;
+    for (const a of [ano, ano + 1]) {
+      for (const m of resumoAno(a, []).filter((x) => x.atipico && a * 12 + x.mes - 1 >= hojeAnoMes && a * 12 + x.mes - 1 <= hojeAnoMes + 8)) {
+        add('info', `${m.nome}/${a} tem ${m.semanas} semanas: mês atípico, o planejamento fica fora do padrão.`, `anos/${a}`);
+      }
+    }
+  }
   if (pode(u, 'feriados', 1)) {
     for (const a of [ano, ...(mes >= 9 ? [ano + 1] : [])]) {
       if (!await n(`SELECT COUNT(*) n FROM feriados WHERE YEAR(data)=? AND tipo='Feriado' AND ${geral}`, [a, un])) {
@@ -43,6 +53,8 @@ router.get('/painel', async (req, res) => {
     const div = await q(`SELECT f.id, f.nome, f.ch_semanal, COALESCE(SUM(j.horas),0) soma FROM funcionarios f
       LEFT JOIN funcionario_jornada j ON j.funcionario_id=f.id ${equipe} AND f.perfil='Docente'
       GROUP BY f.id HAVING f.ch_semanal IS NULL OR ABS(soma - f.ch_semanal) > 0.01 ORDER BY f.nome LIMIT 10`, [un]);
+    const longos = await q(`SELECT f.id, f.nome, COUNT(*) dias FROM funcionarios f JOIN funcionario_jornada j ON j.funcionario_id=f.id ${equipe} GROUP BY f.id HAVING dias>5 ORDER BY f.nome LIMIT 10`, [un]);
+    longos.forEach((d) => add('warning', `${d.nome}: escala com ${d.dias} dias trabalhados; a regra 5x2 permite no máximo 5.`, `funcionarios/${d.id}`));
     div.forEach((d) => add('warning', d.ch_semanal === null ? `${d.nome}: carga horária semanal não informada.`
       : `${d.nome}: jornada diária soma ${d.soma}h, mas a carga semanal é ${d.ch_semanal}h.`, `funcionarios/${d.id}`));
   }

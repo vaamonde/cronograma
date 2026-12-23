@@ -741,3 +741,34 @@ CREATE TABLE IF NOT EXISTS curso_arquivos (
   UNIQUE (curso_id, tipo),
   FOREIGN KEY (curso_id) REFERENCES cursos(id) ON DELETE CASCADE
 );
+
+-- Escala flexível 5x2: entrada e saída por dia (1=Segunda ... 6=Sábado). As horas líquidas do dia ficam em funcionario_jornada.
+CREATE TABLE IF NOT EXISTS funcionario_escala (
+  funcionario_id INT NOT NULL, dia TINYINT NOT NULL, entrada TIME NOT NULL, saida TIME NOT NULL,
+  PRIMARY KEY (funcionario_id, dia),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
+-- Contratos CLT, PJ e PF (histórico). PJ/PF têm início e fim e carência antes de voltar.
+CREATE TABLE IF NOT EXISTS contratos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  funcionario_id INT NOT NULL,
+  vinculo ENUM('CLT','PJ','PF') NOT NULL,
+  inicio DATE NOT NULL, fim DATE NULL,
+  carencia_meses TINYINT NOT NULL DEFAULT 3,
+  observacao VARCHAR(255),
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (funcionario_id, inicio),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
+-- Horários de funcionamento da unidade (só o que for diferente do padrão precisa ser gravado)
+CREATE TABLE IF NOT EXISTS unidade_horarios (
+  unidade_id INT NOT NULL,
+  grupo ENUM('Semana','Sábado') NOT NULL,
+  periodo ENUM('Funcionamento','Manhã','Tarde','Noite') NOT NULL,
+  ativo TINYINT NOT NULL DEFAULT 1,
+  inicio TIME NOT NULL, fim TIME NOT NULL,
+  PRIMARY KEY (unidade_id, grupo, periodo),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+);

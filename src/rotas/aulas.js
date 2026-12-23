@@ -7,6 +7,8 @@ const { resolver, itens } = require('../lib/listas');
 const { diasPara } = require('../lib/carga');
 const L = require('../lib/aulas');
 const E = require('../entidades');
+const ESC = require('../lib/escala');
+const { horariosDaUnidade } = require('./horarios');
 
 const MAX_POR_TURMA = 1500;
 const nivel = (u) => u.permissoes?.aulas || 0;
@@ -54,6 +56,9 @@ async function conflitos(unidadeId, alvos, run = q) {
   const turmaIds = [...new Set(ativos.map((a) => a.turma_id))];
   const jornada = docIds.length ? await run('SELECT funcionario_id, dia, horas FROM funcionario_jornada WHERE funcionario_id IN (?)', [docIds]) : [];
   const docs = docIds.length ? await run('SELECT id, nome, turnos FROM funcionarios WHERE id IN (?)', [docIds]) : [];
+  const escalas = docIds.length ? await run('SELECT funcionario_id, dia, TIME_FORMAT(entrada, "%H:%i") entrada, TIME_FORMAT(saida, "%H:%i") saida FROM funcionario_escala WHERE funcionario_id IN (?)', [docIds]) : [];
+  const contratos = docIds.length ? await run('SELECT funcionario_id, vinculo, inicio, fim FROM contratos WHERE funcionario_id IN (?)', [docIds]) : [];
+  const horarios = await horariosDaUnidade(unidadeId, run);
   const ferias = docIds.length ? await run(`SELECT funcionario_id, inicio, fim FROM ferias WHERE funcionario_id IN (?) AND situacao='Aprovada' AND fim>=? AND inicio<=?`, [docIds, datas[0], datas[datas.length - 1]]) : [];
   const salas = salaIds.length ? await run('SELECT id, acronimo, capacidade_alunos, ativo FROM salas WHERE id IN (?)', [salaIds]) : [];
   const turmas = await run('SELECT id, codigo, dias_semana, data_inicio, periodo, unidade_id FROM turmas WHERE id IN (?)', [turmaIds]);
@@ -85,6 +90,19 @@ async function conflitos(unidadeId, alvos, run = q) {
       const jor = jornada.filter((j) => j.funcionario_id === a.docente_id);
       if (jor.length && dia >= 1 && !jor.some((j) => j.dia === dia)) add('warning', 'escala', `Fora da escala: ${dc?.nome} não trabalha ${L.NOMES[dia].toLowerCase()} (banco de horas).`);
       else if (jor.length && dia === 0) add('warning', 'escala', `Fora da escala: ${dc?.nome} em domingo.`);
+      // Escala flexível: o período da aula (horário da unidade) precisa caber na entrada e saída do docente naquele dia
+      const esc = escalas.find((x) => x.funcionario_id === a.docente_id && x.dia === dia);
+      const jan = presencial ? ESC.janelaPeriodo(horarios, dia, a.periodo) : null;
+      if (esc && jan) {
+        const ent = ESC.minutos(esc.entrada), sai = ESC.minutos(esc.saida);
+        if (jan.inicio < ent || jan.fim > sai) add('warning', 'escala', `Fora da escala: ${dc?.nome} trabalha ${L.NOMES[dia].toLowerCase()} das ${esc.entrada} às ${esc.saida} e a aula é ${a.periodo === 'Sábado' ? 'de sábado' : `da ${a.periodo.toLowerCase()}`} (${ESC.hhmm(jan.inicio)} às ${ESC.hhmm(jan.fim)}).`);
+      }
+      // Contratos: PJ/PF só lecionam dentro do período contratado
+      const meus = contratos.filter((x) => x.funcionario_id === a.docente_id);
+      if (meus.length && !meus.some((x) => x.inicio <= a.data && (!x.fim || x.fim >= a.data))) {
+        const ult = meus.filter((x) => x.fim && x.fim < a.data).sort((p, q2) => (p.fim < q2.fim ? 1 : -1))[0];
+        add('warning', 'contrato', ult ? `${dc?.nome}: o contrato ${ult.vinculo} terminou em ${ult.fim.split('-').reverse().join('/')} e a aula é depois disso.` : `${dc?.nome}: a aula é antes do início do contrato.`);
+      }
       const turnos = String(dc?.turnos || '').split(',').filter(Boolean);
       if (turnos.length && !turnos.includes(dia === 6 ? 'Sábado' : a.periodo)) add('warning', 'escala', `Fora da escala: ${dc?.nome} não atua no turno ${dia === 6 ? 'Sábado' : a.periodo}.`);
       const fe = ferias.find((f) => f.funcionario_id === a.docente_id && f.inicio <= a.data && f.fim >= a.data);

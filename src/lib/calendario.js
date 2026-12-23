@@ -1,12 +1,13 @@
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const PERIODOS = ['Manhã', 'Tarde', 'Noite', 'Sábado'];
+const SEMANAS_NORMAIS = 5;
 const iso = (d) => d.toISOString().slice(0, 10);
 
 /**
  * Resumo mensal do ano letivo.
  * feriados: [{ data:'AAAA-MM-DD', periodos:'Manhã,Tarde' }]
  * Úteis = segunda a sexta sem bloqueio no período. Sábado é contado à parte.
- * Semanas = semanas (segunda a domingo) tocadas pelo mês.
+ * Semanas = semanas (segunda a domingo) tocadas pelo mês, como na planilha de planejamento. Mais de 5 = mês atípico.
  */
 function resumoAno(ano, feriados = []) {
   const bloqueio = new Map();
@@ -35,6 +36,7 @@ function resumoAno(ano, feriados = []) {
       } else if (s === 6 && !b?.has('Sábado')) r.uteis['Sábado']++;
     }
     r.semanas = semanas.size;
+    r.atipico = r.semanas > SEMANAS_NORMAIS; // 6 semanas: o mês começa no fim de uma semana e termina no começo de outra
     return r;
   });
 }

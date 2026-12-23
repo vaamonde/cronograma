@@ -1195,6 +1195,83 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.ok(/inatividade/.test((await exp.json()).erro));
       assert.strictEqual((await get('/api/eu')).status, 401); // continua negado
     });
+
+    await t.test('Etapa11: horários da unidade, escala 5x2, contratos CLT/PJ/PF e meses atípicos', async () => {
+      // meses com mais de 5 semanas aparecem marcados no Ano Letivo
+      const meses = (await admin('GET', '/api/anos/2027/resumo')).d.meses;
+      assert.deepStrictEqual(meses.filter((m) => m.atipico).map((m) => m.nome), ['Maio', 'Agosto']);
+      // horários de funcionamento: padrão, validação e gravação
+      const hr = (await admin('GET', `/api/unidades/${tit}/horarios`)).d.horarios;
+      assert.strictEqual(hr.length, 7);
+      const per = (g, p) => hr.find((x) => x.grupo === g && x.periodo === p);
+      assert.deepStrictEqual([per('Semana', 'Funcionamento').inicio, per('Semana', 'Funcionamento').fim, per('Semana', 'Noite').inicio, per('Sábado', 'Tarde').ativo], ['08:00', '22:30', '19:00', 0]);
+      const mudar = (f) => ({ horarios: hr.map((x) => f({ ...x })) });
+      const ruim = await admin('PUT', `/api/unidades/${tit}/horarios`, mudar((x) => (x.grupo === 'Sábado' && x.periodo === 'Tarde' ? { ...x, ativo: 1 } : x)));
+      assert.strictEqual(ruim.s, 400); // sábado à tarde fora do funcionamento (fecha 12:00)
+      assert.ok(/fora do funcionamento/.test(ruim.d.erro));
+      const boa = await admin('PUT', `/api/unidades/${tit}/horarios`, mudar((x) => (x.grupo === 'Sábado' && ['Tarde', 'Funcionamento'].includes(x.periodo) ? { ...x, ativo: 1, fim: '17:30' } : x)));
+      assert.strictEqual(boa.s, 200, JSON.stringify(boa.d));
+      assert.strictEqual(boa.d.horarios.find((x) => x.grupo === 'Sábado' && x.periodo === 'Tarde').ativo, 1);
+      assert.strictEqual((await admin('PUT', `/api/unidades/${tit}/horarios`, { horarios: hr.map((x) => (x.periodo === 'Manhã' && x.grupo === 'Semana' ? { ...x, inicio: '8h' } : x)) })).s, 400);
+      assert.strictEqual((await doc('PUT', `/api/unidades/${tit}/horarios`, mudar((x) => x))).s, 403);
+      assert.strictEqual((await admin('PUT', `/api/unidades/${tit}/horarios`, { horarios: hr })).s, 200); // volta ao padrão
+      // escala 5x2 flexível
+      const base0 = { nome: 'Docente Escala', perfil: 'Docente', tipo_ferias: 'Integral', ativo: true, unidades: [tit], ch_semanal: 15.5 };
+      const flex = { 1: { entrada: '13:30', saida: '17:30' }, 2: { entrada: '18:30', saida: '22:30' }, 3: { entrada: '13:30', saida: '22:30' } };
+      const cr = await admin('POST', '/api/funcionarios', { ...base0, escala: flex });
+      assert.strictEqual(cr.s, 201, JSON.stringify(cr.d));
+      const did = cr.d.id;
+      const ficha = (await admin('GET', `/api/funcionarios/${did}`)).d;
+      assert.deepStrictEqual([ficha.escala[3].entrada, Number(ficha.jornada[1]), Number(ficha.jornada[2]), Number(ficha.jornada[3])], ['13:30', 4, 4, 7.5]); // 1h30 de almoço só com dois períodos
+      const tenta = (escala) => admin('PUT', `/api/funcionarios/${did}`, { ...base0, escala });
+      const seis = Object.fromEntries([1, 2, 3, 4, 5, 6].map((d) => [d, { entrada: '08:00', saida: d === 6 ? '12:00' : '12:00' }]));
+      const r6 = await tenta(seis);
+      assert.strictEqual(r6.s, 400); assert.ok(/5x2/.test(r6.d.erro));
+      const r11 = await tenta({ 3: { entrada: '13:30', saida: '22:30' }, 4: { entrada: '08:00', saida: '12:00' } });
+      assert.strictEqual(r11.s, 400); assert.ok(/11 h/.test(r11.d.erro));
+      assert.strictEqual((await tenta({ 1: { entrada: '07:00', saida: '11:00' } })).s, 400); // antes da abertura da unidade
+      assert.strictEqual((await tenta({ 1: { entrada: '13:30', saida: '17:30' }, 2: { entrada: '13:30' } })).s, 400);
+      assert.strictEqual((await tenta({ 3: { entrada: '13:30', saida: '22:30' }, 4: { entrada: '13:30', saida: '17:30' } })).s, 200);
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${did}`, base0)).s, 200); // sem escala nem jornada: mantém a atual
+      assert.ok(Object.keys((await admin('GET', `/api/funcionarios/${did}`)).d.escala).length === 2);
+      assert.strictEqual((await admin('POST', '/api/funcionarios', { ...base0, nome: 'Seis Dias', jornada: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4 } })).s, 400);
+      // contratos CLT, PJ e PF
+      const ct = (corpo) => admin('POST', `/api/funcionarios/${did}/contratos`, corpo);
+      assert.strictEqual((await ct({ vinculo: 'PJ', inicio: '2030-01-01' })).s, 400); // PJ exige término
+      assert.strictEqual((await ct({ vinculo: 'XX', inicio: '2030-01-01' })).s, 400);
+      const pj = await ct({ vinculo: 'PJ', inicio: '2030-01-01', fim: '2030-03-31', carencia_meses: 3 });
+      assert.strictEqual(pj.s, 201, JSON.stringify(pj.d));
+      assert.strictEqual((await ct({ vinculo: 'PF', inicio: '2030-03-01', fim: '2030-04-30' })).s, 400); // sobreposição
+      const car = await ct({ vinculo: 'PJ', inicio: '2030-05-01', fim: '2030-08-31', carencia_meses: 3 });
+      assert.strictEqual(car.s, 400); assert.ok(/Carência/.test(car.d.erro)); // carência até 30/06/2030
+      const pj2 = await ct({ vinculo: 'PF', inicio: '2030-07-01', fim: '2030-09-30', carencia_meses: 4 });
+      assert.strictEqual(pj2.s, 201, JSON.stringify(pj2.d));
+      assert.strictEqual((await ct({ vinculo: 'CLT', inicio: '2030-10-01' })).s, 201); // virar CLT não exige carência
+      assert.strictEqual((await admin('PUT', `/api/contratos/${pj2.d.id}`, { vinculo: 'PF', inicio: '2030-07-01', fim: '2030-10-15', carencia_meses: 4 })).s, 400); // invade o CLT
+      const lista = (await admin('GET', '/api/funcionarios')).d;
+      assert.ok(['CLT', 'PJ', 'PF'].includes(lista.find((x) => x.id === did).vinculo));
+      assert.strictEqual((await doc('POST', `/api/funcionarios/${did}/contratos`, { vinculo: 'CLT', inicio: '2031-01-01' })).s, 403);
+      assert.strictEqual((await admin('POST', `/api/funcionarios/${did}/contratos`, { vinculo: 'CLT', inicio: '2031-02-30' })).s, 400);
+      // aula: fora da escala (período) e fora do contrato geram aviso, nunca bloqueiam
+      const turma = (await um("SELECT id FROM turmas WHERE codigo='TEI-11-2030'")).id;
+      const kid = (await admin('GET', `/api/turmas/${turma}/aulas`)).d.conteudos[0].id;
+      const salaId = (await um("SELECT id FROM salas WHERE acronimo='LAB13A' AND unidade_id=?", [tit])).id;
+      // 2030-12-03 é terça: o docente trabalha 18:30-22:30 em outra escala; aqui só quarta (13:30-22:30) e quinta (13:30-17:30)
+      const dentro = await admin('POST', `/api/turmas/${turma}/aulas`, { data: '2030-12-04', tipo: 'Aula', conteudo_id: kid, docente_id: did, sala_id: salaId });
+      assert.strictEqual(dentro.s, 201);
+      assert.ok(dentro.d.avisos.some((a) => a.tipo === 'escala' && /13:30 às 22:30/.test(a.texto) && /manhã/.test(a.texto)), JSON.stringify(dentro.d.avisos)); // turma da manhã, docente só à tarde
+      assert.ok(!dentro.d.avisos.some((a) => a.tipo === 'contrato')); // o contrato CLT cobre dezembro
+      // docente só PJ (contrato até 31/03): aula em dezembro avisa e gera alerta para a coordenação
+      const did2 = (await admin('POST', '/api/funcionarios', { ...base0, nome: 'Docente PJ', escala: undefined })).d.id;
+      assert.strictEqual((await admin('POST', `/api/funcionarios/${did2}/contratos`, { vinculo: 'PJ', inicio: '2030-01-01', fim: '2030-03-31' })).s, 201);
+      const fora = await admin('POST', `/api/turmas/${turma}/aulas`, { data: '2030-12-05', tipo: 'Aula', conteudo_id: kid, docente_id: did2, sala_id: salaId });
+      assert.strictEqual(fora.s, 201);
+      assert.ok(fora.d.avisos.some((a) => a.tipo === 'contrato' && /terminou em 31\/03\/2030/.test(a.texto)), JSON.stringify(fora.d.avisos));
+      await admin('POST', '/api/alertas/verificar', {});
+      const al = await um('SELECT titulo, nivel FROM alertas WHERE chave=? AND resolvido=0', [`contrato-fora:${did2}:${turma}`]);
+      assert.ok(al && al.nivel === 'danger' && /fora do período do contrato/.test(al.titulo), JSON.stringify(al));
+      assert.strictEqual((await admin('DELETE', `/api/contratos/${pj.d.id}`)).s, 200);
+    });
   } finally {
     srv.close();
     await pool.end();

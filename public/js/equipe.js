@@ -3,8 +3,8 @@ import { campos, ler, texto } from './form.js';
 import { lista } from './lista.js';
 import { ctx, pode } from './telas.js';
 import { blocoFormacoes, blocoCarga } from './formacoes.js';
+import { blocoEscala, blocoContratos } from './contratos.js';
 
-const DIAS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 const semFoto = () => h('i', { class: 'bi bi-person-circle fs-2 text-secondary', 'aria-hidden': 'true' });
 const foto = (arq, classe) => (arq ? h('img', { src: `/arquivos/fotos/${arq}`, alt: 'Foto', class: classe }) : semFoto());
@@ -17,6 +17,7 @@ export async function equipe(filtro) {
   const i = cols.findIndex((c) => c.chave === 'ativo');
   cols.splice(i, 1, { chave: 'situacao', rotulo: 'Situação', texto: (l) => l.situacao,
     no: (l) => h('span', { class: `badge text-bg-${{ Ativo: 'success', Bloqueado: 'warning', Desativado: 'secondary' }[l.situacao]}` }, l.situacao) });
+  cols.splice(2, 0, { chave: 'vinculo', rotulo: 'Vínculo', texto: (l) => l.vinculo, no: (l) => h('span', { class: `badge text-bg-${{ CLT: 'primary', PJ: 'info', PF: 'secondary' }[l.vinculo]}`, title: l.contrato_fim ? `Contrato até ${dataBR(l.contrato_fim)}` : '' }, l.vinculo) });
   cols[0].no = (l) => h('span', { class: 'd-inline-flex align-items-center gap-2' }, foto(l.foto, 'foto'), l.nome);
   return lista({ titulo: e.titulo, colunas: cols, linhas,
     novo: pode('funcionarios', 2) ? () => { window.location.hash = '#/funcionarios/novo'; } : null,
@@ -76,14 +77,14 @@ export async function funcionario(id) {
   const marcas = (nome, itens, marcados) => itens.map((i) => h('div', { class: 'form-check form-check-inline' },
     h('input', { type: 'checkbox', class: 'form-check-input', id: `${nome}${i.id}`, 'data-grupo': nome, value: i.id, checked: marcados.includes(i.id) }),
     h('label', { class: 'form-check-label', for: `${nome}${i.id}` }, i.nome)));
-  const soma = h('strong');
-  const somar = () => { soma.textContent = `${[...form.querySelectorAll('[data-dia]')].reduce((s, i) => s + Number(i.value || 0), 0)}h`; };
+  const escala = blocoEscala(f, pode('funcionarios', 2));
 
   const form = h('form', { onsubmit: tentar(async () => {
     const el = form.elements;
     const marcados = (n) => [...form.querySelectorAll(`[data-grupo="${n}"]:checked`)].map((i) => Number(i.value));
-    const body = { ...ler(form, e.campos), unidades: marcados('u'),
-      jornada: Object.fromEntries([...form.querySelectorAll('[data-dia]')].map((i) => [i.dataset.dia, i.value])) };
+    const body = { ...ler(form, e.campos), unidades: marcados('u') };
+    const esc = escala.ler();
+    if (esc !== undefined) body.escala = esc;
     if (verAcesso) {
       body.login = el.login.value; body.grupos = marcados('g');
       if (el.senha.value) body.senha = el.senha.value;
@@ -96,9 +97,7 @@ export async function funcionario(id) {
   }) },
   h('fieldset', { disabled: !pode('funcionarios', 2) },
     cartao('Dados cadastrais', campos(e.campos, f)),
-    cartao('Jornada (horas por dia)', h('div', { class: 'row g-2' }, DIAS.map((d, i) => h('label', { class: 'col-4 col-md-2' }, d,
-      h('input', { type: 'number', min: 0, max: 12, step: 0.5, class: 'form-control', 'data-dia': i + 1, value: f.jornada[i + 1] ?? '', oninput: () => somar() })))),
-      h('p', { class: 'mb-0 mt-2' }, 'Total na semana: ', soma)),
+    cartao('Escala semanal (5x2)', escala.no),
     cartao('Unidades em que atua', marcas('u', unidades, f.unidades)),
     verAcesso ? cartao('Acesso ao sistema', h('div', { class: 'row g-3' },
       h('label', { class: 'col-md-6' }, 'Login', h('input', { name: 'login', class: 'form-control', value: f.login || '', autocomplete: 'off', readonly: Boolean(f.sistema) })),
@@ -114,8 +113,6 @@ export async function funcionario(id) {
         await api(`/funcionarios/${id}`, { method: 'DELETE' }); aviso('Excluído.'); window.location.hash = '#/funcionarios';
       }) }, icone('trash'), ' Excluir') : null,
       h('button', { class: 'btn btn-primary' }, 'Salvar'))));
-  somar();
-
   return h('section', {},
     h('a', { href: '#/funcionarios', class: 'nao-imprime' }, icone('arrow-left'), ' Voltar'),
     h('div', { class: 'd-flex align-items-center gap-3 my-3' }, foto(f.foto, 'foto-g'),
@@ -123,6 +120,7 @@ export async function funcionario(id) {
     form,
     novo ? null : await blocoFormacoes(f.id, { edita: pode('funcionarios', 2) || f.id === ctx.eu.usuario.id }),
     novo ? null : await blocoCarga(f.id).catch(() => null),
+    novo ? null : blocoContratos(f, pode('funcionarios', 2), pode('funcionarios', 3)),
     novo ? null : cartao('Férias', tabelaFerias(f.ferias, { decidir: pode('funcionarios', 2), excluir: () => pode('funcionarios', 2) }), pode('funcionarios', 2) ? formFerias(f.id) : null));
 }
 

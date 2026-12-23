@@ -5,6 +5,7 @@ const auth = require('../auth');
 const { Erro, validar, dataValida } = require('../lib/validacao');
 const entidades = require('../entidades');
 const { resolver } = require('../lib/listas');
+const E = require('../lib/escala');
 const { exigir, pode, auditar } = auth;
 
 const DA_UNIDADE = 'EXISTS (SELECT 1 FROM funcionario_unidade x WHERE x.funcionario_id=f.id AND x.unidade_id=?)';
@@ -25,6 +26,8 @@ router.get('/funcionarios', async (req, res) => {
   const minhas = req.query.minhas === '1' ? ' AND EXISTS (SELECT 1 FROM funcionario_areas a1 JOIN funcionario_areas a2 ON a2.area=a1.area WHERE a1.funcionario_id=f.id AND a2.funcionario_id=?)' : '';
   res.json(await q(`SELECT f.id, f.nome, f.perfil, f.email, f.celular, f.ch_semanal, f.turnos, f.ativo, f.foto,
       (SELECT GROUP_CONCAT(a.area ORDER BY a.area SEPARATOR ', ') FROM funcionario_areas a WHERE a.funcionario_id=f.id) areas,
+      COALESCE((SELECT c.vinculo FROM contratos c WHERE c.funcionario_id=f.id ORDER BY (c.inicio<=CURDATE() AND (c.fim IS NULL OR c.fim>=CURDATE())) DESC, c.inicio DESC LIMIT 1), 'CLT') vinculo,
+      (SELECT c.fim FROM contratos c WHERE c.funcionario_id=f.id AND c.fim IS NOT NULL AND c.fim>=CURDATE() AND c.inicio<=CURDATE() ORDER BY c.fim LIMIT 1) contrato_fim,
       CASE WHEN f.ativo=0 THEN 'Desativado' WHEN f.bloqueado=1 THEN 'Bloqueado' ELSE 'Ativo' END situacao
     FROM funcionarios f WHERE (${DA_UNIDADE} OR (f.sistema=1 AND ?=1))${minhas} ORDER BY f.nome`, [req.u.unidade_id, req.u.todas_unidades, ...(minhas ? [req.u.id] : [])]));
 });
@@ -35,6 +38,8 @@ router.get('/funcionarios/:id', async (req, res) => {
   delete f.senha_hash;
   f.unidades = (await q('SELECT unidade_id FROM funcionario_unidade WHERE funcionario_id=?', [f.id])).map((x) => x.unidade_id);
   f.jornada = Object.fromEntries((await q('SELECT dia, horas FROM funcionario_jornada WHERE funcionario_id=?', [f.id])).map((x) => [x.dia, x.horas]));
+  f.escala = Object.fromEntries((await q('SELECT dia, TIME_FORMAT(entrada, "%H:%i") entrada, TIME_FORMAT(saida, "%H:%i") saida FROM funcionario_escala WHERE funcionario_id=?', [f.id])).map((x) => [x.dia, { entrada: x.entrada, saida: x.saida }]));
+  f.contratos = await q('SELECT id, vinculo, inicio, fim, carencia_meses, observacao FROM contratos WHERE funcionario_id=? ORDER BY inicio DESC', [f.id]);
   f.grupos = (await q('SELECT grupo_id FROM funcionario_grupo WHERE funcionario_id=?', [f.id])).map((x) => x.grupo_id);
   f.ferias = await q('SELECT * FROM ferias WHERE funcionario_id=? ORDER BY inicio DESC', [f.id]);
   f.areas = (await q('SELECT area FROM funcionario_areas WHERE funcionario_id=? ORDER BY area', [f.id])).map((x) => x.area).join(',');
@@ -54,8 +59,22 @@ async function salvar(req, atual) {
     if (dados.perfil !== 'Coordenador' && areasPedidas.length > 1) throw new Erro('Docentes e demais perfis pertencem a uma só área; coordenadores podem ter várias.');
   }
 
-  const jornada = [1, 2, 3, 4, 5, 6].map((dia) => [dia, Number(String(b.jornada?.[dia] || 0).replace(',', '.'))]).filter(([, h]) => h !== 0);
-  if (jornada.some(([, h]) => !(h > 0 && h <= 12))) throw new Erro('Horas por dia devem estar entre 0 e 12.');
+  // Escala 5x2 flexível: entrada e saída por dia (as horas líquidas são calculadas). A jornada só em horas (modelo antigo) continua aceita.
+  let jornada = null, escala = null;
+  if (b.escala !== undefined) {
+    // Os horários da unidade só valem para quem atua nela
+    const vinculado = !atual || await um('SELECT 1 x FROM funcionario_unidade WHERE funcionario_id=? AND unidade_id=?', [atual.id, req.u.unidade_id]);
+    const horarios = vinculado ? await require('./horarios').horariosDaUnidade(req.u.unidade_id) : null;
+    const r = E.validarEscala(b.escala || {}, horarios);
+    if (r.erros.length) throw new Erro(r.erros.join(' '));
+    escala = r.itens;
+    jornada = r.itens.map((i) => [i.dia, i.horas]);
+  } else if (b.jornada !== undefined) {
+    jornada = [1, 2, 3, 4, 5, 6].map((dia) => [dia, Number(String(b.jornada?.[dia] || 0).replace(',', '.'))]).filter(([, h]) => h !== 0);
+    if (jornada.some(([, h]) => !(h > 0 && h <= 12))) throw new Erro('Horas por dia devem estar entre 0 e 12.');
+    if (jornada.length > 5) throw new Erro(`Escala 5x2: são ${jornada.length} dias trabalhados; o máximo é 5, com 2 dias de descanso por semana.`);
+    escala = []; // jornada só em horas: não há horários de entrada e saída
+  }
 
   // Unidades: quem não é administrador geral só inclui/retira a própria unidade
   const antigas = atual ? (await q('SELECT unidade_id FROM funcionario_unidade WHERE funcionario_id=?', [atual.id])).map((x) => x.unidade_id) : [];
@@ -117,8 +136,12 @@ async function salvar(req, atual) {
     else id = (await tq('INSERT INTO funcionarios SET ?', [dados])).insertId;
     await tq('DELETE FROM funcionario_unidade WHERE funcionario_id=?', [id]);
     if (unidades.length) await tq('INSERT INTO funcionario_unidade VALUES ?', [unidades.map((u) => [id, u])]);
-    await tq('DELETE FROM funcionario_jornada WHERE funcionario_id=?', [id]);
-    if (jornada.length) await tq('INSERT INTO funcionario_jornada VALUES ?', [jornada.map(([d, h]) => [id, d, h])]);
+    if (jornada) {
+      await tq('DELETE FROM funcionario_jornada WHERE funcionario_id=?', [id]);
+      if (jornada.length) await tq('INSERT INTO funcionario_jornada VALUES ?', [jornada.map(([d, h]) => [id, d, h])]);
+      await tq('DELETE FROM funcionario_escala WHERE funcionario_id=?', [id]);
+      if (escala.length) await tq('INSERT INTO funcionario_escala (funcionario_id, dia, entrada, saida) VALUES ?', [escala.map((i) => [id, i.dia, i.entrada, i.saida])]);
+    }
     if (grupos) {
       await tq('DELETE FROM funcionario_grupo WHERE funcionario_id=?', [id]);
       if (grupos.length) await tq('INSERT INTO funcionario_grupo VALUES ?', [grupos.map((g) => [id, g])]);

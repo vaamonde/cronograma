@@ -180,8 +180,34 @@ async function candidatosDocencia(un) {
   return out;
 }
 
+// Contratos PJ/PF: contrato perto do fim e aulas fora do período contratado (a turma deve começar e terminar dentro do contrato)
+async function candidatosContratos(un) {
+  const out = [];
+  const add = (c) => out.push({ rota: null, modulo: 'aulas', docente_id: null, ...c });
+  const hoje = hojeLocal();
+  const fim = await q(`SELECT c.id, c.funcionario_id, f.nome, c.vinculo, c.fim, DATEDIFF(c.fim, ?) dias FROM contratos c JOIN funcionarios f ON f.id=c.funcionario_id
+    JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND c.vinculo<>'CLT' AND c.fim IS NOT NULL AND c.fim>=? AND DATEDIFF(c.fim, ?)<=30
+    AND NOT EXISTS (SELECT 1 FROM contratos n WHERE n.funcionario_id=c.funcionario_id AND n.id<>c.id AND n.inicio<=DATE_ADD(c.fim, INTERVAL 1 DAY) AND (n.fim IS NULL OR n.fim>c.fim))`, [hoje, un, hoje, hoje]);
+  for (const x of fim) {
+    add({ chave: `contrato-fim:${x.id}`, tipo: 'contrato', nivel: x.dias <= 15 ? 'warning' : 'info', rota: `funcionarios/${x.funcionario_id}`, titulo: `Contrato ${x.vinculo} termina em ${x.dias} dia(s)`,
+      texto: `${x.nome}: o contrato ${x.vinculo} termina em ${br(x.fim)}. Confira as turmas dele: nenhuma aula pode passar dessa data.` });
+  }
+  const fora = await q(`SELECT a.docente_id, f.nome, a.turma_id, t.codigo, COUNT(*) n, MIN(a.data) primeira, MAX(a.data) ultima,
+      (SELECT GROUP_CONCAT(CONCAT(x.vinculo, ' ', DATE_FORMAT(x.inicio,'%d/%m/%Y'), COALESCE(CONCAT(' a ', DATE_FORMAT(x.fim,'%d/%m/%Y')), '')) ORDER BY x.inicio SEPARATOR '; ') FROM contratos x WHERE x.funcionario_id=a.docente_id) contratos
+    FROM aulas a JOIN funcionarios f ON f.id=a.docente_id JOIN turmas t ON t.id=a.turma_id
+    WHERE a.unidade_id=? AND a.status<>'Cancelada' AND a.data>=? - INTERVAL 7 DAY
+      AND EXISTS (SELECT 1 FROM contratos x WHERE x.funcionario_id=a.docente_id)
+      AND NOT EXISTS (SELECT 1 FROM contratos x WHERE x.funcionario_id=a.docente_id AND x.inicio<=a.data AND (x.fim IS NULL OR x.fim>=a.data))
+    GROUP BY a.docente_id, f.nome, a.turma_id, t.codigo`, [un, hoje]);
+  for (const x of fora) {
+    add({ chave: `contrato-fora:${x.docente_id}:${x.turma_id}`, tipo: 'contrato', nivel: 'danger', rota: `funcionarios/${x.docente_id}`, titulo: 'Aulas fora do período do contrato',
+      texto: `Turma ${x.codigo}: ${plural(Number(x.n), 'aula de', 'aulas de')} ${x.nome} fora do contrato (de ${br(x.primeira)} a ${br(x.ultima)}). Contratos: ${x.contratos}. PJ/PF devem iniciar e terminar a turma dentro do contrato.` });
+  }
+  return out;
+}
+
 async function gerar(unidadeId, conflitos) {
-  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId)];
+  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
   for (const c of lista) {
     const ex = atuais.get(c.chave);

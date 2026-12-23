@@ -40,6 +40,7 @@ api.post('/cursos/importar', express.json({ limit: '3mb' }));
 api.use(acesso.router);
 api.use(require('./rotas/sistema'));
 api.use(require('./rotas/equipe'));
+api.use(require('./rotas/horarios').router);
 api.use(require('./rotas/cursos').router);
 api.use(require('./rotas/turmas').router);
 api.use(require('./rotas/docencia').router);
