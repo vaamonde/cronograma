@@ -1165,6 +1165,36 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const mvSol = lista.find((x) => x.solicitacao_id);
       assert.strictEqual((await admin('POST', `/api/estoque/movimentos/${mvSol.id}/estornar`, { motivo: 'x' })).s, 409);
     });
+
+    await t.test('Etapa10: sessão expira por inatividade, cookie de sessão e consultas passivas', async () => {
+      const r = await fetch(`${base}/api/publico/entrar`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'cronograma' }, body: JSON.stringify({ usuario: 'admin', senha: 'Definitiva123', unidade_id: tit }) });
+      const setCookie = r.headers.get('set-cookie');
+      assert.ok(/sid=[a-f0-9]{64}/.test(setCookie));
+      assert.ok(!/max-age|expires/i.test(setCookie), 'cookie deve ser de sessão (some ao fechar o navegador)');
+      assert.ok(/httponly/i.test(setCookie) && /samesite=strict/i.test(setCookie));
+      const cookie = setCookie.split(';')[0];
+      const get = (url, cab = {}, metodo = 'GET') => fetch(base + url, { method: metodo, headers: { cookie, 'X-Requested-With': 'cronograma', ...cab } });
+      assert.strictEqual((await get('/api/eu')).status, 200);
+      const eu = await (await get('/api/eu')).json();
+      assert.ok(eu.sessao.ociosa_min >= 5 && eu.sessao.restante_s > 0);
+      const envelhecer = (min) => pool.query('UPDATE sessoes SET ultimo_uso = NOW() - INTERVAL ? MINUTE WHERE token_hash=SHA2(?,256)', [min, cookie.split('=')[1]]);
+      // consulta passiva não renova: a sessão continua envelhecida
+      await envelhecer(10);
+      const restante = async () => (await (await get('/api/sessao', { 'X-Atividade': 'passiva' })).json()).restante_s;
+      const antes = await restante();
+      assert.ok(antes < eu.sessao.ociosa_min * 60 - 500, `restante ${antes}`);
+      assert.strictEqual((await get('/api/alertas/resumo', { 'X-Atividade': 'passiva' })).status, 200);
+      assert.ok(Math.abs(await restante() - antes) < 5);
+      // uso ativo renova
+      assert.strictEqual((await get('/api/sessao/ativa', {}, 'POST')).status, 200);
+      assert.ok(await restante() > eu.sessao.ociosa_min * 60 - 30);
+      // ocioso além do limite: 401 com mensagem própria
+      await envelhecer(eu.sessao.ociosa_min + 1);
+      const exp = await get('/api/eu');
+      assert.strictEqual(exp.status, 401);
+      assert.ok(/inatividade/.test((await exp.json()).erro));
+      assert.strictEqual((await get('/api/eu')).status, 401); // continua negado
+    });
   } finally {
     srv.close();
     await pool.end();

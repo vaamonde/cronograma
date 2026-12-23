@@ -15,6 +15,8 @@ module.exports = {
   },
   cookieSecure: e.COOKIE_SECURE === 'true',
   sessaoHoras: Number(e.SESSAO_HORAS || 10),
+  // Inatividade máxima (minutos) antes de encerrar a sessão; 5 a 480
+  sessaoOciosaMin: Math.min(480, Math.max(5, Number(e.SESSAO_OCIOSA_MIN || 30))),
   uploadDir: path.resolve(__dirname, '..', e.UPLOAD_DIR || 'uploads'),
   consultasExternas: e.CONSULTAS_EXTERNAS !== 'false',
 };

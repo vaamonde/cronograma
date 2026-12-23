@@ -1,4 +1,5 @@
 // Login, sessão e perfil do próprio usuário
+const config = require('../config');
 const router = require('express').Router();
 const publico = require('express').Router();
 const { q, um } = require('../db');
@@ -55,13 +56,18 @@ publico.post('/entrar', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Sinal de atividade do usuário (a tela envia enquanto há uso); exigirLogin já renova o último uso
+// Consulta passiva (X-Atividade: passiva): confere se a sessão continua válida sem renová-la
+router.get('/sessao', (req, res) => res.json({ ociosa_min: config.sessaoOciosaMin, restante_s: Math.max(0, config.sessaoOciosaMin * 60 - (req.u.ocioso_s || 0)) }));
+router.post('/sessao/ativa', (req, res) => res.json({ ociosa_min: config.sessaoOciosaMin, restante_s: config.sessaoOciosaMin * 60 }));
 router.post('/sair', async (req, res) => { await auth.fecharSessao(req, res); res.json({ ok: true }); });
 
 router.get('/eu', async (req, res) => {
   const aparencia = await um('SELECT cor_primaria, logo, tema_padrao FROM unidade_aparencia WHERE unidade_id=?', [req.u.unidade_id]);
   const preferencias = { tema: null, menu_oculto: 0, ano_fixo: null, ...(await um('SELECT tema, menu_oculto, ano_fixo FROM preferencias WHERE funcionario_id=?', [req.u.id])) };
-  const { token_hash, ...usuario } = req.u;
-  res.json({ usuario, aparencia: aparencia || {}, preferencias, modulos: auth.MODULOS, entidades: await entidadesResolvidas(entidades, req.u.unidade_id) });
+  const { token_hash, ultimo_uso, ocioso_s, ...usuario } = req.u;
+  const sessao = { ociosa_min: config.sessaoOciosaMin, restante_s: Math.max(0, config.sessaoOciosaMin * 60 - (ocioso_s || 0)) };
+  res.json({ sessao, usuario, aparencia: aparencia || {}, preferencias, modulos: auth.MODULOS, entidades: await entidadesResolvidas(entidades, req.u.unidade_id) });
 });
 router.get('/entidades', async (req, res) => {
   res.json(await entidadesResolvidas(entidades, req.u.unidade_id));

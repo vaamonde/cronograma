@@ -15,6 +15,7 @@ app.use((req, res, next) => {
 });
 
 const raiz = path.join(__dirname, '..');
+app.get('/favicon.ico', (req, res) => res.status(204).end());
 app.use(express.static(path.join(raiz, 'public')));
 app.use('/vendor/bootstrap', express.static(path.join(raiz, 'node_modules/bootstrap/dist')));
 app.use('/vendor/icons', express.static(path.join(raiz, 'node_modules/bootstrap-icons/font')));

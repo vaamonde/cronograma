@@ -24,8 +24,9 @@ export function aviso(texto, tipo = 'success') {
 export let aoExpirar = () => {};
 export const definirExpiracao = (fn) => { aoExpirar = fn; };
 
-export async function api(url, { method = 'GET', body, arquivo } = {}) {
+export async function api(url, { method = 'GET', body, arquivo, passivo } = {}) {
   const headers = { 'X-Requested-With': 'cronograma' };
+  if (passivo && method === 'GET') headers['X-Atividade'] = 'passiva'; // consulta automática: não renova a sessão
   if (body) headers['Content-Type'] = 'application/json';
   if (arquivo) headers['Content-Type'] = arquivo.type;
   const r = await fetch(`/api${url}`, { method, headers, body: arquivo || (body && JSON.stringify(body)) });

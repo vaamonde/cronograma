@@ -162,6 +162,7 @@ async function main() {
   await coluna('funcionarios', 'perc_sala', 'TINYINT NOT NULL DEFAULT 70'); await coluna('funcionarios', 'formacao_docencia', 'VARCHAR(255)');
   await coluna('aulas', 'chamada_em', 'DATETIME NULL'); await coluna('aulas', 'obs_tv', 'VARCHAR(120) NULL');
   await coluna('salas', 'andar', 'VARCHAR(30) NULL');
+  await coluna('sessoes', 'ultimo_uso', 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP');
   await coluna('equipamentos', 'foto', 'VARCHAR(60) NULL'); await coluna('materiais', 'foto', 'VARCHAR(60) NULL'); await coluna('materiais', 'link_referencia', 'VARCHAR(500) NULL');
   await coluna('estoque_mov', 'solicitacao_id', 'INT NULL'); await coluna('estoque_mov', 'estornado', 'TINYINT(1) NOT NULL DEFAULT 0'); await coluna('estoque_mov', 'estorno_de', 'BIGINT NULL');
   await coluna('solicitacoes', 'editado_em', 'DATETIME NULL');
@@ -222,6 +223,9 @@ async function main() {
     ['Inventário', 'Duplicar equipamento e foto', 'Na ficha do equipamento use Duplicar para criar vários iguais (ex.: 31 computadores do laboratório): o hardware é copiado e você informa só patrimônio, posição e nº de série, um por linha. Há um gerador de sequência (prefixo, começo, quantidade). Use Adicionar foto na ficha para facilitar o reconhecimento do equipamento (PNG, JPG ou WEBP até 6 MB).'],
     ['Estoque', 'Foto, link de compra, edição e estorno', 'Cada material pode ter foto e um link de referência da loja ou fornecedor (aparece na Lista de compras). Solicitação pendente ou aprovada pode ser editada ou cancelada. Se já foi atendida ou recebida por engano, use Estornar (volta a Pendente para corrigir) ou Cancelar (desfaz): o saldo é corrigido com lançamentos de estorno e o motivo é obrigatório. Movimentações avulsas lançadas por engano também têm o botão Estornar.'],
     ['Aparência', 'Tema claro/escuro, menu e ajuda nos campos', 'Clique no seu nome no topo: escolha tema Claro, Escuro, Automático (igual ao aparelho) ou Por horário, e esconda ou mostre o menu lateral. A unidade define o tema padrão em Aparência. O envelope abre as Mensagens e o balão abre o Chat, cada um com seu contador. O ícone (?) ao lado dos campos explica o preenchimento; o asterisco (*) marca o obrigatório.'],
+  );
+  NOVOS_DOCS.push(
+    ['Segurança', 'Sessão, inatividade e logout', 'Por segurança a sessão termina por inatividade (padrão 30 minutos sem usar o sistema; o administrador pode ajustar com SESSAO_OCIOSA_MIN no .env, de 5 a 480 minutos) e, de qualquer forma, após SESSAO_HORAS (padrão 10 h) desde a entrada. Um minuto antes aparece o aviso "Sessão prestes a expirar": use Continuar conectado ou Sair agora. Fechar o navegador encerra a sessão (o cookie não é gravado), voltar a uma aba esquecida revalida o acesso, e sair em uma aba desconecta as demais. As atualizações automáticas de alertas, mensagens e chat não contam como atividade. Ao trocar a senha, todas as outras sessões são encerradas. Boa prática: use sempre Sair ao terminar, principalmente em computador compartilhado.'],
   );
   for (const d of NOVOS_DOCS) {
     if (!await um('SELECT id FROM documentos WHERE titulo=?', [d[1]])) await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES (?)', [d]);

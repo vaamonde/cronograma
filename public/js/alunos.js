@@ -171,10 +171,10 @@ function formAluno(d, reg) {
             if (!ev.target.open || ev.target.dataset.ok) return;
             ev.target.dataset.ok = '1';
             const f = await api(`/alunos/${reg.id}/frequencia`);
-            ev.target.append(f.ucs.length ? h('table', { class: 'table table-sm mt-2' }, h('thead', {}, h('tr', {}, ['UC', 'Faltas', 'Limite', 'Frequência', 'Situação'].map((c) => h('th', {}, c)))),
+            ev.target.append(...[f.ucs.length ? h('table', { class: 'table table-sm mt-2' }, h('thead', {}, h('tr', {}, ['UC', 'Faltas', 'Limite', 'Frequência', 'Situação'].map((c) => h('th', {}, c)))),
               h('tbody', {}, f.ucs.map((u) => h('tr', {}, h('td', {}, `UC ${u.numero}`), h('td', {}, u.faltas_h ?? 0), h('td', {}, u.limite_h ?? '-'), h('td', {}, u.frequencia_pct == null ? '-' : `${String(u.frequencia_pct).replace('.', ',')}%`), h('td', {}, u.status ? selo(u.status, u.status === 'Regular' ? 'success' : u.status === 'Atenção' ? 'warning' : u.status === 'Excedeu o limite' ? 'danger' : 'secondary') : '')))))
               : h('p', { class: 'small text-muted mt-2' }, 'Sem UCs com controle de frequência.'),
-              f.faltas.length ? h('ul', { class: 'small' }, f.faltas.map((x) => h('li', {}, `${dataBR(x.data)} · ${x.uc_numero ? `UC ${x.uc_numero}` : 'Evento'} · ${x.situacao} · ${x.horas} h${x.obs ? ` · ${x.obs}` : ''}`))) : null);
+              f.faltas.length ? h('ul', { class: 'small' }, f.faltas.map((x) => h('li', {}, `${dataBR(x.data)} · ${x.uc_numero ? `UC ${x.uc_numero}` : 'Evento'} · ${x.situacao} · ${x.horas} h${x.obs ? ` · ${x.obs}` : ''}`))) : null].filter(Boolean));
           }) }, h('summary', { class: 'fw-semibold' }, 'Frequência e faltas')),
           h('details', {}, h('summary', { class: 'fw-semibold' }, `Histórico de situação (${a.historico.length})`),
             h('table', { class: 'table table-sm mt-2' }, h('tbody', {}, a.historico.map((x) => {

@@ -13,6 +13,6 @@ const linhas = {
   PORTA: '20000', HOST: '0.0.0.0',
   DB_HOST: aspas(host), DB_PORT: porta || '3306', DB_NAME: aspas(e.CFG_BANCO),
   DB_USER: aspas(e.CFG_USUARIO), DB_PASSWORD: aspas(e.CFG_SENHA),
-  COOKIE_SECURE: 'false', SESSAO_HORAS: '10', UPLOAD_DIR: e.CFG_UPLOADS || './uploads', CONSULTAS_EXTERNAS: 'true',
+  COOKIE_SECURE: 'false', SESSAO_HORAS: '10', SESSAO_OCIOSA_MIN: '30', UPLOAD_DIR: e.CFG_UPLOADS || './uploads', CONSULTAS_EXTERNAS: 'true',
 };
 fs.writeFileSync(process.argv[2] || '.env', `${Object.entries(linhas).map(([k, v]) => `${k}=${v}`).join('\n')}\n`, { mode: 0o640 });

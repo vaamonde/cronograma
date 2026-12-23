@@ -1,4 +1,5 @@
 import { h, icone, api, tentar, aviso, dataBR, definirExpiracao, modal } from './base.js';
+import { iniciarSessao, pararSessao, avisarSaida } from './sessao.js';
 import { ctx, pode, cadastro, anos, feriados, documentos, ligarConsultas } from './telas.js';
 import { campos, ler } from './form.js';
 import { cursos } from './cursos.js';
@@ -239,8 +240,9 @@ async function rota() {
 async function iniciar() {
   try { ctx.eu = await api('/eu'); } catch { return telaLogin(); }
   const u = ctx.eu.usuario;
+  iniciarSessao(ctx.eu.sessao, encerrarSessao);
   tema(ctx.eu.aparencia);
-  const sairAcao = tentar(async () => { await api('/sair', { method: 'POST' }); window.location.hash = ''; await telaLogin(); });
+  const sairAcao = tentar(async () => { pararSessao(); await api('/sair', { method: 'POST' }); avisarSaida(); window.location.hash = ''; await telaLogin(); });
   const sairSimples = h('button', { class: 'btn btn-sm btn-outline-light', onclick: sairAcao }, icone('box-arrow-right'), ' Sair');
   const sair = h('button', { class: 'btn btn-sm btn-outline-light d-none d-md-inline-flex', onclick: sairAcao }, icone('box-arrow-right'), ' Sair');
   aplicarTema(temaDoUsuario());
@@ -272,6 +274,14 @@ async function iniciar() {
   await rota();
 }
 
-definirExpiracao(() => { if (ctx.eu) telaLogin(); });
+definirExpiracao(() => { if (ctx.eu) { pararSessao(); telaLogin().then(() => aviso('Sua sessão expirou. Entre novamente.', 'warning')); } });
+// Fim da sessão detectado no navegador (inatividade ou saída em outra aba)
+const encerrarSessao = async (msg, voluntario) => {
+  ctx.eu = null; // evita novo aviso de expiração ao chamar /sair
+  try { await api('/sair', { method: 'POST' }); } catch { /* já expirada */ }
+  window.location.hash = '';
+  await telaLogin();
+  if (!voluntario || msg) aviso(msg, 'warning');
+};
 window.addEventListener('hashchange', rota);
 iniciar();

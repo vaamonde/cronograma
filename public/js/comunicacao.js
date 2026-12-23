@@ -24,7 +24,7 @@ const repetir = (fn, ms) => { const t = setInterval(() => { if (!document.hidden
 let sinoEl = null, resumoAtual = null, onResumo = [];
 export const aoAtualizarResumo = (fn) => onResumo.push(fn);
 export async function atualizarResumo() {
-  try { resumoAtual = await api('/alertas/resumo'); } catch { return null; }
+  try { resumoAtual = await api('/alertas/resumo', { passivo: true }); } catch { return null; }
   onResumo.forEach((fn) => fn(resumoAtual));
   return resumoAtual;
 }
@@ -82,7 +82,7 @@ let filtroAlerta = 'ativos';
 export async function alertas() {
   const area = h('div');
   const carregar = tentar(async () => {
-    const lista = await api(`/alertas?filtro=${filtroAlerta}`);
+    const lista = await api(`/alertas?filtro=${filtroAlerta}`, { passivo: true });
     area.replaceChildren(...(lista.length ? lista.map((a) => h('div', { class: `card mb-2 border-start border-4 border-${COR[a.nivel] || 'secondary'} ${a.lido ? 'opacity-75' : ''}` },
       h('div', { class: 'card-body py-2 d-flex flex-wrap gap-2 align-items-start' },
         h('div', { class: `text-${COR[a.nivel]} fs-5` }, icone(ICONE[a.nivel] || 'info-circle-fill')),
@@ -112,7 +112,7 @@ export async function mensagens() {
   const leitura = h('div', { class: 'card card-body leitura-msg' }, h('p', { class: 'text-muted mb-0' }, 'Selecione uma mensagem.'));
   let atual = null;
   const carregar = tentar(async () => {
-    const itens = await api(`/mensagens?caixa=${caixaEstado.caixa}&q=${encodeURIComponent(caixaEstado.q)}`);
+    const itens = await api(`/mensagens?caixa=${caixaEstado.caixa}&q=${encodeURIComponent(caixaEstado.q)}`, { passivo: true });
     lista.replaceChildren(...(itens.length ? itens.map((m) => h('button', { type: 'button', class: `list-group-item list-group-item-action ${atual === m.id ? 'active' : ''}`, onclick: () => abrir(m.id) },
       h('div', { class: 'd-flex justify-content-between gap-2' }, h('span', { class: `text-truncate ${m.lida ? '' : 'fw-bold'}` }, m.fixada ? icone('pin-angle-fill') : null, m.fixada ? ' ' : '', caixaEstado.caixa === 'enviadas' ? `Para: ${m.destino_texto || ''}` : m.remetente), h('small', {}, quando(m.enviada_em))),
       h('div', { class: `small text-truncate ${m.lida ? '' : 'fw-semibold'}` }, m.assunto))) : [h('div', { class: 'list-group-item text-muted' }, 'Nenhuma mensagem.')]));
@@ -204,7 +204,7 @@ export async function chat() {
   async function buscar(rolar = false, completo = false) {
     if (!canalAtual) return;
     const minha = ++vez, canal = canalAtual;
-    const r = await api(`/chat/canais/${canal}/mensagens${completo || !ultimaId ? '' : `?depois=${ultimaId}`}`);
+    const r = await api(`/chat/canais/${canal}/mensagens${completo || !ultimaId ? '' : `?depois=${ultimaId}`}`, { passivo: true });
     if (minha !== vez || canal !== canalAtual) return;
     moderar = r.pode_moderar;
     const proximoDoFim = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
@@ -224,7 +224,7 @@ export async function chat() {
     texto.focus();
   }
   async function listarCanais() {
-    const canais = await api('/chat/canais');
+    const canais = await api('/chat/canais', { passivo: true });
     canaisEl.replaceChildren(...canais.map((c) => h('button', { type: 'button', class: `list-group-item list-group-item-action d-flex justify-content-between align-items-center ${c.id === canalAtual ? 'active' : ''}`, onclick: tentar(() => abrir(c.id, c.nome)) },
       h('span', { class: 'text-truncate' }, icone(c.tipo === 'geral' ? 'megaphone' : c.tipo === 'grupo' ? 'people' : 'person'), ` ${c.nome}`), c.id !== canalAtual ? crachaNum(c.nao_lidas) : null)));
     if (!canalAtual && canais.length) abrir(canais[0].id, canais[0].nome);

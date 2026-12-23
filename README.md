@@ -208,3 +208,11 @@ Menu **Cursos e UCs**. Ordem de cadastro: Curso > Saídas intermediárias > UCs 
 - **Inventário**: botão **Duplicar** na ficha (cria vários equipamentos iguais; informa só patrimônio, posição e nº de série, com gerador de sequência) e **foto** do equipamento.
 - **Estoque**: **foto** e **link de referência** do material (aparece na Lista de compras); **editar** solicitação pendente/aprovada; **estornar** ou **cancelar com reversão** solicitação já atendida/recebida; **estorno** de movimentações lançadas por engano (lançamento inverso, com motivo, preservando o histórico).
 - Atualizar: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh`. As fotos ficam em `uploads/inventario` e `uploads/estoque` (incluídas no backup de uploads).
+
+## Versão 1.9 - Somente correções e segurança da sessão (Etapa10)
+
+- **Segurança (checklist)**: a sessão agora **termina por inatividade** (padrão 30 min, ajustável em `.env` com `SESSAO_OCIOSA_MIN`, de 5 a 480) além do limite absoluto `SESSAO_HORAS`. O cookie é **de sessão** (fechar o navegador encerra o acesso), o navegador avisa 60 s antes de expirar (Continuar conectado / Sair agora), revalida ao voltar a uma aba esquecida e o **logout vale para todas as abas**. As atualizações automáticas (alertas, mensagens, chat) não prolongam a sessão. O servidor aplica a mesma regra, então não adianta manter a página aberta.
+- **Correção**: "null" no Aluno, entre Frequência e faltas e o Histórico de situação.
+- Pequeno ajuste: `/favicon.ico` não gera mais erro 404 no console.
+- **Adiado para a 2.0.0 (itens "Novo" do checklist)**: meses com mais de 5 semanas no Ano Letivo, horários de funcionamento da Unidade, escala 5x2 flexível com intervalo mínimo de 11 h, e contratos CLT/PJ/PF dos docentes.
+- Atualizar: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (o banco recebe a coluna nova automaticamente). Para mudar o tempo, acrescente `SESSAO_OCIOSA_MIN=20` (por exemplo) ao `/opt/cronograma/.env` e reinicie o serviço.
