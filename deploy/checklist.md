@@ -1,7 +1,7 @@
-## Checklsit de validação do ambiente - atualizado: 22/12/2026 - 22:00
+## Checklsit de validação do ambiente - atualizado: 23/12/2026 - 22:00
 
 SEGURANÇA: Segurança geral da aplicação:
-a) OK.
+a) Sugerir e sempre aplicar as seguranças básicas necessárias para o projeto.
 
 0) Tela de Login.
 - OK
@@ -28,13 +28,6 @@ a) OK.
 ---
 
 6) Docentes e Equipe;
-- BUG: Na escala de trabalhho, no procedimento anterior posso ter me expressado errado, isso tem um BUG no lançamento, exemplo da minha esala de trabalho abaixo:
-Segunda-Feira: 18:30 até 22:30 = 4hs (sem janta)
-Terça-Feira: 13:30 até 22:30 = 8hs (1h de almoço)
-Quarta-Feira: 18:30 até 22:30 = 4hs (sem janta)
-Quinta-Feira: 13:30 até 22:30 = 8hs (1h de almoço)
-Sexta-Feira: 13:30 até 22:30 = 8hs (1h de almoço)
-Devo te me expressado falando que temos 1:30hs de almoço, não isso é a diferente da finalizando de uma turma da Manhã/Tarde e o início da outro turma, exemplo: Tarde Finalizamos a aula as 17:30hs a turma da Noite só começa às: 19hs mais nosso horário de almoço ainda é 1h.
 - OK
 ---
 
@@ -95,7 +88,6 @@ Devo te me expressado falando que temos 1:30hs de almoço, não isso é a difere
 ---
 
 21) Listas Personalizadas;
-- OBSERVAÇÃO: Adicionar mais opções somente se necessário em relação aos novos recursos e cadastros;
 - OK
 ---
 
@@ -108,7 +100,6 @@ Devo te me expressado falando que temos 1:30hs de almoço, não isso é a difere
 ---
 
 24) Documentação;
-- OBSERVAÇÃO: Continuar na evoluação continua da documentação
 - OK
 ---
 

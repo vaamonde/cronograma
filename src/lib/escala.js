@@ -2,8 +2,7 @@
 // 5x2: no máximo 5 dias trabalhados por semana (dois de descanso), com horários livres em cada dia,
 // desde que haja pelo menos 11 horas entre a saída de um dia e a entrada do dia seguinte (CLT, art. 66).
 const INTERVALO_MIN_H = 11;      // descanso mínimo entre jornadas
-const ALMOCO_H = 1;              // 1 h de almoço/janta quando a jornada passa por dois períodos
-const UM_PERIODO_MAX_H = 6;      // até 6 h seguidas: período único, sem almoço/janta
+const HORAS_PERIODO = 4;         // cada período completo (manhã, tarde ou noite) vale 4 h de trabalho; a noite tem 3,5 h em sala e também vale 4 h
 const JORNADA_MAX_H = 10;        // horas líquidas por dia
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
@@ -22,12 +21,22 @@ const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String
 const norm = (t) => { const m = minutos(t); return m === null ? null : hhmm(m); };
 const arred = (n) => Math.round(n * 100) / 100;
 
-/** Horas líquidas do dia: jornada que passa por dois períodos (mais de 6 h seguidas) desconta 1 h de almoço/janta. */
-function horasLiquidas(entrada, saida) {
+/** Janelas (em minutos) dos períodos ofertados no dia da semana (1..6), conforme os horários da unidade ou o padrão. */
+function janelasDoDia(horarios, dia) {
+  const grupo = dia === 6 ? 'Sábado' : 'Semana';
+  return (horarios || PADRAO).filter((x) => x.grupo === grupo && x.periodo !== 'Funcionamento' && Number(x.ativo))
+    .map((x) => ({ periodo: x.periodo, i: minutos(x.inicio), e: minutos(x.fim) })).filter((x) => x.i !== null && x.e !== null);
+}
+
+/**
+ * Horas de trabalho do dia: cada período completo dentro da jornada vale 4 h (manhã+tarde = 8 h; tarde+noite = 8 h;
+ * um período = 4 h). O almoço/janta de 1 h já está dentro dessa conta. Sem período completo, vale o tempo corrido.
+ */
+function horasLiquidas(entrada, saida, janelas = janelasDoDia(null, 1)) {
   const a = minutos(entrada), b = minutos(saida);
   if (a === null || b === null || b <= a) return 0;
-  const bruto = (b - a) / 60;
-  return arred(bruto > UM_PERIODO_MAX_H ? bruto - ALMOCO_H : bruto);
+  const n = janelas.filter((j) => a <= j.i && b >= j.e).length;
+  return n ? n * HORAS_PERIODO : arred((b - a) / 60);
 }
 
 /** Mescla o que está gravado com o padrão: devolve sempre os 7 registros de horário da unidade. */
@@ -84,7 +93,7 @@ function validarEscala(escala = {}, horarios = null) {
     const a = minutos(ent), b = minutos(sai);
     if (a === null || b === null) { erros.push(`${nome}: informe entrada e saída no formato HH:MM.`); continue; }
     if (b <= a) { erros.push(`${nome}: a saída deve ser depois da entrada.`); continue; }
-    const horas = horasLiquidas(ent, sai);
+    const horas = horasLiquidas(ent, sai, janelasDoDia(horarios, dia));
     if (horas > JORNADA_MAX_H) erros.push(`${nome}: jornada de ${String(horas).replace('.', ',')} h passa do máximo de ${JORNADA_MAX_H} h por dia.`);
     if (horarios) {
       const f = horarios.find((x) => x.grupo === (dia === 6 ? 'Sábado' : 'Semana') && x.periodo === 'Funcionamento');
@@ -140,4 +149,4 @@ function validarContrato(c, outros = []) {
   return erros;
 }
 
-module.exports = { INTERVALO_MIN_H, ALMOCO_H, JORNADA_MAX_H, DIAS, PADRAO, minutos, hhmm, norm, horasLiquidas, mesclarHorarios, validarHorarios, janelaPeriodo, validarEscala, somarMeses, validarContrato };
+module.exports = { INTERVALO_MIN_H, HORAS_PERIODO, JORNADA_MAX_H, janelasDoDia, DIAS, PADRAO, minutos, hhmm, norm, horasLiquidas, mesclarHorarios, validarHorarios, janelaPeriodo, validarEscala, somarMeses, validarContrato };

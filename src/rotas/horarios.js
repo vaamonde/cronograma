@@ -4,7 +4,7 @@ const { q, um, transacao } = require('../db');
 const auth = require('../auth');
 const { Erro, dataValida } = require('../lib/validacao');
 const E = require('../lib/escala');
-const { exigir, auditar } = auth;
+const { exigir, pode, auditar } = auth;
 
 // ---------- Horários da unidade ----------
 async function horariosDaUnidade(unidadeId, run = q) {
@@ -19,7 +19,7 @@ const daUnidade = async (req) => {
 };
 
 router.get('/unidades/:id/horarios', async (req, res) => {
-  exigir(req.u, 'unidades');
+  if (!pode(req.u, 'unidades', 1)) exigir(req.u, 'funcionarios'); // a ficha do docente usa os horários para calcular a escala
   const un = await daUnidade(req);
   res.json({ unidade: un.nome, horarios: await horariosDaUnidade(un.id) });
 });

@@ -59,9 +59,9 @@ test('carga horária: dias, faltas e correquisitos', () => {
   assert.strictEqual(formatarCorrequisito('9,10,11'), '9, 10 e 11');
 });
 
-test('escala 5x2: horas líquidas, almoço só com dois períodos e descanso mínimo de 11 h', () => {
+test('escala 5x2: cada período completo vale 4 h e descanso mínimo de 11 h', () => {
   const E = require('../src/lib/escala');
-  assert.deepStrictEqual([E.horasLiquidas('13:30', '17:30'), E.horasLiquidas('08:00', '17:30'), E.horasLiquidas('13:30', '22:30')], [4, 8.5, 8]);
+  assert.deepStrictEqual([E.horasLiquidas('13:30', '17:30'), E.horasLiquidas('08:00', '17:30'), E.horasLiquidas('13:30', '22:30'), E.horasLiquidas('18:30', '22:30'), E.horasLiquidas('19:00', '22:30'), E.horasLiquidas('09:00', '12:00')], [4, 8, 8, 4, 4, 3]);
   const ok = E.validarEscala({ 1: { entrada: '13:30', saida: '17:30' }, 2: { entrada: '18:30', saida: '22:30' }, 3: { entrada: '13:30', saida: '22:30' } }, E.PADRAO);
   assert.deepStrictEqual(ok.erros, []);
   assert.ok(E.validarEscala({ 3: { entrada: '13:30', saida: '22:30' }, 4: { entrada: '08:00', saida: '12:00' } }).erros[0].includes('9,5 h'));

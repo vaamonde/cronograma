@@ -4,16 +4,21 @@ import { h, icone, api, tentar, aviso, modal, dataBR, ajuda } from './base.js';
 const DIAS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const min = (t) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const fmt = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
-// Mesmas regras do servidor (o servidor é quem decide): jornada acima de 6 h seguidas desconta 1 h de almoço/janta.
-export const horasDia = (ent, sai) => {
+// Mesmas regras do servidor (o servidor é quem decide): cada período completo dentro da jornada vale 4 h
+// (manhã+tarde = 8 h, tarde+noite = 8 h, um período = 4 h; o almoço/janta de 1 h já está nessa conta).
+const PADRAO = [['Semana', 'Manhã', 1, '08:00', '12:00'], ['Semana', 'Tarde', 1, '13:30', '17:30'], ['Semana', 'Noite', 1, '19:00', '22:30'], ['Sábado', 'Manhã', 1, '08:00', '12:00'], ['Sábado', 'Tarde', 0, '13:30', '17:30']]
+  .map(([grupo, periodo, ativo, inicio, fim]) => ({ grupo, periodo, ativo, inicio, fim }));
+const janelas = (horarios, dia) => (horarios?.length ? horarios : PADRAO).filter((x) => x.grupo === (dia === 6 ? 'Sábado' : 'Semana') && x.periodo !== 'Funcionamento' && Number(x.ativo))
+  .map((x) => [min(x.inicio), min(x.fim)]);
+export const horasDia = (ent, sai, jan = janelas(null, 1)) => {
   const a = min(ent), b = min(sai);
   if (a === null || b === null || b <= a) return 0;
-  const bruto = (b - a) / 60;
-  return bruto > 6 ? bruto - 1 : bruto;
+  const n = jan.filter(([i, e]) => a <= i && b >= e).length;
+  return n ? n * 4 : (b - a) / 60;
 };
 
 // Escala: tabela com entrada/saída por dia, horas líquidas, dias trabalhados e descanso entre jornadas
-export function blocoEscala(f, editavel) {
+export function blocoEscala(f, editavel, horarios = null) {
   const temEscala = Object.keys(f.escala || {}).length > 0;
   const legado = !temEscala && Object.keys(f.jornada || {}).length > 0;
   const linhas = DIAS.map((d, i) => {
@@ -27,7 +32,7 @@ export function blocoEscala(f, editavel) {
     let total = 0, dias = 0;
     const lista = [];
     for (const l of linhas) {
-      const h1 = horasDia(l.ent.value, l.sai.value);
+      const h1 = horasDia(l.ent.value, l.sai.value, janelas(horarios, l.dia));
       l.horas.textContent = h1 ? `${fmt(h1)} h` : '';
       if (l.ent.value && l.sai.value) { dias++; total += h1; lista.push(l); }
     }
@@ -44,7 +49,7 @@ export function blocoEscala(f, editavel) {
   };
   linhas.forEach((l) => { l.ent.oninput = calcular; l.sai.oninput = calcular; });
   const corpo = h('div', {},
-    h('p', { class: 'small text-muted' }, 'Regra 5x2: cinco dias de trabalho e dois de descanso, com horários livres em cada dia. Entre a saída de um dia e a entrada do dia seguinte são necessárias pelo menos 11 horas. Jornada com dois períodos (manhã e tarde, ou tarde e noite) desconta 1 h de almoço ou janta; período único não tem intervalo.'),
+    h('p', { class: 'small text-muted' }, 'Regra 5x2: cinco dias de trabalho e dois de descanso, com horários livres em cada dia. Entre a saída de um dia e a entrada do dia seguinte são necessárias pelo menos 11 horas. Cada período completo (manhã, tarde ou noite) conta 4 horas de trabalho, mesmo a noite, que tem 3,5 h em sala: manhã e tarde (08:00 às 17:30) ou tarde e noite (13:30 às 22:30) somam 8 h, e um período soma 4 h. O almoço ou a janta de 1 hora já está nessa conta.'),
     legado ? h('div', { class: 'alert alert-info py-2 small' }, `Esta jornada foi cadastrada só em horas por dia (${DIAS.map((d, i) => (f.jornada[i + 1] ? `${d} ${fmt(Number(f.jornada[i + 1]))}h` : null)).filter(Boolean).join(', ')}). Preencha entrada e saída para usar a escala flexível; enquanto isso, as horas atuais são mantidas.`) : null,
     h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle mb-0' },
       h('thead', {}, h('tr', {}, ['Dia', 'Entrada', 'Saída', 'Horas'].map((t, i) => h('th', { class: i === 3 ? 'text-end' : '' }, t)))),

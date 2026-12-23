@@ -77,7 +77,8 @@ export async function funcionario(id) {
   const marcas = (nome, itens, marcados) => itens.map((i) => h('div', { class: 'form-check form-check-inline' },
     h('input', { type: 'checkbox', class: 'form-check-input', id: `${nome}${i.id}`, 'data-grupo': nome, value: i.id, checked: marcados.includes(i.id) }),
     h('label', { class: 'form-check-label', for: `${nome}${i.id}` }, i.nome)));
-  const escala = blocoEscala(f, pode('funcionarios', 2));
+  const horarios = await api(`/unidades/${ctx.eu.usuario.unidade_id}/horarios`).then((r) => r.horarios).catch(() => null);
+  const escala = blocoEscala(f, pode('funcionarios', 2), horarios);
 
   const form = h('form', { onsubmit: tentar(async () => {
     const el = form.elements;

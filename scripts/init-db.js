@@ -181,6 +181,7 @@ async function main() {
     }
     await q("INSERT INTO migracoes (nome) VALUES ('perm-aulas-1.4')");
   }
+  const DOC_ESCALA = 'Na ficha do docente preencha entrada e saída de cada dia: são cinco dias de trabalho e dois de descanso, e os horários podem mudar de um dia para o outro. Regras: no máximo 5 dias por semana; pelo menos 11 horas entre a saída de um dia e a entrada do dia seguinte (CLT); cada período completo conta 4 horas de trabalho (a noite tem 3,5 h em sala, mas vale 4 h), então manhã e tarde (08:00 às 17:30) ou tarde e noite (13:30 às 22:30) somam 8 h e um período soma 4 h, já incluindo 1 hora de almoço ou janta; a escala precisa caber no horário de funcionamento da unidade. A agenda avisa quando uma aula cai fora dos horários do docente naquele dia.';
   const NOVOS_DOCS = [
     ['Cursos', 'Como cadastrar um curso (PO/PC)', 'Abra Cursos e UCs > Novo. Preencha identificação, carga horária total (presencial + EAD), quantidades previstas de UCs, Projetos Integradores e saídas intermediárias, e as regras de cálculo.\n\nDepois cadastre, nesta ordem: Saídas intermediárias, UCs, Conteúdos/competências e Indicadores. A tela do curso mostra conferências (soma das UCs x carga do curso, saídas x PC, conteúdos x UC).'],
     ['Cursos', 'Dias de aula, faltas e arredondamento', 'Dias = carga horária ÷ horas por dia (4h manhã/tarde, 3,5h noite, configurável no curso e depois na turma), sempre arredondado para cima para não ficar abaixo do que foi vendido.\n\nFaltas: pelo MEC o aluno reprova na UC ao passar de 25% da carga. O sistema mostra quantas horas e dias ele pode faltar. Projeto Integrador não controla frequência.\n\nArredondamento "Por conteúdo" fecha cada conteúdo em dias inteiros (pode sobrar carga, principalmente à noite); "Por UC" soma tudo e arredonda uma vez. A tolerância de excesso gera alerta quando sobra mais horas que o permitido.'],
@@ -229,16 +230,22 @@ async function main() {
   );
   NOVOS_DOCS.push(
     ['Cadastros', 'Horários de funcionamento da unidade', 'Em Unidades, abra a unidade e use "Horários de funcionamento". Segunda a sexta: unidade aberta das 08:00 às 22:30, manhã 08:00-12:00, tarde 13:30-17:30 e noite 19:00-22:30. Sábado: aberta das 08:00 às 12:00, com manhã; a tarde fica desligada e pode ser ligada se voltar a ser ofertada (lembre de ampliar o horário em que a unidade fica aberta). Cada período pode ser ligado ou desligado. O sistema não deixa gravar períodos fora do funcionamento ou sobrepostos.'],
-    ['Docentes', 'Escala 5x2 flexível', 'Na ficha do docente preencha entrada e saída de cada dia: são cinco dias de trabalho e dois de descanso, e os horários podem mudar de um dia para o outro. Regras: no máximo 5 dias por semana; pelo menos 11 horas entre a saída de um dia e a entrada do dia seguinte (CLT); jornada com dois períodos (manhã e tarde, ou tarde e noite) desconta 1 hora de almoço ou janta, e um período único não tem intervalo; a escala precisa caber no horário de funcionamento da unidade. A agenda avisa quando uma aula cai fora dos horários do docente naquele dia.'],
+    ['Docentes', 'Escala 5x2 flexível', DOC_ESCALA],
     ['Docentes', 'Contratos CLT, PJ e PF', 'Na ficha do docente, em Contratos, registre cada vínculo. CLT não tem prazo. PJ (pessoa jurídica) e PF (pessoa física) têm início e término e, depois do término, uma carência (padrão 3 meses, ajustável por contrato) antes de um novo contrato PJ/PF; o profissional pode virar CLT sem carência. A turma deve começar e terminar dentro do contrato: se houver aulas fora do período, a agenda avisa e a coordenação recebe um alerta, e o fim do contrato também é avisado com 30 dias de antecedência. PJ e PF costumam atuar em cursos livres.'],
     ['Ano Letivo', 'Meses atípicos (mais de 5 semanas)', 'No Ano Letivo, meses que tocam mais de 5 semanas (de segunda a domingo), como maio de 2027, aparecem com a marca "Atípico" e no Painel. Nesses meses o planejamento fica fora do padrão: confira o cronograma das turmas.'],
   );
-  // v2.0.1: o almoço/janta da escala é de 1 h (e não 1h30): recalcula as horas líquidas já gravadas (uma única vez)
-  if (!await um("SELECT nome FROM migracoes WHERE nome='escala-almoco-1h-2.0.1'")) {
-    await q(`UPDATE funcionario_jornada j JOIN funcionario_escala e ON e.funcionario_id=j.funcionario_id AND e.dia=j.dia
-      SET j.horas = ROUND(TIME_TO_SEC(TIMEDIFF(e.saida, e.entrada)) / 3600 - IF(TIME_TO_SEC(TIMEDIFF(e.saida, e.entrada)) / 3600 > 6, 1, 0), 2)`);
-    await q("UPDATE documentos SET conteudo=REPLACE(conteudo, '1h30 de almoço ou janta', '1 hora de almoço ou janta') WHERE titulo='Escala 5x2 flexível'");
-    await q("INSERT INTO migracoes (nome) VALUES ('escala-almoco-1h-2.0.1')");
+  // v2.0.2: horas do dia = 4 h por período completo da jornada (manhã, tarde, noite): recalcula as escalas já gravadas (uma única vez)
+  if (!await um("SELECT nome FROM migracoes WHERE nome='escala-periodos-2.0.2'")) {
+    const ESC = require('../src/lib/escala');
+    for (const f of await q('SELECT DISTINCT funcionario_id id FROM funcionario_escala')) {
+      const un = await um('SELECT unidade_id FROM funcionario_unidade WHERE funcionario_id=? ORDER BY unidade_id LIMIT 1', [f.id]);
+      const hor = ESC.mesclarHorarios(un ? await q('SELECT grupo, periodo, ativo, TIME_FORMAT(inicio, "%H:%i") inicio, TIME_FORMAT(fim, "%H:%i") fim FROM unidade_horarios WHERE unidade_id=?', [un.unidade_id]) : []);
+      for (const e of await q('SELECT dia, TIME_FORMAT(entrada, "%H:%i") entrada, TIME_FORMAT(saida, "%H:%i") saida FROM funcionario_escala WHERE funcionario_id=?', [f.id])) {
+        await q('UPDATE funcionario_jornada SET horas=? WHERE funcionario_id=? AND dia=?', [ESC.horasLiquidas(e.entrada, e.saida, ESC.janelasDoDia(hor, e.dia)), f.id, e.dia]);
+      }
+    }
+    await q("UPDATE documentos SET conteudo=? WHERE titulo='Escala 5x2 flexível' AND conteudo LIKE '%desconta 1%'", [DOC_ESCALA]);
+    await q("INSERT INTO migracoes (nome) VALUES ('escala-periodos-2.0.2')");
   }
   for (const d of NOVOS_DOCS) {
     if (!await um('SELECT id FROM documentos WHERE titulo=?', [d[1]])) await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES (?)', [d]);
