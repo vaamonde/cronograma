@@ -134,12 +134,37 @@ export async function feriados(ano) {
     h('div', { class: 'text-end' }, h('button', { class: 'btn btn-primary' }, 'Lançar')));
     m = modal('Lançar período (férias, recesso...)', form, { largo: true });
   };
+  const sugerir = async () => {
+    const r = await api(`/feriados/sugestoes?ano=${atual}`);
+    const marcas = new Map();
+    let m;
+    const grupos = [...new Set(r.itens.map((x) => x.grupo))];
+    const corpo = h('form', { onsubmit: tentar(async () => {
+      const ids = [...marcas.entries()].filter(([, c]) => c.checked).map(([id]) => id);
+      const x = await api('/feriados/sugestoes', { method: 'POST', body: { ano: atual, ids, geral: Boolean(corpo.elements.geral?.checked) } });
+      aviso(`${x.criados} dia(s) cadastrado(s)${x.ignorados ? `, ${x.ignorados} já existiam` : ''}.`);
+      m.hide(); recarregar();
+    }) },
+    h('p', { class: 'small text-muted' }, `Feriados nacionais, móveis (Carnaval, Sexta-feira Santa, Corpus Christi), estadual e municipal de São Paulo para ${atual}. Confira e marque o que a unidade adota: pontos facultativos e emendas são decisão local. Datas já cadastradas ficam bloqueadas.`),
+    ...grupos.map((g) => h('div', { class: 'mb-3' }, h('h3', { class: 'h6 mb-1' }, g),
+      h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle mb-0' }, h('tbody', {}, r.itens.filter((x) => x.grupo === g).map((x) => {
+        const c = h('input', { type: 'checkbox', class: 'form-check-input', checked: x.padrao && !x.existente, disabled: Boolean(x.existente), id: `sg_${x.id}`, 'aria-label': x.descricao });
+        marcas.set(x.id, c);
+        return h('tr', {}, h('td', { class: 'text-center', style: 'width:2.5rem' }, c),
+          h('td', { class: 'text-nowrap' }, dataBR(x.data)), h('td', { class: 'text-muted' }, x.dia_semana),
+          h('td', {}, x.descricao, x.existente ? h('span', { class: 'badge text-bg-secondary ms-2' }, `já cadastrado: ${x.existente}`) : null),
+          h('td', {}, h('span', { class: 'badge text-bg-light border' }, x.tipo)));
+      })))))),
+    ctx.eu.usuario.todas_unidades ? h('div', { class: 'form-check form-switch mb-3' }, h('input', { type: 'checkbox', class: 'form-check-input', name: 'geral', id: 'sg_geral' }), h('label', { class: 'form-check-label', for: 'sg_geral' }, 'Feriados nacionais valem para todas as unidades')) : null,
+    h('div', { class: 'text-end' }, h('button', { class: 'btn btn-primary' }, 'Cadastrar selecionados')));
+    m = modal(`Sugestão de feriados de ${atual}`, corpo, { largo: true });
+  };
   const seletor = h('select', { class: 'form-select w-auto', 'aria-label': 'Ano', onchange: (ev) => { window.location.hash = `#/feriados/${ev.target.value}`; } },
     Array.from({ length: 8 }, (_, i) => new Date().getFullYear() - 3 + i).map((a) => h('option', { value: a, selected: a === atual }, a)));
   return lista({
     titulo: `Feriados e dias sem aula - ${atual}`, arquivo: `feriados-${atual}`, colunas: cols, linhas,
     novo: pode('feriados', 2) ? () => editar('feriados') : null, abrir: (l) => editar('feriados', l),
-    extras: [seletor, fixadorAno(atual), pode('feriados', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: lote }, icone('calendar-range'), ' Período') : null],
+    extras: [seletor, fixadorAno(atual), pode('feriados', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: tentar(sugerir) }, icone('magic'), ' Sugerir feriados') : null, pode('feriados', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: lote }, icone('calendar-range'), ' Período') : null],
   });
 }
 

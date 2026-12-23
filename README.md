@@ -1,4 +1,4 @@
-# Sistema de Cronogramas de Aulas - v2.0.2
+# Sistema de Cronogramas de Aulas - v2.1.0
 
 Gestão dos cronogramas de aulas dos cursos técnicos e livres: Ano Letivo, Unidades, Feriados, Docentes e Equipe, Cursos e UCs, Turmas, Alunos, Aulas e Agenda, Relatórios, Painel, Alertas, Inventário e Estoque.
 
@@ -406,3 +406,9 @@ Itens "Novo" do checklist.
 - As horas do dia contam **4 h por período completo** da jornada: manhã (08:00-12:00), tarde (13:30-17:30) e noite (19:00-22:30), mesmo a noite, que tem 3,5 h em sala. Manhã+tarde (08:00 às 17:30) = 8 h; tarde+noite (13:30 às 22:30) = 8 h; um período (por exemplo 18:30 às 22:30) = 4 h. O almoço/janta de 1 hora já está dentro dessa conta. Escala de exemplo: seg 18:30-22:30 (4 h), ter 13:30-22:30 (8 h), qua 18:30-22:30 (4 h), qui e sex 13:30-22:30 (8 h) = 32 h semanais.
 - Os períodos seguem os **Horários de funcionamento da unidade**. Jornada sem nenhum período completo (por exemplo 09:00-12:00) conta o tempo corrido.
 - A migração recalcula sozinha as horas das escalas já gravadas.
+
+## Versão 2.1.0 - Feriados automáticos, monitoramento e reforço de segurança
+
+- **Feriados e Emendas > Sugerir feriados**: calcula os feriados do ano (nacionais, móveis a partir da Páscoa, estadual e municipais de São Paulo), com pontos facultativos e emendas possíveis. A unidade marca o que adota; datas já cadastradas ficam bloqueadas, então pode repetir sem duplicar. Confira com o calendário oficial.
+- **Monitoramento**: `GET /api/publico/saude` responde 200 quando o sistema e o banco estão no ar (usado pelo healthcheck do Docker; serve também para Zabbix, Uptime Kuma etc.).
+- **Segurança**: novos cabeçalhos `Permissions-Policy`, `Cross-Origin-Opener-Policy` e `Cross-Origin-Resource-Policy`; `Strict-Transport-Security` quando `COOKIE_SECURE=true` (HTTPS).

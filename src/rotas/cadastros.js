@@ -6,6 +6,7 @@ const { Erro, validar, dataValida } = require('../lib/validacao');
 const { resumoAno, intervalo, PERIODOS } = require('../lib/calendario');
 const entidades = require('../entidades');
 const { resolver } = require('../lib/listas');
+const { sugestoes: sugestoesFeriados, GRUPO_NACIONAL } = require('../lib/feriados');
 
 const GENERICOS = ['anos', 'unidades', 'feriados', 'salas', 'documentos', 'feedbacks'];
 const COM_UNIDADE_OPCIONAL = ['feriados', 'documentos', 'feedbacks']; // unidade_id NULL = todas as unidades
@@ -62,6 +63,43 @@ router.post('/feriados/lote', async (req, res) => {
       livres = livres.filter((p) => !existentes.some((e) => e.periodos.split(',').includes(p)));
       if (!livres.length) { ignorados++; continue; }
       await tq('INSERT INTO feriados SET ?', [{ ...dados, periodos: livres.join(','), data, unidade_id: unidade }]);
+      criados++;
+    }
+  });
+  await auditar(req, 'lote', 'feriados', null);
+  res.json({ criados, ignorados });
+});
+
+// Sugestão de feriados do ano (nacionais, móveis, estadual e municipal de SP): a unidade escolhe o que cadastrar
+const NOMES_DIA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+async function sugestoesDoAno(ano, unidade) {
+  const lista = sugestoesFeriados(ano);
+  const existentes = await q("SELECT data, descricao FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso')", [`${ano}-01-01`, `${ano}-12-31`, unidade]);
+  const tipos = (await q("SELECT valor FROM listas_opcoes WHERE chave='tipo_feriado' AND (unidade_id IS NULL OR unidade_id=?)", [unidade])).map((x) => x.valor);
+  return lista.map((s) => ({ ...s, tipo: tipos.includes(s.tipo) ? s.tipo : 'Feriado', dia_semana: NOMES_DIA[new Date(`${s.data}T12:00:00Z`).getUTCDay()],
+    existente: existentes.find((x) => x.data === s.data)?.descricao ?? null }));
+}
+const anoDaRequisicao = (v) => { const ano = Number(v); if (!Number.isInteger(ano) || ano < 2000 || ano > 2100) throw new Erro('Ano inválido.'); return ano; };
+
+router.get('/feriados/sugestoes', async (req, res) => {
+  exigir(req.u, 'feriados');
+  const ano = anoDaRequisicao(req.query.ano);
+  res.json({ ano, itens: await sugestoesDoAno(ano, req.u.unidade_id) });
+});
+
+router.post('/feriados/sugestoes', async (req, res) => {
+  exigir(req.u, 'feriados', 2);
+  const ano = anoDaRequisicao(req.body?.ano);
+  const ids = new Set(Array.isArray(req.body?.ids) ? req.body.ids.map(String) : []);
+  if (!ids.size) throw new Erro('Marque ao menos um feriado.');
+  const escolhidos = (await sugestoesDoAno(ano, req.u.unidade_id)).filter((s) => ids.has(s.id));
+  let criados = 0, ignorados = 0;
+  await transacao(async (tq) => {
+    for (const s of escolhidos) {
+      if (s.existente) { ignorados++; continue; }
+      // Feriados nacionais podem valer para todas as unidades (somente administrador geral)
+      const unidade = req.body.geral && req.u.todas_unidades && s.grupo === GRUPO_NACIONAL ? null : req.u.unidade_id;
+      await tq('INSERT INTO feriados SET ?', [{ data: s.data, tipo: s.tipo, descricao: s.descricao, periodos: s.periodos, unidade_id: unidade }]);
       criados++;
     }
   });

@@ -1272,6 +1272,27 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.ok(al && al.nivel === 'danger' && /fora do período do contrato/.test(al.titulo), JSON.stringify(al));
       assert.strictEqual((await admin('DELETE', `/api/contratos/${pj.d.id}`)).s, 200);
     });
+
+    await t.test('Etapa12: sugestão de feriados, saúde e cabeçalhos de segurança', async () => {
+      const r = await fetch(`${base}/api/publico/saude`);
+      assert.strictEqual(r.status, 200); assert.strictEqual((await r.json()).ok, true);
+      assert.ok(/camera=\(\)/.test(r.headers.get('permissions-policy')) && r.headers.get('cross-origin-opener-policy') === 'same-origin');
+      const sug = (await admin('GET', '/api/feriados/sugestoes?ano=2027')).d.itens;
+      const por = (id) => sug.find((x) => x.id === id);
+      assert.deepStrictEqual([por('sexta-santa').data, por('carnaval-terca').data, por('corpus-christi').data, por('tiradentes').dia_semana], ['2027-03-26', '2027-02-09', '2027-05-27', 'quarta-feira']);
+      assert.strictEqual(por('emenda-independencia').data, '2027-09-06'); // 7/9/2027 é terça: emenda na segunda
+      assert.strictEqual((await admin('GET', '/api/feriados/sugestoes?ano=1900')).s, 400);
+      // cadastra: uma data já existente é ignorada, o restante entra uma única vez
+      await um("DELETE FROM feriados WHERE YEAR(data)=2027 AND descricao LIKE 'Teste sug%'");
+      await admin('POST', '/api/feriados', { data: '2027-04-21', tipo: 'Feriado', descricao: 'Teste sug já existente', periodos: 'Manhã,Tarde,Noite,Sábado' });
+      const ids = ['tiradentes', 'sexta-santa', 'natal'];
+      const c1 = await admin('POST', '/api/feriados/sugestoes', { ano: 2027, ids });
+      assert.deepStrictEqual([c1.d.criados, c1.d.ignorados], [2, 1]);
+      const c2 = await admin('POST', '/api/feriados/sugestoes', { ano: 2027, ids });
+      assert.deepStrictEqual([c2.d.criados, c2.d.ignorados], [0, 3]);
+      assert.strictEqual((await admin('POST', '/api/feriados/sugestoes', { ano: 2027, ids: [] })).s, 400);
+      assert.strictEqual((await doc('POST', '/api/feriados/sugestoes', { ano: 2027, ids })).s, 403);
+    });
   } finally {
     srv.close();
     await pool.end();

@@ -21,7 +21,7 @@ VOLUME ["/data/uploads"]
 EXPOSE 20000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORTA||20000)+'/api/publico/unidades').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORTA||20000)+'/api/publico/saude').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["node", "src/server.js"]

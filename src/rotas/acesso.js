@@ -9,6 +9,10 @@ const entidades = require('../entidades');
 const { entidadesResolvidas } = require('../lib/listas');
 
 publico.get('/versao', (req, res) => res.json(require('../versao')));
+// Monitoramento (Docker, Zabbix, Uptime Kuma...): responde 200 quando o sistema e o banco estão no ar, sem expor dados
+publico.get('/saude', async (req, res) => {
+  try { await q('SELECT 1'); res.json({ ok: true, versao: require('../versao').versao }); } catch { res.status(503).json({ ok: false }); }
+});
 publico.get('/unidades', async (req, res) => {
   res.json(await q('SELECT id, nome, acronimo FROM unidades WHERE ativo=1 ORDER BY nome'));
 });
