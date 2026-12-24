@@ -102,6 +102,14 @@ apagar_cnf() {
 }
 sql() { mysql --defaults-extra-file="$CNF" --batch --skip-column-names "$@"; }
 
+# Remove todas as tabelas e visões do banco configurado (chame criar_cnf antes)
+apagar_tabelas() {
+  {
+    echo "SET FOREIGN_KEY_CHECKS=0;"
+    sql -e "SELECT CONCAT('DROP ', IF(table_type='VIEW','VIEW','TABLE'), ' \`', REPLACE(table_name,'\`','\`\`'), '\`;') FROM information_schema.tables WHERE table_schema=DATABASE()" "$BANCO"
+  } | sql "$BANCO"
+}
+
 servico_existe() { [ -f "$UNIT" ]; }
 parar_servico()  { if servico_existe; then systemctl stop cronograma; fi; }
 

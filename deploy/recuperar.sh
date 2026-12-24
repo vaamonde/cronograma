@@ -159,11 +159,7 @@ restaurar_banco() {
   command -v mysql >/dev/null || erro "Cliente mysql não encontrado (apt install mysql-client)."
   criar_cnf
   info "Restaurando o banco '$BANCO'..."
-  # apaga todas as tabelas, inclusive as criadas depois do backup, e carrega o dump
-  {
-    echo "SET FOREIGN_KEY_CHECKS=0;"
-    sql -e "SELECT CONCAT('DROP ', IF(table_type='VIEW','VIEW','TABLE'), ' \`', REPLACE(table_name,'\`','\`\`'), '\`;') FROM information_schema.tables WHERE table_schema=DATABASE()" "$BANCO"
-  } | sql "$BANCO"
+  apagar_tabelas   # inclusive as criadas depois do backup
   # --binary-mode impede que comandos do cliente (ex.: \!) dentro do arquivo sejam executados
   gunzip -c "$TRAB/banco.sql.gz" | mysql --defaults-extra-file="$CNF" --binary-mode --default-character-set=utf8mb4 "$BANCO" \
     || erro "Falha ao carregar o banco. O estado anterior está no backup *_antes-recuperar."

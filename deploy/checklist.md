@@ -5,7 +5,8 @@
 ---
 
 **SCRIPT:** Scripts de automatização da aplicação:<br>
-- NOVO: criar script para zerar a aplicação com foco para voltar ao zero (Factory Reset - Restauração de Fábrica);
+- OK
+---
 
 0) Tela de Login.
 - NOVO: adicionar a hora da atualização (hoje tem: Versão + atualizado em:), esse horário é baseado na hora da execuação do script de atualização (instalar.sh ou update.sh);

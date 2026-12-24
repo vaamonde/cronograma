@@ -252,6 +252,7 @@ O `admin` só pode ser bloqueado ou desativado por outro administrador geral.
 | Backup | `sudo /opt/cronograma/deploy/backup.sh` |
 | Atualizar | `sudo /opt/cronograma/deploy/atualizar.sh` |
 | Restaurar | `sudo /opt/cronograma/deploy/recuperar.sh listar` |
+| Zerar (restauração de fábrica) | `sudo /opt/cronograma/deploy/resetar.sh` |
 | Reconfigurar / diagnosticar | `sudo /opt/cronograma/deploy/configurar.sh` |
 | Mudar o banco | `sudo /opt/cronograma/deploy/configurar.sh banco` |
 
@@ -405,7 +406,7 @@ Itens "Novo" do checklist.
 
 ## Versão 2.2.0 - Backup, atualização e recuperação de desastres
 
-- Novos scripts em `deploy/`: `atualizar.sh`, `recuperar.sh` e `configurar.sh`; guia em `deploy/recuperacao-desastres.md`.
+- Novos scripts em `deploy/`: `atualizar.sh`, `recuperar.sh`, `configurar.sh` e `resetar.sh` (restauração de fábrica); guia em `deploy/recuperacao-desastres.md`.
 - `backup.sh`: respeita `UPLOAD_DIR`, inclui `.env` e código, confere SHA-256, criptografia e cópia externa opcionais.
 - `instalar.sh`: copia o banco antes de qualquer migração e confirma que o sistema respondeu.
 

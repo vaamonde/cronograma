@@ -10,6 +10,7 @@ Vale para a instalação com `systemd` em `/opt/cronograma`. Na instalação com
 | `backup.sh` | cópia do banco, arquivos enviados, `.env` e código |
 | `atualizar.sh` | backup, nova versão, dependências, banco; volta sozinho se falhar |
 | `recuperar.sh` | restaura um backup |
+| `resetar.sh` | apaga todos os dados e volta ao estado de instalação nova, na mesma versão |
 | `configurar.sh` | muda banco, porta, pasta, fuso, recursos e permissões |
 
 Registro de tudo o que os scripts fazem: `/var/log/cronograma-manutencao.log`.
@@ -50,6 +51,20 @@ sudo ./recuperar.sh verificar ultimo
 ```
 
 Uma vez por semestre, faça a restauração completa em uma máquina de teste (cenário 4).
+
+## Restauração de fábrica (ambiente de testes)
+
+```bash
+sudo ./resetar.sh                    # pede para digitar ZERAR; faz backup antes
+sudo ./resetar.sh --configuracoes    # também volta porta, rede, sessão, HTTPS, consultas e fuso ao padrão
+```
+
+Apaga cadastros, lançamentos, usuários, logs de auditoria e arquivos enviados. Mantém versão, `.env` do banco,
+opções de backup e backups. Não use em produção: os logs de auditoria também saem do sistema.
+
+Cada execução guarda uma cópia `antes-zerar`, sujeita à mesma retenção dos demais backups. Para voltar a um
+estado específico, use o nome exato mostrado ao final do reset (não `ultimo`, que pode ser a cópia de um sistema já zerado).
+Com `--sem-backup` não há como desfazer.
 
 ## Cenários
 
