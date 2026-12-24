@@ -1,7 +1,8 @@
-## Checklsit de validação do ambiente - atualizado: 23/12/2026 - 22:00
+## Checklsit de validação do ambiente - atualizado: 24/12/2026 - 22:00
 
-SEGURANÇA: Segurança geral da aplicação:
-a) Sugerir e sempre aplicar as seguranças básicas necessárias para o projeto.
+**SEGURANÇA:** Segurança geral da aplicação:<br>
+- Sugerir e sempre aplicar as seguranças básicas necessárias para o projeto.
+---
 
 0) Tela de Login.
 - OK
