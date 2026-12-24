@@ -1,4 +1,4 @@
-# Sistema de Cronogramas de Aulas - v2.1.0
+# Sistema de Cronogramas de Aulas - v2.2.0
 
 Gestão dos cronogramas de aulas dos cursos técnicos e livres: Ano Letivo, Unidades, Feriados, Docentes e Equipe, Cursos e UCs, Turmas, Alunos, Aulas e Agenda, Relatórios, Painel, Alertas, Inventário e Estoque.
 
@@ -57,7 +57,7 @@ O instalador pergunta somente (Enter aceita o padrão):
 | Usuário do banco | `cronograma` |
 | Senha do usuário | `cronograma` |
 
-Ele instala as dependências, grava o `.env`, cria as tabelas, cria o usuário de sistema `cronograma` e registra o serviço `systemd`. Para atualizar depois: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz o backup do banco antes).
+Ele instala as dependências, grava o `.env`, cria as tabelas, cria o usuário de sistema `cronograma` e registra o serviço `systemd`. Para atualizar depois: `sudo /opt/cronograma/deploy/atualizar.sh` (faz backup antes e volta sozinho se falhar). Backup, recuperação e reconfiguração: [deploy/recuperacao-desastres.md](deploy/recuperacao-desastres.md).
 
 ## 2. Instalação manual (passo a passo)
 
@@ -149,16 +149,9 @@ sudo ufw allow 20000/tcp
 
 **Passo 12 - Primeiro acesso**: veja a seção "Primeiro acesso" abaixo.
 
-**Atualizar uma instalação manual**
-```bash
-sudo /opt/cronograma/deploy/backup.sh                 # backup do banco e dos arquivos
-sudo git -C /opt/cronograma pull
-cd /opt/cronograma && sudo npm ci --omit=dev --ignore-scripts
-sudo node --env-file=.env scripts/init-db.js           # atualiza as tabelas sem apagar dados
-sudo systemctl restart cronograma
-```
+**Atualizar uma instalação manual**: `sudo /opt/cronograma/deploy/atualizar.sh` (exige o serviço `systemd` do passo anterior).
 
-**Backup automático diário (opcional)**: `sudo crontab -e` e acrescente `30 2 * * * /opt/cronograma/deploy/backup.sh`.
+**Backup automático diário**: `sudo /opt/cronograma/deploy/configurar.sh habilitar backup-diario`. Se você tinha a linha do `backup.sh` no `crontab -e`, remova-a.
 
 ## 3. Instalação com Docker
 
@@ -257,7 +250,10 @@ O `admin` só pode ser bloqueado ou desativado por outro administrador geral.
 | Ver o log | `journalctl -u cronograma -f` |
 | Recuperar senha | `cd /opt/cronograma && sudo npm run admin:senha -- admin` |
 | Backup | `sudo /opt/cronograma/deploy/backup.sh` |
-| Refazer a configuração do banco | apague `/opt/cronograma/.env` e rode o instalador |
+| Atualizar | `sudo /opt/cronograma/deploy/atualizar.sh` |
+| Restaurar | `sudo /opt/cronograma/deploy/recuperar.sh listar` |
+| Reconfigurar / diagnosticar | `sudo /opt/cronograma/deploy/configurar.sh` |
+| Mudar o banco | `sudo /opt/cronograma/deploy/configurar.sh banco` |
 
 ## Antes de usar em produção
 - **HTTPS**: a porta 20000 é HTTP puro (senhas trafegam sem criptografia). Coloque Nginx/Apache com
@@ -406,6 +402,12 @@ Itens "Novo" do checklist.
 - As horas do dia contam **4 h por período completo** da jornada: manhã (08:00-12:00), tarde (13:30-17:30) e noite (19:00-22:30), mesmo a noite, que tem 3,5 h em sala. Manhã+tarde (08:00 às 17:30) = 8 h; tarde+noite (13:30 às 22:30) = 8 h; um período (por exemplo 18:30 às 22:30) = 4 h. O almoço/janta de 1 hora já está dentro dessa conta. Escala de exemplo: seg 18:30-22:30 (4 h), ter 13:30-22:30 (8 h), qua 18:30-22:30 (4 h), qui e sex 13:30-22:30 (8 h) = 32 h semanais.
 - Os períodos seguem os **Horários de funcionamento da unidade**. Jornada sem nenhum período completo (por exemplo 09:00-12:00) conta o tempo corrido.
 - A migração recalcula sozinha as horas das escalas já gravadas.
+
+## Versão 2.2.0 - Backup, atualização e recuperação de desastres
+
+- Novos scripts em `deploy/`: `atualizar.sh`, `recuperar.sh` e `configurar.sh`; guia em `deploy/recuperacao-desastres.md`.
+- `backup.sh`: respeita `UPLOAD_DIR`, inclui `.env` e código, confere SHA-256, criptografia e cópia externa opcionais.
+- `instalar.sh`: copia o banco antes de qualquer migração e confirma que o sistema respondeu.
 
 ## Versão 2.1.0 - Feriados automáticos, monitoramento e reforço de segurança
 

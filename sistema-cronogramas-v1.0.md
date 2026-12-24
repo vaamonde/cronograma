@@ -30,6 +30,12 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
   - UCs recolhíveis (clique no título; recolher/expandir todas) em Cursos (Conteúdos e Indicadores) e no Plano Coletivo.
   - Manual dentro do sistema atualizado a cada recurso; 30 testes automáticos passando.
 
+- **2.2.0** (24/12/2026; entregue como patch, ainda não aplicada no GitHub nem no servidor): segurança e recuperação de desastres.
+  - `deploy/atualizar.sh` (backup antes e volta automática), `recuperar.sh`, `configurar.sh`; guia `deploy/recuperacao-desastres.md`.
+  - `backup.sh` corrigido: ignorava `UPLOAD_DIR` e a porta do MySQL com host `localhost`, e falhava com destino relativo; agora inclui `.env` e código, SHA-256, criptografia e cópia externa opcionais.
+  - `instalar.sh`: copia o banco antes de migrar (também na reinstalação) e confirma que o sistema respondeu.
+  - Testado em Ubuntu 24.04 com MySQL 8.0, Node 26.15.1 e systemd simulado; falta validar no servidor real (Ubuntu 26.04, MySQL 8.4).
+
 ## Decisões
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).
 - CNPJ aceita formato alfanumérico. Usuários podem ser bloqueados ou desativados; o `admin` não pode ser excluído.
