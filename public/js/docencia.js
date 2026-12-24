@@ -2,6 +2,8 @@
 import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
 import { campos, ler } from './form.js';
 import { lista } from './lista.js';
+import { cartaoUc, barraRecolher } from './recolher.js';
+import { assistenteNova, montar, copiar as copiarTurma } from './turma-assistente.js';
 import { ctx, pode, editar } from './telas.js';
 import { editor, recarregar } from './cursos.js';
 
@@ -38,6 +40,7 @@ async function listaTurmas() {
     { chave: 'aulas_cadastradas', rotulo: 'Aulas no plano', texto: (l) => l.aulas_cadastradas },
   ];
   return lista({ titulo: `Turmas - ${ctx.eu.usuario.unidade_acronimo}`, arquivo: 'turmas', colunas: cols, linhas,
+    extras: pode('turmas', 2) && pode('planos', 3) ? [h('button', { class: 'btn btn-success', onclick: tentar(async () => assistenteNova(await api('/cursos'))) }, icone('magic'), ' Turma nova (assistente)')] : [],
     novo: pode('turmas', 2) ? () => formTurma(null) : null, abrir: (l) => { window.location.hash = `#/turmas/${l.id}`; } });
 }
 
@@ -75,12 +78,11 @@ async function plano(id) {
   });
   const desenhar = () => area.replaceChildren(...d.ucs.filter((u) => u.conteudos.length && (!sel.value || String(u.id) === sel.value)).map((u) => {
     const fecha = u.aulas_total === 0 ? null : u.horas_total >= Number(u.ch);
-    return h('div', { class: 'card mb-3' }, h('div', { class: 'card-body' },
-      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
-        h('div', { class: 'me-auto' }, h('strong', {}, u.chave), ` ${u.nome}`),
-        h('span', { class: 'small' }, `${u.aulas_total} aula(s) × ${fmt(t.horas_dia)}h = ${fmt(u.horas_total)}h de ${fmt(u.ch)}h`),
-        fecha === null ? selo('Sem aulas', 'secondary') : selo(fecha ? 'Fecha a carga' : 'Abaixo da carga', fecha ? 'success' : 'danger')),
-      u.conteudos.map((k) => h('details', { class: 'border-top py-2', open: Boolean(sel.value) },
+    return cartaoUc({ escopo: `plano:${t.id}`, id: u.id, padrao: d.ucs.length <= 4, forcar: Boolean(sel.value),
+      titulo: h('span', {}, h('strong', {}, u.chave), ` ${u.nome}`),
+      extras: [h('span', { class: 'small' }, `${u.aulas_total} aula(s) × ${fmt(t.horas_dia)}h = ${fmt(u.horas_total)}h de ${fmt(u.ch)}h`),
+        fecha === null ? selo('Sem aulas', 'secondary') : selo(fecha ? 'Fecha a carga' : 'Abaixo da carga', fecha ? 'success' : 'danger')],
+      corpo: u.conteudos.map((k) => h('details', { class: 'border-top py-2', open: Boolean(sel.value) },
         h('summary', {}, h('strong', {}, k.chave), ` ${k.nome} · ${fmt(k.ch)}h`, ' ',
           selo(`${k.aulas.length}/${k.previstas} aulas`, k.aulas.length === k.previstas ? 'success' : k.aulas.length ? 'danger' : 'secondary'), ' ',
           h('small', { class: 'text-muted' }, `planejadas ${k.planejadas}, executadas ${k.executadas}`),
@@ -96,7 +98,7 @@ async function plano(id) {
           h('thead', {}, h('tr', {}, ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'].map((x) => h('th', {}, x)))),
           h('tbody', {}, k.aulas.map((a) => h('tr', { role: 'button', onclick: () => aulaForm(k, a) },
             [`${a.numero}/${k.previstas}`, resumo(a.planejada, 60), resumo(a.executada, 60), resumo(a.recursos, 40), resumo(a.observacoes, 40), nomeDoc(a.docente_id)]
-              .map((v, i) => h('td', { 'data-r': ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'][i] }, v))))))) : h('p', { class: 'text-muted small mb-0' }, 'Sem aulas lançadas.')))));
+              .map((v, i) => h('td', { 'data-r': ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'][i] }, v))))))) : h('p', { class: 'text-muted small mb-0' }, 'Sem aulas lançadas.'))) });
   }));
   desenhar();
   return h('section', {},
@@ -106,6 +108,8 @@ async function plano(id) {
       pode('alunos') ? h('a', { href: `#/alunos/${t.id}`, class: 'btn btn-outline-secondary' }, icone('people-fill'), ` Alunos (${prev.alunos_ativos})`) : null,
       pode('turmas', 2) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => formTurma(t) }, icone('pencil-square'), ' Dados da turma') : null,
       coord ? h('button', { class: 'btn btn-primary', onclick: gerar(null) }, icone('magic'), ' Gerar aulas que faltam') : null,
+      coord && pode('aulas', 3) ? h('button', { class: 'btn btn-success', onclick: tentar(async () => montar(t, recarregar)) }, icone('calendar-plus'), ' Gerar plano e aulas na agenda') : null,
+      pode('turmas', 2) && coord && pode('aulas', 3) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => copiarTurma(t) }, icone('copy'), ' Copiar turma') : null,
       pode('planos', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: copiar(null) }, icone('clipboard-check'), ' Executadas = planejadas') : null),
     h('p', { class: 'text-muted' }, [`${d.curso.acronimo} - ${d.curso.nome}`, t.periodo, `${fmt(t.horas_dia)}h por dia`, t.dias_semana.replaceAll(',', ', '),
       t.hora_entrada ? `${hm(t.hora_entrada)} às ${hm(t.hora_saida)}` : '', t.situacao,
@@ -113,7 +117,7 @@ async function plano(id) {
     alertas.length || infos.length ? h('details', { class: 'card card-body mb-3', open: alertas.length > 0 },
       h('summary', { class: 'fw-semibold' }, icone('bell'), ` Conferências (${alertas.length} alerta(s), ${infos.length} informação(ões))`),
       h('ul', { class: 'mb-0 mt-2 small' }, [...alertas, ...infos].map((a) => h('li', { class: a.nivel === 'danger' ? 'text-danger' : a.nivel === 'warning' ? 'text-warning-emphasis' : 'text-muted' }, a.texto)))) : null,
-    sel, area);
+    h('div', { class: 'd-flex flex-wrap align-items-start' }, sel, barraRecolher(area)), area);
 }
 
 // ---------- Afinidades ----------

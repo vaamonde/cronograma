@@ -412,3 +412,11 @@ Itens "Novo" do checklist.
 - **Feriados e Emendas > Sugerir feriados**: calcula os feriados do ano (nacionais, móveis a partir da Páscoa, estadual e municipais de São Paulo), com pontos facultativos e emendas possíveis. A unidade marca o que adota; datas já cadastradas ficam bloqueadas, então pode repetir sem duplicar. Confira com o calendário oficial.
 - **Monitoramento**: `GET /api/publico/saude` responde 200 quando o sistema e o banco estão no ar (usado pelo healthcheck do Docker; serve também para Zabbix, Uptime Kuma etc.).
 - **Segurança**: novos cabeçalhos `Permissions-Policy`, `Cross-Origin-Opener-Policy` e `Cross-Origin-Resource-Policy`; `Strict-Transport-Security` quando `COOKIE_SECURE=true` (HTTPS).
+
+### Lançamentos mais rápidos (parte da 2.1.0)
+
+- **Turma nova (assistente)**: em *Turmas e Plano Coletivo*, escolha curso, período, início e dias. O sistema sugere o código, cria a turma, gera o Plano Coletivo e lança todas as aulas na agenda, usando calendário, feriados, recessos e emendas. *Conferir antes* mostra o resultado sem gravar; se algo falhar, nada fica pela metade. API: `POST /api/turmas/assistente` (`?simular=1` para a prévia) e `GET /api/turmas/assistente/sugestao`.
+- **Gerar plano e aulas** de uma turma que já existe e está vazia (`POST /api/turmas/:id/montar`), completando só o que falta.
+- **Copiar turma**: duplica uma turma do ano anterior com novas datas (`POST /api/turmas/:id/copiar`): mesma sequência de conteúdos, docentes ativos, aula planejada e recursos; nunca copia aula executada. As datas seguem o calendário do novo ano.
+- **UCs recolhíveis**: clique no título da UC em Cursos (Conteúdos e Indicadores) e no Plano Coletivo; botões *Recolher todas* / *Expandir todas*.
+- Permissões: turmas (editar), planos (excluir/coordenação) e aulas (excluir/coordenação), como nos lançamentos manuais.

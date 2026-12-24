@@ -2,11 +2,13 @@
 const router = require('express').Router();
 const { q, um, transacao } = require('../db');
 const { exigir, auditar } = require('../auth');
-const { Erro, validar } = require('../lib/validacao');
+const { Erro, validar, dataValida } = require('../lib/validacao');
 const { diasPara } = require('../lib/carga');
 const { previsaoTermino } = require('../lib/calendario');
 const E = require('../entidades');
 const { resolver } = require('../lib/listas');
+const { lancarAulas } = require('./aulas');
+const { horariosDaUnidade } = require('./horarios');
 
 const nivelDe = (u, modulo) => u.permissoes?.[modulo] || 0;
 const fk = (v) => (Number(v) > 0 ? Number(v) : null);
@@ -146,15 +148,10 @@ router.get('/turmas/:id/plano', async (req, res) => {
   res.json(await plano(await turmaDe(req.params.id, req.u)));
 });
 
-// Cria as aulas que faltam (n = carga do conteúdo ÷ horas por dia da turma, para cima)
-router.post('/turmas/:id/plano/gerar', async (req, res) => {
-  exigir(req.u, 'planos', 3);
-  const t = await turmaDe(req.params.id, req.u);
-  const so = fk(req.body?.conteudo_id);
-  const lista = await q(`SELECT k.* FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ${so ? 'AND k.id=?' : ''} ORDER BY u.numero, k.numero`, so ? [t.curso_id, so] : [t.curso_id]);
-  if (so && !lista.length) throw new Erro('Conteúdo não encontrado neste curso.', 404);
+// Cria as aulas do Plano Coletivo que faltam. `tx` = transação aberta por quem chamou (assistente/cópia).
+async function gerarPlano(t, lista, tx = null) {
   let criadas = 0;
-  await transacao(async (tq) => {
+  const trabalho = async (tq) => {
     for (const k of lista) {
       const n = diasPara(k.ch, Number(t.horas_dia));
       const ja = new Set((await tq('SELECT numero FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [t.id, k.id])).map((x) => x.numero));
@@ -164,7 +161,18 @@ router.post('/turmas/:id/plano/gerar', async (req, res) => {
         criadas++;
       }
     }
-  });
+  };
+  if (tx) await trabalho(tx); else await transacao(trabalho);
+  return criadas;
+}
+// Cria as aulas que faltam (n = carga do conteúdo ÷ horas por dia da turma, para cima)
+router.post('/turmas/:id/plano/gerar', async (req, res) => {
+  exigir(req.u, 'planos', 3);
+  const t = await turmaDe(req.params.id, req.u);
+  const so = fk(req.body?.conteudo_id);
+  const lista = await q(`SELECT k.* FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ${so ? 'AND k.id=?' : ''} ORDER BY u.numero, k.numero`, so ? [t.curso_id, so] : [t.curso_id]);
+  if (so && !lista.length) throw new Erro('Conteúdo não encontrado neste curso.', 404);
+  const criadas = await gerarPlano(t, lista);
   await auditar(req, 'gerar', 'plano_aulas', t.id);
   res.json({ criadas });
 });
@@ -244,6 +252,154 @@ router.delete('/plano/:id', async (req, res) => {
   await q('DELETE FROM plano_aulas WHERE id=?', [a.id]);
   await auditar(req, 'excluir', 'plano_aulas', a.id);
   res.json({ ok: true });
+});
+
+// ---------- Assistente "turma nova", montagem e cópia de turma ----------
+class Simulacao extends Error { constructor(r) { super('simulacao'); this.resultado = r; } }
+const TODOS_CONTEUDOS = `SELECT k.id, k.ch, k.docente_id, k.uc_id FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ORDER BY u.numero, k.numero`;
+
+// Plano Coletivo + aulas da agenda, tudo dentro da transação `tx`. `ordem` = conteúdos na sequência a lecionar.
+async function montarDentro(req, turma, o, tx) {
+  const lista = await tx(TODOS_CONTEUDOS, [turma.curso_id]);
+  if (!lista.length) throw new Erro('O curso desta turma ainda não tem conteúdos cadastrados: não há o que planejar.');
+  const plano = { criadas: await gerarPlano(turma, lista, tx) };
+  let aulas = null;
+  if (o.lancar_aulas !== false) {
+    if (!dataValida(o.data_inicio || turma.data_inicio)) throw new Erro('Informe a data de início das aulas.');
+    const inicio = o.data_inicio || turma.data_inicio;
+    const ids = (o.ordem || []).filter((id) => lista.some((k) => k.id === id));
+    lista.forEach((k) => { if (!ids.includes(k.id)) ids.push(k.id); });
+    aulas = await lancarAulas(req, turma, { data_inicio: inicio, conteudo_ids: ids, dias_semana: String(turma.dias_semana).split(','),
+      sala_id: o.sala_id, docente_id: o.docente_id }, { tx, max: 400 });
+    aulas.inicio_pedido = inicio;
+    aulas.inicio_ajustado = Boolean(aulas.primeira && aulas.primeira !== inicio);
+  }
+  const semConteudo = (await tx(`SELECT u.numero, u.nome FROM ucs u WHERE u.curso_id=? AND u.tipo='Competência' AND NOT EXISTS (SELECT 1 FROM conteudos k WHERE k.uc_id=u.id) ORDER BY u.numero`, [turma.curso_id]));
+  return { plano, aulas, ucs_sem_conteudo: semConteudo.map((x) => `${x.numero} - ${x.nome}`) };
+}
+// Executa `fn(tx)` numa transação; em simulação desfaz tudo e devolve o que teria acontecido.
+async function emTransacao(simular, fn) {
+  try {
+    const r = await transacao(async (tx) => {
+      const x = await fn(tx);
+      if (simular) throw new Simulacao(x);
+      return x;
+    });
+    return { ...r, simulado: false };
+  } catch (e) {
+    if (e instanceof Simulacao) return { ...e.resultado, simulado: true };
+    throw e;
+  }
+}
+async function exigirMontagem(req, o) {
+  exigir(req.u, 'planos', 3);
+  if (o.lancar_aulas !== false) exigir(req.u, 'aulas', 3);
+}
+// Código sugerido: sigla do curso + próximo número livre, no mesmo formato da última turma do curso (TSC03 -> TSC04)
+async function proximoCodigo(curso, unidadeId) {
+  const cod = await q('SELECT codigo FROM turmas WHERE unidade_id=?', [unidadeId]);
+  const ac = curso.acronimo.replace(/[^A-Za-z0-9]/g, '');
+  let max = 0, larg = 2, sep = '';
+  const re = new RegExp(`^${ac}([-_ ]?)(\\d+)$`, 'i');
+  for (const { codigo } of cod) { const m = re.exec(codigo); if (m && Number(m[2]) >= max) { max = Number(m[2]); larg = m[2].length; sep = m[1]; } }
+  return `${curso.acronimo}${sep}${String(max + 1).padStart(larg, '0')}`;
+}
+async function padroesDoCurso(curso, periodo, unidadeId) {
+  const hs = (await horariosDaUnidade(unidadeId)).find((x) => x.grupo === 'Semana' && x.periodo === periodo && x.ativo);
+  return { horas_dia: Number(periodo === 'Noite' ? curso.horas_dia_noturno : curso.horas_dia_diurno), hora_entrada: hs?.inicio || null, hora_saida: hs?.fim || null };
+}
+router.get('/turmas/assistente/sugestao', async (req, res) => {
+  exigir(req.u, 'turmas', 2);
+  const curso = (await q('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [Number(req.query.curso_id) || 0, req.u.unidade_id]))[0];
+  if (!curso) throw new Erro('Curso não encontrado nesta unidade.', 404);
+  const periodo = ['Manhã', 'Tarde', 'Noite'].includes(req.query.periodo) ? req.query.periodo : 'Manhã';
+  const cont = (await um('SELECT COUNT(*) n FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=?', [curso.id])).n;
+  res.json({ codigo: await proximoCodigo(curso, req.u.unidade_id), ...await padroesDoCurso(curso, periodo, req.u.unidade_id), conteudos: Number(cont) });
+});
+router.post('/turmas/assistente', async (req, res) => {
+  exigir(req.u, 'turmas', 2);
+  const o = req.body || {};
+  await exigirMontagem(req, o);
+  const simular = req.query.simular === '1';
+  const curso = (await q('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [Number(o.curso_id) || 0, req.u.unidade_id]))[0];
+  if (!curso) throw new Erro('Escolha o curso.');
+  if (!o.codigo) o = { ...o, codigo: await proximoCodigo(curso, req.u.unidade_id) };
+  if (!dataValida(o.data_inicio)) throw new Erro('Informe a data de início.');
+  const corpo = { ...o, situacao: o.situacao || 'Planejada' };
+  const padrao = await padroesDoCurso(curso, corpo.periodo, req.u.unidade_id);
+  for (const k of ['hora_entrada', 'hora_saida']) if (!corpo[k]) corpo[k] = padrao[k];
+  if (!corpo.horas_dia) corpo.horas_dia = padrao.horas_dia;
+  const d = await prepararTurma(corpo, req.u);
+  const r = await emTransacao(simular, async (tx) => {
+    const ins = await tx('INSERT INTO turmas SET ?', [{ ...d, unidade_id: req.u.unidade_id }]);
+    const turma = await turmaDe(ins.insertId, req.u, tx);
+    return { id: turma.id, codigo: turma.codigo, ...await montarDentro(req, turma, o, tx) };
+  });
+  if (!simular) { await auditar(req, 'assistente', 'turmas', r.id); }
+  res.status(simular ? 200 : 201).json(r);
+});
+// Turma que já existe e está sem Plano/aulas (ou incompleta): completa o que falta
+router.post('/turmas/:id/montar', async (req, res) => {
+  const o = req.body || {};
+  await exigirMontagem(req, o);
+  const simular = req.query.simular === '1';
+  const turma = await turmaDe(req.params.id, req.u);
+  const r = await emTransacao(simular, async (tx) => ({ id: turma.id, codigo: turma.codigo, ...await montarDentro(req, turma, o, tx) }));
+  if (!simular) await auditar(req, 'montar', 'turmas', turma.id);
+  res.json(r);
+});
+// Cópia de turma: nova turma com o mesmo curso, o mesmo planejamento (docentes, aula planejada, recursos) e a mesma sequência
+router.post('/turmas/:id/copiar', async (req, res) => {
+  exigir(req.u, 'turmas', 2);
+  const o = req.body || {};
+  await exigirMontagem(req, o);
+  const simular = req.query.simular === '1';
+  const origem = await turmaDe(req.params.id, req.u);
+  if (!o.codigo) throw new Erro('Informe o código da nova turma.');
+  if (!dataValida(o.data_inicio)) throw new Erro('Informe a data de início da nova turma.');
+  const corpo = {
+    codigo: o.codigo, codigo_oferta: o.codigo_oferta || null, id_ss: o.id_ss || null, qtd_alunos_inicio: o.qtd_alunos_inicio ?? null,
+    curso_id: origem.curso_id, periodo: o.periodo || origem.periodo, horas_dia: o.periodo && o.periodo !== origem.periodo ? null : origem.horas_dia,
+    data_inicio: o.data_inicio, situacao: 'Planejada', hora_entrada: origem.hora_entrada, hora_intervalo: origem.hora_intervalo, hora_saida: origem.hora_saida,
+    dias_semana: o.dias_semana || origem.dias_semana, observacoes: null,
+  };
+  if (o.periodo && o.periodo !== origem.periodo) {
+    const curso = (await q('SELECT * FROM cursos WHERE id=?', [origem.curso_id]))[0];
+    Object.assign(corpo, await padroesDoCurso(curso, o.periodo, req.u.unidade_id));
+  }
+  const d = await prepararTurma(corpo, req.u);
+  const r = await emTransacao(simular, async (tx) => {
+    const ins = await tx('INSERT INTO turmas SET ?', [{ ...d, unidade_id: req.u.unidade_id }]);
+    const turma = await turmaDe(ins.insertId, req.u, tx);
+    // sequência em que a turma de origem lecionou os conteúdos
+    const ordemOrigem = (await tx(`SELECT conteudo_id FROM aulas WHERE turma_id=? AND conteudo_id IS NOT NULL AND status<>'Cancelada' GROUP BY conteudo_id ORDER BY MIN(data), MIN(id)`, [origem.id])).map((x) => x.conteudo_id);
+    let sala = fk(o.sala_id);
+    if (!sala && o.sala_id !== null) sala = (await tx(`SELECT sala_id FROM aulas WHERE turma_id=? AND sala_id IS NOT NULL AND status<>'Cancelada' GROUP BY sala_id ORDER BY COUNT(*) DESC LIMIT 1`, [origem.id]))[0]?.sala_id || null;
+    // 1º o Plano Coletivo, depois os dados copiados, depois as aulas (que herdam docente e recursos do Plano)
+    const lista = await tx(TODOS_CONTEUDOS, [turma.curso_id]);
+    if (!lista.length) throw new Erro('O curso desta turma não tem conteúdos cadastrados.');
+    const plano = { criadas: await gerarPlano(turma, lista, tx) };
+    const copia = { docentes: 0, docentes_ignorados: 0, planejadas: 0 };
+    const doPlano = await tx('SELECT conteudo_id, numero, docente_id, planejada, recursos FROM plano_aulas WHERE turma_id=?', [origem.id]);
+    const validos = new Set((await tx(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador')`, [req.u.unidade_id])).map((x) => x.id));
+    for (const p of doPlano) {
+      const set = {};
+      if (o.copiar_docentes !== false && p.docente_id) { if (validos.has(p.docente_id)) { set.docente_id = p.docente_id; copia.docentes++; } else copia.docentes_ignorados++; }
+      if (o.copiar_planejamento !== false) { if (p.planejada) { set.planejada = p.planejada; copia.planejadas++; } if (p.recursos) set.recursos = p.recursos; }
+      if (Object.keys(set).length) await tx('UPDATE plano_aulas SET ? WHERE turma_id=? AND conteudo_id=? AND numero=?', [set, turma.id, p.conteudo_id, p.numero]);
+    }
+    let aulas = null;
+    if (o.lancar_aulas !== false) {
+      const ids = ordemOrigem.filter((id) => lista.some((k) => k.id === id));
+      lista.forEach((k) => { if (!ids.includes(k.id)) ids.push(k.id); });
+      aulas = await lancarAulas(req, turma, { data_inicio: o.data_inicio, conteudo_ids: ids, dias_semana: String(turma.dias_semana).split(','), sala_id: sala }, { tx, max: 400 });
+      aulas.inicio_pedido = o.data_inicio;
+      aulas.inicio_ajustado = Boolean(aulas.primeira && aulas.primeira !== o.data_inicio);
+    }
+    return { id: turma.id, codigo: turma.codigo, origem: origem.codigo, plano, copia, aulas, sala_id: sala };
+  });
+  if (!simular) await auditar(req, 'copiar', 'turmas', r.id);
+  res.status(simular ? 200 : 201).json(r);
 });
 
 module.exports = { router };

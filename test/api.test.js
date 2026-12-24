@@ -8,7 +8,7 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
   const raiz = path.join(__dirname, '..');
   execFileSync(process.execPath, ['scripts/init-db.js'], { cwd: raiz, env: process.env });
   const app = require('../src/app');
-  const { pool, um } = require('../src/db');
+  const { pool, um, q: qq } = require('../src/db');
   const srv = app.listen(0, '127.0.0.1');
   await new Promise((r) => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -1292,6 +1292,59 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.deepStrictEqual([c2.d.criados, c2.d.ignorados], [0, 3]);
       assert.strictEqual((await admin('POST', '/api/feriados/sugestoes', { ano: 2027, ids: [] })).s, 400);
       assert.strictEqual((await doc('POST', '/api/feriados/sugestoes', { ano: 2027, ids })).s, 403);
+    });
+
+    await t.test('Etapa13: assistente de turma nova, montagem e cópia de turma', async () => {
+      const cursoId = (await um("SELECT id FROM cursos WHERE acronimo='TEI' AND unidade_id=?", [tit])).id;
+      const sug = await admin('GET', `/api/turmas/assistente/sugestao?curso_id=${cursoId}&periodo=Manhã`);
+      assert.strictEqual(sug.s, 200); assert.ok(/^TEI/.test(sug.d.codigo) && sug.d.conteudos > 0 && sug.d.horas_dia > 0, JSON.stringify(sug.d));
+      const n0 = (await um('SELECT COUNT(*) n FROM turmas WHERE unidade_id=?', [tit])).n;
+      const corpo = { codigo: 'TEI-ASS-2032', id_ss: '777', qtd_alunos_inicio: 20, curso_id: cursoId, periodo: 'Manhã', data_inicio: '2032-03-07', dias_semana: ['Segunda', 'Quarta'] };
+      // simulação não grava nada
+      const sim = await admin('POST', '/api/turmas/assistente?simular=1', corpo);
+      assert.strictEqual(sim.s, 200, JSON.stringify(sim.d));
+      assert.ok(sim.d.simulado && sim.d.plano.criadas > 0 && sim.d.aulas.criadas > 0 && sim.d.aulas.inicio_ajustado, JSON.stringify(sim.d)); // 07/03/2032 é domingo
+      assert.strictEqual((await um('SELECT COUNT(*) n FROM turmas WHERE unidade_id=?', [tit])).n, n0);
+      assert.strictEqual((await um("SELECT COUNT(*) n FROM aulas WHERE turma_id IN (SELECT id FROM turmas WHERE codigo='TEI-ASS-2032')")).n, 0);
+      // permissão: docente não cria turma
+      assert.strictEqual((await doc('POST', '/api/turmas/assistente', corpo)).s, 403);
+      const real = await admin('POST', '/api/turmas/assistente', corpo);
+      assert.strictEqual(real.s, 201, JSON.stringify(real.d));
+      const tid = real.d.id;
+      assert.strictEqual((await um('SELECT COUNT(*) n FROM aulas WHERE turma_id=?', [tid])).n, real.d.aulas.criadas);
+      assert.strictEqual((await um('SELECT COUNT(*) n FROM plano_aulas WHERE turma_id=?', [tid])).n, real.d.plano.criadas);
+      const t1 = (await admin('GET', `/api/turmas/${tid}`)).d;
+      assert.ok(t1.hora_entrada && t1.horas_dia > 0 && t1.situacao === 'Planejada');
+      const dias = (await qq("SELECT DISTINCT DAYOFWEEK(data) d FROM aulas WHERE turma_id=?", [tid])).map((x) => x.d).sort();
+      assert.deepStrictEqual(dias, [2, 4]); // só segunda e quarta
+      assert.strictEqual((await admin('POST', '/api/turmas/assistente', corpo)).s, 409); // código repetido não deixa meia turma
+      assert.strictEqual((await um("SELECT COUNT(*) n FROM turmas WHERE codigo='TEI-ASS-2032'")).n, 1);
+      // completar uma turma já existente e vazia
+      const vazia = (await admin('POST', '/api/turmas', { codigo: 'TEI-VAZ-2032', curso_id: cursoId, periodo: 'Tarde', data_inicio: '2032-04-05', dias_semana: ['Terça', 'Quinta'] })).d.id;
+      const mont = await admin('POST', `/api/turmas/${vazia}/montar`, { data_inicio: '2032-04-05' });
+      assert.strictEqual(mont.s, 200, JSON.stringify(mont.d));
+      assert.ok(mont.d.aulas.criadas > 0);
+      const de2 = await admin('POST', `/api/turmas/${vazia}/montar`, { data_inicio: '2032-04-05' });
+      assert.strictEqual(de2.d.aulas.criadas, 0); assert.strictEqual(de2.d.plano.criadas, 0); // repetir não duplica
+      // cópia: docente, planejamento e sequência
+      const dId = (await um(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil='Docente' LIMIT 1`, [tit])).id;
+      const pa = await um('SELECT id, conteudo_id, numero FROM plano_aulas WHERE turma_id=? ORDER BY conteudo_id, numero LIMIT 1', [tid]);
+      await um('UPDATE plano_aulas SET docente_id=?, planejada=?, executada=? WHERE id=?', [dId, 'Aula planejada de teste', 'Executada de teste', pa.id]);
+      const cp = { codigo: 'TEI-CP-2033', id_ss: '888', data_inicio: '2033-03-07' };
+      const csim = await admin('POST', `/api/turmas/${tid}/copiar?simular=1`, cp);
+      assert.strictEqual(csim.s, 200, JSON.stringify(csim.d));
+      assert.strictEqual((await um("SELECT COUNT(*) n FROM turmas WHERE codigo='TEI-CP-2033'")).n, 0);
+      assert.strictEqual((await doc('POST', `/api/turmas/${tid}/copiar`, cp)).s, 403);
+      const c = await admin('POST', `/api/turmas/${tid}/copiar`, cp);
+      assert.strictEqual(c.s, 201, JSON.stringify(c.d));
+      assert.strictEqual(c.d.aulas.criadas, real.d.aulas.criadas); assert.strictEqual(c.d.plano.criadas, real.d.plano.criadas);
+      assert.ok(c.d.copia.docentes >= 1 && c.d.copia.planejadas >= 1);
+      const nova = await um('SELECT docente_id, planejada, executada FROM plano_aulas WHERE turma_id=? AND conteudo_id=? AND numero=?', [c.d.id, pa.conteudo_id, pa.numero]);
+      assert.deepStrictEqual([nova.docente_id, nova.planejada, nova.executada], [dId, 'Aula planejada de teste', null]); // executada nunca é copiada
+      const novaTurma = await um('SELECT dias_semana, DATE_FORMAT(data_inicio,"%Y-%m-%d") ini FROM turmas WHERE id=?', [c.d.id]);
+      assert.strictEqual(novaTurma.dias_semana, 'Segunda,Quarta'); assert.strictEqual(novaTurma.ini, '2033-03-07');
+      assert.strictEqual(c.d.aulas.inicio_ajustado, false); // 07/03/2033 é segunda
+      assert.ok((await um('SELECT MIN(data) d FROM aulas WHERE turma_id=?', [c.d.id])).d >= '2033-03-07');
     });
   } finally {
     srv.close();

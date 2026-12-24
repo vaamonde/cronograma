@@ -479,28 +479,27 @@ router.post('/aulas/:id/cancelar', async (req, res) => {
 });
 
 // ---------- lançamento por período ----------
-router.post('/turmas/:id/aulas/lancar', async (req, res) => {
-  exigir(req.u, 'aulas', 3);
-  const turma = await turmaDe(req.params.id, req.u);
-  const b = req.body || {};
+// Lança as aulas por período. `tx` (opcional) é uma transação aberta por quem chamou (assistente de turma nova / cópia).
+async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60 } = {}) {
+  const run = tx || q;
   if (!dataValida(b.data_inicio)) throw new Erro('Informe a data inicial.');
   const ids = (Array.isArray(b.conteudo_ids) ? b.conteudo_ids : []).map(Number).filter(Boolean);
-  if (!ids.length || ids.length > 60) throw new Erro('Escolha de 1 a 60 conteúdos, na ordem em que serão lecionados.');
+  if (!ids.length || ids.length > max) throw new Erro('Escolha de 1 a 60 conteúdos, na ordem em que serão lecionados.');
   const grupo = ['Todos', 'A', 'B'].includes(b.grupo) ? b.grupo : 'Todos';
   const modalidade = b.modalidade === 'EAD' ? 'EAD' : 'Presencial';
   const nomes = Array.isArray(b.dias_semana) && b.dias_semana.length ? b.dias_semana : String(turma.dias_semana).split(',');
   const padrao = new Set(nomes.map((x) => L.NOMES.indexOf(x)).filter((i) => i >= 0));
   if (!padrao.size) throw new Erro('Dias da semana inválidos.');
-  const ctx = await contextoTurma(turma);
+  const ctx = await contextoTurma(turma, run);
   const docente = fk(b.docente_id), sala = modalidade === 'EAD' ? null : fk(b.sala_id);
-  await validarVinculos({ conteudo_id: null, docente_id: docente, sala_id: sala }, turma, req.u);
+  await validarVinculos({ conteudo_id: null, docente_id: docente, sala_id: sala }, turma, req.u, run);
   const horas = b.horas ? Number(b.horas) : Number(turma.horas_dia);
   if (!(horas > 0 && horas <= 12)) throw new Erro('Horas inválidas.');
-  const existentes = await q('SELECT conteudo_id, grupo, data, status FROM aulas WHERE turma_id=?', [turma.id]);
+  const existentes = await run('SELECT conteudo_id, grupo, data, status FROM aulas WHERE turma_id=?', [turma.id]);
   if (existentes.length >= MAX_POR_TURMA) throw new Erro(`Limite de ${MAX_POR_TURMA} aulas por turma.`);
-  const bloq = await bloqueios(turma, b.data_inicio, L.somar(b.data_inicio, 1500));
+  const bloq = await bloqueios(turma, b.data_inicio, L.somar(b.data_inicio, 1500), run);
   const ocupados = new Set(existentes.filter((x) => x.status !== 'Cancelada' && (x.grupo === grupo || x.grupo === 'Todos' || grupo === 'Todos')).map((x) => x.data));
-  const planoAulas = await q('SELECT id, conteudo_id, numero, docente_id, recursos FROM plano_aulas WHERE turma_id=?', [turma.id]);
+  const planoAulas = await run('SELECT id, conteudo_id, numero, docente_id, recursos FROM plano_aulas WHERE turma_id=?', [turma.id]);
   const novas = [];
   let cursor = b.data_inicio;
   for (const cid of ids) {
@@ -518,26 +517,32 @@ router.post('/turmas/:id/aulas/lancar', async (req, res) => {
     }
   }
   if (novas.length + existentes.length > MAX_POR_TURMA) throw new Erro(`Limite de ${MAX_POR_TURMA} aulas por turma.`);
-  const simular = req.query.simular === '1';
   const base = { unidade_id: req.u.unidade_id, turma_id: turma.id, periodo: turma.periodo, grupo, tipo: 'Aula', modalidade, horas, sala_id: sala, status: 'Planejada', conta_dia: 1 };
   let avisos = [];
   if (simular) {
-    const mapa = await conflitos(req.u.unidade_id, novas.map((n, i) => ({ ...base, ...n, id: undefined, _tmp: i })));
+    const mapa = await conflitos(req.u.unidade_id, novas.map((n, i) => ({ ...base, ...n, id: undefined, _tmp: i })), run);
     avisos = [...mapa.values()].flat();
   } else {
-    await transacao(async (tq) => {
+    const gravar = async (tq) => {
       for (const n of novas) { const r = await tq('INSERT INTO aulas SET ?', [{ ...base, ...n }]); await historico(tq, turma.id, r.insertId, 'criar', null, n.data, 'Lançamento por período', req.u.id); }
-    });
+    };
+    if (tx) await gravar(tx); else await transacao(gravar);
     await auditar(req, 'lançar', 'aulas', turma.id);
     const datas = novas.map((n) => n.data);
     if (datas.length) {
-      const criadas = await q('SELECT * FROM aulas WHERE turma_id=? AND data BETWEEN ? AND ?', [turma.id, datas[0], datas[datas.length - 1]]);
-      avisos = [...(await conflitos(req.u.unidade_id, criadas)).values()].flat();
+      const criadas = await run('SELECT * FROM aulas WHERE turma_id=? AND data BETWEEN ? AND ?', [turma.id, datas[0], datas[datas.length - 1]]);
+      avisos = [...(await conflitos(req.u.unidade_id, criadas, run)).values()].flat();
     }
   }
   const resumoAv = {};
   avisos.filter((x) => x.nivel !== 'info').forEach((x) => { resumoAv[x.tipo] = (resumoAv[x.tipo] || 0) + 1; });
-  res.json({ simulado: simular, criadas: novas.length, primeira: novas[0]?.data || null, ultima: novas[novas.length - 1]?.data || null, datas: novas.map((n) => n.data), avisos: resumoAv });
+  return { simulado: simular, criadas: novas.length, primeira: novas[0]?.data || null, ultima: novas[novas.length - 1]?.data || null, datas: novas.map((n) => n.data), avisos: resumoAv };
+}
+router.post('/turmas/:id/aulas/lancar', async (req, res) => {
+  exigir(req.u, 'aulas', 3);
+  const turma = await turmaDe(req.params.id, req.u);
+  res.json(await lancarAulas(req, turma, req.body || {}, { simular: req.query.simular === '1' }));
 });
 
-module.exports = { router, conflitos, carregarTurma, turmaDe, contextoTurma };
+
+module.exports = { router, conflitos, carregarTurma, turmaDe, contextoTurma, lancarAulas };

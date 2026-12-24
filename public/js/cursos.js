@@ -3,6 +3,7 @@ import { h, icone, api, tentar, aviso, modal } from './base.js';
 import { blocoPdf } from './curso-pdf.js';
 import { campos, ler, texto } from './form.js';
 import { lista } from './lista.js';
+import { cartaoUc, barraRecolher } from './recolher.js';
 import { ctx, pode } from './telas.js';
 
 export const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -255,22 +256,21 @@ function abaConteudos(d) {
   const desenhar = () => area.replaceChildren(...comp.filter((u) => !sel.value || String(u.id) === sel.value).map((u) => {
     const k = u.calculo, lst = d.conteudos.filter((x) => x.uc_id === u.id);
     const cab = ['Chave', 'Conteúdo / competência', 'CH', 'Dias manhã/tarde', 'Dias noite', 'Docente'];
-    return h('div', { class: 'card mb-3' }, h('div', { class: 'card-body' },
-      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
-        h('div', { class: 'me-auto' }, h('strong', {}, k.chave), ` ${u.nome}`),
-        selo(k.situacao, COR[k.situacao]), h('span', { class: 'small' }, `${fmt(k.soma_conteudos)}h de ${fmt(u.ch)}h`),
-        pode('conteudos', 2) ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => formConteudo(d, u, null) }, icone('plus-lg'), ' Conteúdo') : null),
-      h('p', { class: 'small text-muted mb-2' },
+    return cartaoUc({ escopo: `cur-cont:${c.id}`, id: u.id, padrao: comp.length <= 4, forcar: Boolean(sel.value),
+      titulo: h('span', {}, h('strong', {}, k.chave), ` ${u.nome}`),
+      extras: [selo(k.situacao, COR[k.situacao]), h('span', { class: 'small' }, `${fmt(k.soma_conteudos)}h de ${fmt(u.ch)}h · ${lst.length} conteúdo(s)`),
+        pode('conteudos', 2) ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => formConteudo(d, u, null) }, icone('plus-lg'), ' Conteúdo') : null],
+      corpo: [h('p', { class: 'small text-muted mb-2' },
         `Dias necessários (${c.arredondamento.toLowerCase()}): ${k.dias_diurno} manhã/tarde, ${k.dias_noturno} noite. `
         + `Arredondando por conteúdo: ${k.por_conteudo.diurno}/${k.por_conteudo.noturno}; por UC: ${k.por_uc.diurno}/${k.por_uc.noturno}. `
         + `Sobra no turno da noite: ${fmt(k.excesso_noturno)}h.`),
       tabela(cab, lst.map((x) => {
         const kk = calcularConteudo(x, c);
         return linha(cab, [`${k.chave}-${x.numero}`, x.nome, `${fmt(x.ch)}h`, kk.d, kk.n, nomeDoc(x.docente_id)], () => formConteudo(d, u, x));
-      }), 'Sem conteúdos.')));
+      }), 'Sem conteúdos.')] });
   }));
   desenhar();
-  return h('div', {}, sel, area);
+  return h('div', {}, h('div', { class: 'd-flex flex-wrap align-items-start' }, sel, barraRecolher(area)), area);
 }
 function calcularConteudo(x, c) {
   return { d: Math.ceil(dec(x.ch) / dec(c.horas_dia_diurno)), n: Math.ceil(dec(x.ch) / dec(c.horas_dia_noturno)) };
@@ -290,20 +290,19 @@ function abaIndicadores(d) {
   const area = h('div');
   const desenhar = () => area.replaceChildren(...comp.filter((u) => !sel.value || String(u.id) === sel.value).map((u) => {
     const lst = d.indicadores.filter((x) => x.uc_id === u.id);
-    return h('div', { class: 'card mb-3' }, h('div', { class: 'card-body' },
-      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
-        h('div', { class: 'me-auto' }, h('strong', {}, u.calculo.chave), ` ${u.nome}`),
-        selo(`${lst.length}${u.qtd_indicadores === null ? '' : ` de ${u.qtd_indicadores}`} indicador(es)`, u.qtd_indicadores !== null && lst.length !== u.qtd_indicadores ? 'warning' : 'success'),
-        pode('indicadores', 2) ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => formIndicador(d, u, null) }, icone('plus-lg'), ' Indicador') : null),
-      lst.length ? lst.map((i) => h('details', { class: 'border-top py-2' },
+    return cartaoUc({ escopo: `cur-ind:${d.curso.id}`, id: u.id, padrao: comp.length <= 4, forcar: Boolean(sel.value),
+      titulo: h('span', {}, h('strong', {}, u.calculo.chave), ` ${u.nome}`),
+      extras: [selo(`${lst.length}${u.qtd_indicadores === null ? '' : ` de ${u.qtd_indicadores}`} indicador(es)`, u.qtd_indicadores !== null && lst.length !== u.qtd_indicadores ? 'warning' : 'success'),
+        pode('indicadores', 2) ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => formIndicador(d, u, null) }, icone('plus-lg'), ' Indicador') : null],
+      corpo: lst.length ? lst.map((i) => h('details', { class: 'border-top py-2' },
         h('summary', {}, h('strong', {}, `${i.numero}. `), i.descricao, i.correlacao ? h('small', { class: 'text-muted' }, ` (correlação: ${i.correlacao})`) : null),
         i.conteudo_id ? h('p', { class: 'small text-muted mb-1 mt-2' }, `Conteúdo: ${d.conteudos.find((k) => k.id === i.conteudo_id)?.nome || ''}`) : null,
         h('p', { class: 'pre mt-2 mb-2' }, i.conhecimentos || 'Sem conhecimentos informados.'),
         pode('indicadores', 2) ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => formIndicador(d, u, i) }, 'Editar') : null))
-        : h('p', { class: 'text-muted mb-0' }, 'Nenhum indicador.')));
+        : h('p', { class: 'text-muted mb-0' }, 'Nenhum indicador.') });
   }));
   desenhar();
-  return h('div', {}, sel, area);
+  return h('div', {}, h('div', { class: 'd-flex flex-wrap align-items-start' }, sel, barraRecolher(area)), area);
 }
 
 // ---------- Projeto Integrador ----------
