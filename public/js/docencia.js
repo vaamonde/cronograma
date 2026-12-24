@@ -3,7 +3,7 @@ import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
 import { campos, ler } from './form.js';
 import { lista } from './lista.js';
 import { cartaoUc, barraRecolher } from './recolher.js';
-import { assistenteNova, montar, copiar as copiarTurma } from './turma-assistente.js';
+import { assistenteNova, montar, copiar as copiarTurma, copiarPlanoDe, importarCsv } from './turma-assistente.js';
 import { ctx, pode, editar } from './telas.js';
 import { editor, recarregar } from './cursos.js';
 
@@ -40,7 +40,7 @@ async function listaTurmas() {
     { chave: 'aulas_cadastradas', rotulo: 'Aulas no plano', texto: (l) => l.aulas_cadastradas },
   ];
   return lista({ titulo: `Turmas - ${ctx.eu.usuario.unidade_acronimo}`, arquivo: 'turmas', colunas: cols, linhas,
-    extras: pode('turmas', 2) && pode('planos', 3) ? [h('button', { class: 'btn btn-success', onclick: tentar(async () => assistenteNova(await api('/cursos'))) }, icone('magic'), ' Turma nova (assistente)')] : [],
+    extras: pode('turmas', 2) && pode('planos', 3) ? [h('button', { class: 'btn btn-outline-secondary', onclick: () => importarCsv(recarregar) }, icone('upload'), ' Importar CSV'), h('button', { class: 'btn btn-success', onclick: tentar(async () => assistenteNova(await api('/cursos'))) }, icone('magic'), ' Turma nova (assistente)')] : [],
     novo: pode('turmas', 2) ? () => formTurma(null) : null, abrir: (l) => { window.location.hash = `#/turmas/${l.id}`; } });
 }
 
@@ -110,6 +110,7 @@ async function plano(id) {
       coord ? h('button', { class: 'btn btn-primary', onclick: gerar(null) }, icone('magic'), ' Gerar aulas que faltam') : null,
       coord && pode('aulas', 3) ? h('button', { class: 'btn btn-success', onclick: tentar(async () => montar(t, recarregar)) }, icone('calendar-plus'), ' Gerar plano e aulas na agenda') : null,
       pode('turmas', 2) && coord && pode('aulas', 3) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => copiarTurma(t) }, icone('copy'), ' Copiar turma') : null,
+      coord ? h('button', { class: 'btn btn-outline-secondary', onclick: tentar(async () => copiarPlanoDe(t, recarregar)) }, icone('files'), ' Copiar plano de outra turma') : null,
       pode('planos', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: copiar(null) }, icone('clipboard-check'), ' Executadas = planejadas') : null),
     h('p', { class: 'text-muted' }, [`${d.curso.acronimo} - ${d.curso.nome}`, t.periodo, `${fmt(t.horas_dia)}h por dia`, t.dias_semana.replaceAll(',', ', '),
       t.hora_entrada ? `${hm(t.hora_entrada)} às ${hm(t.hora_saida)}` : '', t.situacao,

@@ -12,10 +12,12 @@ const diaDe = (d) => NOMES_DIA[new Date(`${d}T12:00:00`).getDay()];
 function resumo(r) {
   const itens = [];
   const li = (txt, cls = '') => itens.push(h('li', { class: cls }, txt));
-  if (r.origem) li(`Cópia de ${r.origem}: ${r.codigo}.`);
+  if (r.somente_plano) li(`Plano copiado de ${r.origem} para ${r.codigo}. A agenda não foi alterada.`);
+  else if (r.origem) li(`Cópia de ${r.origem}: ${r.codigo}.`);
   li(`Plano Coletivo: ${r.plano.criadas} aula(s) planejada(s) criada(s).`);
   if (r.copia) {
     li(`Copiados da turma de origem: ${r.copia.docentes} docente(s) e ${r.copia.planejadas} aula(s) planejada(s). A aula executada nunca é copiada.`);
+    if (r.copia.mantidos) li(`${r.copia.mantidos} item(ns) que já estavam preenchidos nesta turma foram mantidos.`, 'text-muted');
     if (r.copia.docentes_ignorados) li(`${r.copia.docentes_ignorados} docente(s) da turma antiga estão inativos ou fora da unidade e ficaram "a definir".`, 'text-warning-emphasis');
   }
   if (r.aulas) {
@@ -25,6 +27,7 @@ function resumo(r) {
     if (av.length) av.forEach(([t, n]) => li(`${n} aula(s) com ${TIPOS[t] || t}. Veja e ajuste na Agenda da turma.`, 'text-warning-emphasis'));
     else if (r.aulas.criadas) li('Sem conflitos de docente, sala, calendário ou escala.', 'text-success');
   }
+  (r.conferencias || []).forEach((c) => li(c.texto, c.nivel === 'warning' ? 'text-warning-emphasis' : 'text-muted'));
   if (r.ucs_sem_conteudo?.length) li(`UCs sem conteúdos (não entram no plano): ${r.ucs_sem_conteudo.join('; ')}.`, 'text-muted');
   return h('ul', { class: 'mb-0' }, ...itens);
 }
@@ -122,4 +125,90 @@ export async function copiar(turma) {
     rotuloBotao: 'Criar cópia', depois: (r) => { window.location.hash = `#/turmas/${r.id}`; },
     extra: (f) => ({ sala_id: f.elements.sala_id.value || undefined }),
     corpoExtra: h('p', { class: 'text-muted small' }, `Cria uma turma nova do mesmo curso, mantendo a sequência de conteúdos usada em ${turma.codigo}, e recalcula as datas com o calendário do novo ano.`) });
+}
+
+// Copiar o Plano Coletivo de outra turma do mesmo curso para uma turma que já existe
+export async function copiarPlanoDe(turma, depois) {
+  const outras = (await api('/turmas')).filter((x) => x.curso_id === turma.curso_id && x.id !== turma.id);
+  if (!outras.length) { aviso('Não há outra turma deste curso para copiar.', 'info'); return; }
+  const defs = [
+    { nome: 'origem_id', rotulo: 'Copiar de qual turma?', tipo: 'enum', obrig: true, col: 12, opcoes: outras.map((x) => ({ valor: x.id, texto: `${x.codigo} - ${x.periodo}${x.data_inicio ? ` (início ${dataBR(x.data_inicio)})` : ''}` })) },
+    SIM_NAO('copiar_docentes', 'Copiar o docente de cada conteúdo (só ativos na unidade)'),
+    SIM_NAO('copiar_planejamento', 'Copiar "aula planejada" e "recursos"'),
+  ];
+  await janela({ titulo: `Copiar plano para ${turma.codigo}`, defs, valores: {}, rota: `/turmas/${turma.id}/plano/copiar-de`, rotuloBotao: 'Copiar plano', depois,
+    corpoExtra: h('p', { class: 'text-muted small' }, 'Copia só o Plano Coletivo; a agenda não muda. O que já está preenchido nesta turma não é sobrescrito, e a aula executada nunca é copiada.') });
+}
+
+// Importação de turmas por CSV
+export function importarCsv(depois) {
+  const arquivo = h('input', { type: 'file', class: 'form-control', accept: '.csv,text/csv,text/plain', 'aria-label': 'Arquivo CSV' });
+  const montarTudo = h('input', { type: 'checkbox', class: 'form-check-input', id: 'imp-montar', checked: true });
+  const saida = h('div', { class: 'mt-3' });
+  const erro = h('div', { class: 'alert alert-danger d-none mt-3', role: 'alert' });
+  const modelo = async () => {
+    const r = await api('/turmas/importar/modelo');
+    const a = h('a', { href: URL.createObjectURL(new Blob(['\uFEFF', r.csv], { type: 'text/csv;charset=utf-8' })), download: 'modelo-turmas.csv' });
+    document.body.append(a); a.click(); a.remove();
+  };
+  const executar = async (simular) => {
+    erro.classList.add('d-none');
+    if (!arquivo.files[0]) { erro.textContent = 'Escolha o arquivo CSV.'; erro.classList.remove('d-none'); return; }
+    const bs = corpo.querySelectorAll('button'); bs.forEach((b) => { b.disabled = true; });
+    try {
+      const csv = await arquivo.files[0].text();
+      const r = await api(`/turmas/importar${simular ? '?simular=1' : ''}`, { method: 'POST', body: { csv, montar: montarTudo.checked } });
+      const lin = (t) => h('tr', {}, h('td', {}, t.linha), h('td', {}, t.codigo), h('td', {}, montarTudo.checked ? `${t.plano} / ${t.aulas}` : '-'),
+        h('td', {}, t.primeira ? `${dataBR(t.primeira)} a ${dataBR(t.ultima)}` : ''), h('td', {}, t.avisos ? `${t.avisos} aviso(s)` : ''));
+      saida.replaceChildren(r.erros?.length
+        ? h('div', { class: 'alert alert-danger mb-0' }, h('strong', {}, `${r.erros.length} linha(s) com problema (${r.validas} ok):`), h('ul', { class: 'mb-0' }, r.erros.map((x) => h('li', {}, `Linha ${x.linha}: ${x.erro}`))))
+        : h('div', { class: `alert ${simular ? 'alert-info' : 'alert-success'} mb-0` }, h('strong', {}, simular ? `Prévia (nada foi gravado): ${r.total} turma(s) prontas.` : `${r.total} turma(s) importada(s).`),
+          h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm mb-0' }, h('thead', {}, h('tr', {}, ['Linha', 'Turma', 'Plano / aulas', 'Período das aulas', ''].map((x) => h('th', {}, x)))), h('tbody', {}, r.turmas.map(lin))))));
+      if (!simular) { aviso('Turmas importadas.'); m.hide(); depois(); }
+    } catch (e) { saida.replaceChildren(); erro.textContent = e.message; erro.classList.remove('d-none'); }
+    finally { bs.forEach((b) => { b.disabled = false; }); }
+  };
+  const corpo = h('div', {},
+    h('p', { class: 'text-muted small' }, 'Colunas: codigo, curso (sigla), periodo, data_inicio (dd/mm/aaaa), dias (ex.: Seg-Sex) e, opcionais, id_ss, qtd_alunos, sala, codigo_oferta, hora_entrada, hora_saida. Separador ; ou , (Excel). Tudo ou nada: se uma linha tiver erro, nenhuma turma é criada.'),
+    h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary mb-3', onclick: modelo }, icone('download'), ' Baixar modelo CSV'),
+    arquivo,
+    h('div', { class: 'form-check mt-3' }, montarTudo, h('label', { class: 'form-check-label', for: 'imp-montar' }, 'Gerar o Plano Coletivo e lançar as aulas de cada turma')),
+    h('div', { class: 'd-flex flex-wrap gap-2 mt-3' },
+      h('button', { type: 'button', class: 'btn btn-outline-primary', onclick: () => executar(true) }, icone('eye'), ' Conferir antes (não grava)'),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: () => executar(false) }, icone('upload'), ' Importar turmas')),
+    erro, saida);
+  const m = modal('Importar turmas (CSV)', corpo, { largo: true });
+}
+
+// Ajuste do calendário de todas as turmas (depois de um feriado, recesso ou emenda novo)
+export async function ajusteLote(depois) {
+  const saida = h('div');
+  const m = modal('Ajustar calendário de todas as turmas', saida, { largo: true });
+  const carregar = async () => {
+    saida.replaceChildren(h('p', { class: 'text-muted' }, 'Conferindo as turmas...'));
+    const r = await api('/aulas/ajustar-calendario-lote?simular=1', { method: 'POST', body: {} });
+    const afetadas = r.turmas.filter((x) => x.alteradas || x.erro);
+    if (!afetadas.length) { saida.replaceChildren(h('div', { class: 'alert alert-success mb-0' }, 'Nenhuma aula está em dia sem aula. O calendário de todas as turmas está em dia.')); return; }
+    const marcas = new Map();
+    const linhas = afetadas.map((x) => {
+      const cb = h('input', { type: 'checkbox', class: 'form-check-input', checked: !x.erro, disabled: Boolean(x.erro), 'aria-label': `Ajustar ${x.codigo}` });
+      marcas.set(x.id, cb);
+      return h('tr', {}, h('td', {}, cb), h('td', {}, h('strong', {}, x.codigo), ` ${x.curso}`),
+        h('td', {}, x.erro ? h('span', { class: 'text-danger' }, x.erro) : `${x.alteradas} aula(s), a partir de ${dataBR(x.de)} (→ ${dataBR(x.para)}), até ${dataBR(x.ultima)}`));
+    });
+    const erro = h('div', { class: 'alert alert-danger d-none mt-3' });
+    saida.replaceChildren(
+      h('p', { class: 'text-muted small' }, 'Aulas que caíram em dia sem aula (feriado, recesso, emenda) voltam para os próximos dias válidos, empurrando as seguintes. Aulas já executadas, canceladas e as marcadas como exceção não mudam.'),
+      h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle' }, h('tbody', {}, linhas))),
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: async (ev) => {
+        const ids = [...marcas].filter(([, cb]) => cb.checked).map(([id]) => id);
+        if (!ids.length) return;
+        ev.currentTarget.disabled = true;
+        try {
+          const f = await api('/aulas/ajustar-calendario-lote', { method: 'POST', body: { turma_ids: ids } });
+          aviso(`${f.total_aulas} aula(s) ajustada(s) em ${f.turmas.filter((x) => x.alteradas).length} turma(s).`); m.hide(); depois?.();
+        } catch (e) { erro.textContent = e.message; erro.classList.remove('d-none'); ev.currentTarget.disabled = false; }
+      } }, icone('calendar-check'), ' Ajustar as turmas marcadas'), erro);
+  };
+  try { await carregar(); } catch (e) { saida.replaceChildren(h('div', { class: 'alert alert-danger' }, e.message)); }
 }

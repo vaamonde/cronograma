@@ -1346,6 +1346,71 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual(c.d.aulas.inicio_ajustado, false); // 07/03/2033 é segunda
       assert.ok((await um('SELECT MIN(data) d FROM aulas WHERE turma_id=?', [c.d.id])).d >= '2033-03-07');
     });
+
+    await t.test('Etapa14: copiar plano, conferências, ajuste de calendário em lote e importação CSV', async () => {
+      const cursoId = (await um("SELECT id FROM cursos WHERE acronimo='TEI' AND unidade_id=?", [tit])).id;
+      const origem = (await um("SELECT id FROM turmas WHERE codigo='TEI-ASS-2032'")).id;
+      const dId = (await um(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil='Docente' LIMIT 1`, [tit])).id;
+      await um('DELETE FROM afinidades WHERE funcionario_id=?', [dId]);
+      const p1 = await um('SELECT id, conteudo_id, numero FROM plano_aulas WHERE turma_id=? ORDER BY conteudo_id, numero LIMIT 1', [origem]);
+      await um('UPDATE plano_aulas SET docente_id=?, planejada=? WHERE id=?', [dId, 'Planejada origem', p1.id]);
+      // copiar só o plano para uma turma existente (sem tocar na agenda)
+      const dest = (await admin('POST', '/api/turmas', { codigo: 'TEI-PL-2034', curso_id: cursoId, periodo: 'Noite', data_inicio: '2034-03-06', dias_semana: ['Segunda'] })).d.id;
+      const sim = await admin('POST', `/api/turmas/${dest}/plano/copiar-de?simular=1`, { origem_id: origem });
+      assert.strictEqual(sim.s, 200, JSON.stringify(sim.d));
+      assert.strictEqual((await um('SELECT COUNT(*) n FROM plano_aulas WHERE turma_id=?', [dest])).n, 0); // simulação não grava
+      const cp = await admin('POST', `/api/turmas/${dest}/plano/copiar-de`, { origem_id: origem });
+      assert.strictEqual(cp.s, 200, JSON.stringify(cp.d));
+      assert.ok(cp.d.copia.docentes >= 1 && cp.d.plano.criadas > 0);
+      assert.ok(cp.d.conferencias.some((c) => /não tem afinidade/.test(c.texto)), JSON.stringify(cp.d.conferencias)); // docente sem afinidade é avisado
+      assert.strictEqual((await um('SELECT COUNT(*) n FROM aulas WHERE turma_id=?', [dest])).n, 0);
+      // não sobrescreve o que o destino já tem
+      await um('UPDATE plano_aulas SET planejada=? WHERE turma_id=? AND conteudo_id=? AND numero=?', ['Minha aula', dest, p1.conteudo_id, p1.numero]);
+      const cp2 = await admin('POST', `/api/turmas/${dest}/plano/copiar-de`, { origem_id: origem });
+      assert.strictEqual((await um('SELECT planejada FROM plano_aulas WHERE turma_id=? AND conteudo_id=? AND numero=?', [dest, p1.conteudo_id, p1.numero])).planejada, 'Minha aula');
+      assert.strictEqual(cp2.d.plano.criadas, 0);
+      assert.strictEqual((await admin('POST', `/api/turmas/${dest}/plano/copiar-de`, { origem_id: dest })).s, 400);
+      assert.strictEqual((await doc('POST', `/api/turmas/${dest}/plano/copiar-de`, { origem_id: origem })).s, 403);
+      // sala menor que a turma
+      const sala = await um('SELECT id, acronimo FROM salas WHERE unidade_id=? LIMIT 1', [tit]);
+      await um('UPDATE salas SET capacidade_alunos=5, ativo=1 WHERE id=?', [sala.id]);
+      const w = await admin('POST', '/api/turmas/assistente?simular=1', { codigo: 'TEI-CAP-2035', qtd_alunos_inicio: 20, curso_id: cursoId, periodo: 'Manhã', data_inicio: '2035-03-05', dias_semana: ['Segunda'], sala_id: sala.id });
+      assert.strictEqual(w.s, 200, JSON.stringify(w.d));
+      assert.ok(w.d.conferencias.some((c) => /comporta 5/.test(c.texto)), JSON.stringify(w.d.conferencias));
+      // calendário muda: feriado novo em cima de aulas já lançadas
+      const dia = (await um("SELECT data FROM aulas WHERE turma_id=? ORDER BY data LIMIT 1 OFFSET 5", [origem])).data;
+      const fer = await admin('POST', '/api/feriados', { data: dia, tipo: 'Feriado', descricao: 'Teste lote', periodos: 'Manhã,Tarde,Noite,Sábado' });
+      assert.strictEqual(fer.s, 201, JSON.stringify(fer.d));
+      const ls = await admin('POST', '/api/aulas/ajustar-calendario-lote?simular=1', {});
+      assert.strictEqual(ls.s, 200, JSON.stringify(ls.d));
+      const mine = ls.d.turmas.find((x) => x.id === origem);
+      assert.ok(mine && mine.alteradas > 0, JSON.stringify(ls.d));
+      assert.strictEqual((await um('SELECT COUNT(*) n FROM aulas WHERE turma_id=? AND data=?', [origem, dia])).n, 1); // simulação não mexe
+      assert.strictEqual((await doc('POST', '/api/aulas/ajustar-calendario-lote', {})).s, 403);
+      const lr = await admin('POST', '/api/aulas/ajustar-calendario-lote', { turma_ids: [origem] });
+      assert.strictEqual(lr.d.total_aulas, mine.alteradas);
+      assert.strictEqual((await um('SELECT COUNT(*) n FROM aulas WHERE turma_id=? AND data=?', [origem, dia])).n, 0);
+      assert.strictEqual((await admin('POST', '/api/aulas/ajustar-calendario-lote', { turma_ids: [origem] })).d.total_aulas, 0); // repetir não muda nada
+      await um("DELETE FROM feriados WHERE descricao='Teste lote'");
+      // importação CSV
+      const cab = 'codigo;curso;periodo;data_inicio;dias;id_ss;qtd_alunos\n';
+      const ruim = await admin('POST', '/api/turmas/importar?simular=1', { csv: `${cab}TEI-IMP1;XXX;Manhã;07/03/2033;Seg-Qua;1;10\nTEI-ASS-2032;TEI;Manhã;07/03/2033;Seg;2;10\nTEI-IMP3;TEI;Manhã;32/13/2033;Seg;3;10\n` });
+      assert.strictEqual(ruim.s, 200); assert.strictEqual(ruim.d.erros.length, 3, JSON.stringify(ruim.d));
+      assert.strictEqual((await admin('POST', '/api/turmas/importar', { csv: `${cab}TEI-IMP1;XXX;Manhã;07/03/2033;Seg-Qua;1;10\n` })).s, 400);
+      const bom = `\uFEFF${cab}TEI-IMP1;TEI;Manhã;07/03/2033;Seg-Qua;1;10\nTEI-IMP2;TEI;Tarde;08/03/2033;"Ter, Qui";2;12\n`;
+      const isim = await admin('POST', '/api/turmas/importar?simular=1', { csv: bom });
+      assert.strictEqual(isim.d.total, 2, JSON.stringify(isim.d)); assert.ok(isim.d.turmas.every((x) => x.aulas > 0 && x.plano > 0));
+      assert.strictEqual((await um("SELECT COUNT(*) n FROM turmas WHERE codigo LIKE 'TEI-IMP%'")).n, 0);
+      assert.strictEqual((await doc('POST', '/api/turmas/importar', { csv: bom })).s, 403);
+      const ireal = await admin('POST', '/api/turmas/importar', { csv: bom });
+      assert.strictEqual(ireal.s, 201, JSON.stringify(ireal.d));
+      assert.strictEqual((await um("SELECT COUNT(*) n FROM turmas WHERE codigo LIKE 'TEI-IMP%'")).n, 2);
+      assert.strictEqual((await um("SELECT dias_semana d FROM turmas WHERE codigo='TEI-IMP2'")).d, 'Terça,Quinta');
+      assert.strictEqual((await admin('POST', '/api/turmas/importar', { csv: bom })).s, 400); // já existem: tudo ou nada
+      // sem plano/aulas quando o arquivo pede só o cadastro
+      const so = await admin('POST', '/api/turmas/importar', { csv: `${cab}TEI-IMP4;TEI;Noite;07/03/2033;Seg;4;5\n`, montar: false });
+      assert.strictEqual(so.s, 201); assert.strictEqual((await um("SELECT COUNT(*) n FROM plano_aulas WHERE turma_id=(SELECT id FROM turmas WHERE codigo='TEI-IMP4')")).n, 0);
+    });
   } finally {
     srv.close();
     await pool.end();

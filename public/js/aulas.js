@@ -4,6 +4,9 @@ import { h, icone, api, tentar, aviso, modal, dataBR, exportarCSV } from './base
 import { campos, ler } from './form.js';
 import { ctx, pode } from './telas.js';
 import { abrirChamada } from './chamada.js';
+import { ajusteLote } from './turma-assistente.js';
+
+const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
 const ent = (n) => ctx.eu.entidades[n];
 const COR_ST = { Planejada: 'primary', Executada: 'success', Cancelada: 'secondary' };
@@ -35,7 +38,8 @@ async function escolherTurma() {
   return h('section', {},
     h('div', { class: 'd-flex flex-wrap justify-content-between align-items-center gap-2 mb-2' },
       h('h1', { class: 'h4 mb-0' }, `Aulas - ${ctx.eu.usuario.unidade_acronimo}`),
-      h('a', { class: 'btn btn-outline-primary', href: '#/aulas/agenda' }, icone('calendar-week'), ' Agenda (docente, sala, período)')),
+      h('div', { class: 'd-flex flex-wrap gap-2' }, pode('aulas', 3) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => ajusteLote(recarregar) }, icone('calendar-check'), ' Ajustar calendário de todas as turmas') : null,
+        h('a', { class: 'btn btn-outline-primary', href: '#/aulas/agenda' }, icone('calendar-week'), ' Agenda (docente, sala, período)'))),
     h('p', { class: 'text-muted' }, 'Escolha a turma para lançar, remanejar e acompanhar as aulas. Conflitos de docente, sala e calendário são avisados, nunca bloqueiam.'),
     h('div', { class: 'row g-3' }, turmas.length ? turmas.map((t) => h('div', { class: 'col-12 col-md-6 col-xl-4' },
       h('a', { href: `#/aulas/${t.id}`, class: 'card card-body text-decoration-none h-100' },

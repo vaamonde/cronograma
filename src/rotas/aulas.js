@@ -416,24 +416,43 @@ router.post('/turmas/:id/aulas/deslocar', async (req, res) => {
 });
 
 // Aulas que caíram em dia sem aula (feriado lançado depois) voltam para dias válidos
-router.post('/turmas/:id/aulas/ajustar-calendario', async (req, res) => {
-  exigir(req.u, 'aulas', 3);
-  const turma = await turmaDe(req.params.id, req.u);
-  const todas = await q(`SELECT id, data FROM aulas WHERE turma_id=? AND status NOT IN ('Executada','Cancelada') AND excecao_calendario=0 ORDER BY data, id`, [req.params.id]);
-  if (!todas.length) return res.json({ simulado: req.query.simular === '1', alteradas: 0, mudancas: [] });
+async function ajustarCalendario(req, turma, simular) {
+  const todas = await q(`SELECT id, data FROM aulas WHERE turma_id=? AND status NOT IN ('Executada','Cancelada') AND excecao_calendario=0 ORDER BY data, id`, [turma.id]);
+  const vazio = { simulado: simular, alteradas: 0, mudancas: [] };
+  if (!todas.length) return vazio;
   const bloq = await bloqueios(turma, todas[0].data, L.somar(todas[todas.length - 1].data, 1), q);
   const dias = new Set(turma.dias_semana.split(',').map((x) => L.NOMES.indexOf(x)));
   const primeira = todas.find((a) => bloq(a.data, turma.periodo) || !dias.has(L.dow(a.data)));
-  if (!primeira) return res.json({ simulado: req.query.simular === '1', alteradas: 0, mudancas: [] });
+  if (!primeira) return vazio;
   const { membros, novo } = await planejarDeslocamento(turma, req.u, { desde: primeira.data, n: 0, escopo: 'turma' });
   const lista = mudancas(membros, novo);
-  if (req.query.simular !== '1' && lista.length) {
+  if (!simular && lista.length) {
     await transacao(async (tq) => {
       for (const m of lista) { await tq('UPDATE aulas SET data=? WHERE id=?', [m.para, m.id]); await historico(tq, turma.id, m.id, 'calendário', m.de, m.para, 'Ajuste ao calendário', req.u.id); }
     });
     await auditar(req, 'ajustar-calendario', 'aulas', turma.id);
   }
-  res.json({ simulado: req.query.simular === '1', alteradas: lista.length, mudancas: lista });
+  return { simulado: simular, alteradas: lista.length, mudancas: lista };
+}
+router.post('/turmas/:id/aulas/ajustar-calendario', async (req, res) => {
+  exigir(req.u, 'aulas', 3);
+  res.json(await ajustarCalendario(req, await turmaDe(req.params.id, req.u), req.query.simular === '1'));
+});
+// Todas as turmas de uma vez (depois de lançar um feriado, recesso ou emenda). Cada turma é ajustada em transação própria.
+router.post('/aulas/ajustar-calendario-lote', async (req, res) => {
+  exigir(req.u, 'aulas', 3);
+  const simular = req.query.simular === '1';
+  const ids = Array.isArray(req.body?.turma_ids) ? new Set(req.body.turma_ids.map(Number)) : null;
+  const turmas = (await q(`SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=?
+    AND EXISTS (SELECT 1 FROM aulas a WHERE a.turma_id=t.id AND a.status NOT IN ('Executada','Cancelada') AND a.excecao_calendario=0) ORDER BY t.codigo`, [req.u.unidade_id])).filter((t) => !ids || ids.has(t.id));
+  const itens = [];
+  for (const t of turmas) {
+    try {
+      const r = await ajustarCalendario(req, t, simular);
+      if (r.alteradas || ids) itens.push({ id: t.id, codigo: t.codigo, curso: t.curso_acronimo, alteradas: r.alteradas, de: r.mudancas[0]?.de || null, para: r.mudancas[0]?.para || null, ultima: r.mudancas.length ? r.mudancas[r.mudancas.length - 1].para : null });
+    } catch (e) { itens.push({ id: t.id, codigo: t.codigo, curso: t.curso_acronimo, alteradas: 0, erro: e.message }); }
+  }
+  res.json({ simulado: simular, turmas: itens, total_aulas: itens.reduce((s, x) => s + x.alteradas, 0) });
 });
 
 // Cancelar a aula (docente pode cancelar a própria) e, se pedido, repor o conteúdo empurrando as seguintes
@@ -527,7 +546,7 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
       for (const n of novas) { const r = await tq('INSERT INTO aulas SET ?', [{ ...base, ...n }]); await historico(tq, turma.id, r.insertId, 'criar', null, n.data, 'Lançamento por período', req.u.id); }
     };
     if (tx) await gravar(tx); else await transacao(gravar);
-    await auditar(req, 'lançar', 'aulas', turma.id);
+    if (!tx) await auditar(req, 'lançar', 'aulas', turma.id);
     const datas = novas.map((n) => n.data);
     if (datas.length) {
       const criadas = await run('SELECT * FROM aulas WHERE turma_id=? AND data BETWEEN ? AND ?', [turma.id, datas[0], datas[datas.length - 1]]);

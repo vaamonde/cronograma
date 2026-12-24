@@ -420,3 +420,7 @@ Itens "Novo" do checklist.
 - **Copiar turma**: duplica uma turma do ano anterior com novas datas (`POST /api/turmas/:id/copiar`): mesma sequência de conteúdos, docentes ativos, aula planejada e recursos; nunca copia aula executada. As datas seguem o calendário do novo ano.
 - **UCs recolhíveis**: clique no título da UC em Cursos (Conteúdos e Indicadores) e no Plano Coletivo; botões *Recolher todas* / *Expandir todas*.
 - Permissões: turmas (editar), planos (excluir/coordenação) e aulas (excluir/coordenação), como nos lançamentos manuais.
+- **Copiar plano de outra turma** (`POST /api/turmas/:id/plano/copiar-de`): só o Plano Coletivo, sem mexer na agenda; não sobrescreve o que a turma de destino já preencheu.
+- **Conferências ao montar**: docente sem afinidade, sala menor que a turma (ou inativa) e conteúdos sem docente aparecem como avisos (`conferencias` nas respostas do assistente, da cópia e da importação).
+- **Ajustar calendário de todas as turmas** (Aulas, `POST /api/aulas/ajustar-calendario-lote`, `?simular=1` para a prévia): depois de um feriado novo, devolve as aulas para dias válidos em todas as turmas de uma vez.
+- **Importar turmas por CSV** (Turmas > Importar CSV; `POST /api/turmas/importar`, modelo em `GET /api/turmas/importar/modelo`): até 200 turmas, separador `;` ou `,`, datas dd/mm/aaaa, dias como `Seg-Sex`. Tudo ou nada, com a lista de erros por linha.

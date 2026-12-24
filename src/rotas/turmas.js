@@ -9,6 +9,7 @@ const E = require('../entidades');
 const { resolver } = require('../lib/listas');
 const { lancarAulas } = require('./aulas');
 const { horariosDaUnidade } = require('./horarios');
+const CSV = require('../lib/csv');
 
 const nivelDe = (u, modulo) => u.permissoes?.[modulo] || 0;
 const fk = (v) => (Number(v) > 0 ? Number(v) : null);
@@ -254,6 +255,45 @@ router.delete('/plano/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+
+// Copia docentes, aula planejada e recursos entre Planos Coletivos (mesmo curso). Nunca copia "executada" nem observações,
+// e nunca sobrescreve o que o destino já tem (docente diferente do padrão do conteúdo, planejada ou recursos preenchidos).
+async function copiarPlano(tx, origemId, destino, o, unidadeId) {
+  const r = { docentes: 0, docentes_ignorados: 0, planejadas: 0, mantidos: 0 };
+  const validos = new Set((await tx(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador')`, [unidadeId])).map((x) => x.id));
+  const atuais = new Map((await tx(`SELECT p.conteudo_id, p.numero, p.docente_id, p.planejada, p.recursos, k.docente_id padrao FROM plano_aulas p JOIN conteudos k ON k.id=p.conteudo_id WHERE p.turma_id=?`, [destino.id])).map((x) => [`${x.conteudo_id}-${x.numero}`, x]));
+  for (const p of await tx('SELECT conteudo_id, numero, docente_id, planejada, recursos FROM plano_aulas WHERE turma_id=?', [origemId])) {
+    const d = atuais.get(`${p.conteudo_id}-${p.numero}`);
+    if (!d) continue;
+    const set = {};
+    if (o.copiar_docentes !== false && p.docente_id && p.docente_id !== d.docente_id) {
+      if (!validos.has(p.docente_id)) r.docentes_ignorados++;
+      else if (!d.docente_id || d.docente_id === d.padrao) { set.docente_id = p.docente_id; r.docentes++; } else r.mantidos++;
+    }
+    if (o.copiar_planejamento !== false) {
+      if (p.planejada && !d.planejada) { set.planejada = p.planejada; r.planejadas++; } else if (p.planejada) r.mantidos++;
+      if (p.recursos && !d.recursos) set.recursos = p.recursos;
+    }
+    if (Object.keys(set).length) await tx('UPDATE plano_aulas SET ? WHERE turma_id=? AND conteudo_id=? AND numero=?', [set, destino.id, p.conteudo_id, p.numero]);
+  }
+  return r;
+}
+// Conferências na hora de montar: docente sem afinidade, conteúdo sem docente e sala menor que a turma (só avisam)
+async function conferirTurma(tx, turma, salaId) {
+  const av = [];
+  if (salaId) {
+    const s = (await tx('SELECT acronimo, capacidade_alunos, ativo FROM salas WHERE id=?', [salaId]))[0];
+    if (s && !s.ativo) av.push({ nivel: 'warning', texto: `A sala ${s.acronimo} está inativa.` });
+    if (s && s.capacidade_alunos && turma.qtd_alunos_inicio > s.capacidade_alunos) av.push({ nivel: 'warning', texto: `A sala ${s.acronimo} comporta ${s.capacidade_alunos} aluno(s) e a turma começa com ${turma.qtd_alunos_inicio}. Escolha outra sala ou divida em grupos A e B.` });
+  }
+  const sem = await tx(`SELECT f.nome, COUNT(DISTINCT p.conteudo_id) n, MIN(k.nome) exemplo FROM plano_aulas p JOIN conteudos k ON k.id=p.conteudo_id JOIN funcionarios f ON f.id=p.docente_id
+    LEFT JOIN afinidades a ON a.funcionario_id=p.docente_id AND a.conteudo_id=p.conteudo_id WHERE p.turma_id=? AND (a.nivel IS NULL OR a.nivel=0) GROUP BY f.id, f.nome ORDER BY f.nome`, [turma.id]);
+  for (const x of sem) av.push({ nivel: 'warning', texto: `${x.nome} não tem afinidade registrada em ${x.n} conteúdo(s) (ex.: ${x.exemplo}).` });
+  const nd = (await tx(`SELECT COUNT(*) n FROM (SELECT conteudo_id FROM plano_aulas WHERE turma_id=? GROUP BY conteudo_id HAVING SUM(docente_id IS NOT NULL)=0) z`, [turma.id]))[0]?.n || 0;
+  if (nd) av.push({ nivel: 'info', texto: `${nd} conteúdo(s) ainda sem docente definido.` });
+  return av;
+}
+
 // ---------- Assistente "turma nova", montagem e cópia de turma ----------
 class Simulacao extends Error { constructor(r) { super('simulacao'); this.resultado = r; } }
 const TODOS_CONTEUDOS = `SELECT k.id, k.ch, k.docente_id, k.uc_id FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ORDER BY u.numero, k.numero`;
@@ -275,7 +315,7 @@ async function montarDentro(req, turma, o, tx) {
     aulas.inicio_ajustado = Boolean(aulas.primeira && aulas.primeira !== inicio);
   }
   const semConteudo = (await tx(`SELECT u.numero, u.nome FROM ucs u WHERE u.curso_id=? AND u.tipo='Competência' AND NOT EXISTS (SELECT 1 FROM conteudos k WHERE k.uc_id=u.id) ORDER BY u.numero`, [turma.curso_id]));
-  return { plano, aulas, ucs_sem_conteudo: semConteudo.map((x) => `${x.numero} - ${x.nome}`) };
+  return { plano, aulas, ucs_sem_conteudo: semConteudo.map((x) => `${x.numero} - ${x.nome}`), conferencias: await conferirTurma(tx, turma, fk(o.sala_id)) };
 }
 // Executa `fn(tx)` numa transação; em simulação desfaz tudo e devolve o que teria acontecido.
 async function emTransacao(simular, fn) {
@@ -379,15 +419,7 @@ router.post('/turmas/:id/copiar', async (req, res) => {
     const lista = await tx(TODOS_CONTEUDOS, [turma.curso_id]);
     if (!lista.length) throw new Erro('O curso desta turma não tem conteúdos cadastrados.');
     const plano = { criadas: await gerarPlano(turma, lista, tx) };
-    const copia = { docentes: 0, docentes_ignorados: 0, planejadas: 0 };
-    const doPlano = await tx('SELECT conteudo_id, numero, docente_id, planejada, recursos FROM plano_aulas WHERE turma_id=?', [origem.id]);
-    const validos = new Set((await tx(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador')`, [req.u.unidade_id])).map((x) => x.id));
-    for (const p of doPlano) {
-      const set = {};
-      if (o.copiar_docentes !== false && p.docente_id) { if (validos.has(p.docente_id)) { set.docente_id = p.docente_id; copia.docentes++; } else copia.docentes_ignorados++; }
-      if (o.copiar_planejamento !== false) { if (p.planejada) { set.planejada = p.planejada; copia.planejadas++; } if (p.recursos) set.recursos = p.recursos; }
-      if (Object.keys(set).length) await tx('UPDATE plano_aulas SET ? WHERE turma_id=? AND conteudo_id=? AND numero=?', [set, turma.id, p.conteudo_id, p.numero]);
-    }
+    const copia = await copiarPlano(tx, origem.id, turma, o, req.u.unidade_id);
     let aulas = null;
     if (o.lancar_aulas !== false) {
       const ids = ordemOrigem.filter((id) => lista.some((k) => k.id === id));
@@ -396,9 +428,110 @@ router.post('/turmas/:id/copiar', async (req, res) => {
       aulas.inicio_pedido = o.data_inicio;
       aulas.inicio_ajustado = Boolean(aulas.primeira && aulas.primeira !== o.data_inicio);
     }
-    return { id: turma.id, codigo: turma.codigo, origem: origem.codigo, plano, copia, aulas, sala_id: sala };
+    return { id: turma.id, codigo: turma.codigo, origem: origem.codigo, plano, copia, aulas, sala_id: sala, conferencias: await conferirTurma(tx, turma, sala) };
   });
   if (!simular) await auditar(req, 'copiar', 'turmas', r.id);
+  res.status(simular ? 200 : 201).json(r);
+});
+
+// Copia o Plano Coletivo (docentes, planejada, recursos) de outra turma do mesmo curso para uma turma que já existe
+router.post('/turmas/:id/plano/copiar-de', async (req, res) => {
+  exigir(req.u, 'planos', 3);
+  const o = req.body || {};
+  const simular = req.query.simular === '1';
+  const destino = await turmaDe(req.params.id, req.u);
+  const origem = await turmaDe(o.origem_id, req.u);
+  if (origem.id === destino.id) throw new Erro('Escolha outra turma como origem.');
+  if (origem.curso_id !== destino.curso_id) throw new Erro('A turma de origem precisa ser do mesmo curso.');
+  const r = await emTransacao(simular, async (tx) => {
+    const lista = await tx(TODOS_CONTEUDOS, [destino.curso_id]);
+    const plano = { criadas: await gerarPlano(destino, lista, tx) };
+    const copia = await copiarPlano(tx, origem.id, destino, o, req.u.unidade_id);
+    return { id: destino.id, codigo: destino.codigo, origem: origem.codigo, somente_plano: true, plano, copia, conferencias: await conferirTurma(tx, destino, null) };
+  });
+  if (!simular) await auditar(req, 'copiar-plano', 'turmas', destino.id);
+  res.json(r);
+});
+
+// Importação de turmas por CSV (modelo: GET /turmas/importar/modelo). Tudo ou nada; `?simular=1` só confere.
+const MODELO = 'codigo;curso;periodo;data_inicio;dias;id_ss;qtd_alunos;sala;codigo_oferta;hora_entrada;hora_saida\nTSC04;TSC;Manhã;01/03/2027;Seg-Sex;12345;20;LAB01;;08:00;12:00\n';
+router.get('/turmas/importar/modelo', async (req, res) => {
+  exigir(req.u, 'turmas', 2);
+  res.json({ csv: MODELO });
+});
+const ALIAS = { codigo: ['codigo', 'turma'], curso: ['curso', 'sigla', 'acronimo', 'curso_acronimo'], periodo: ['periodo', 'turno'], data_inicio: ['data_inicio', 'inicio', 'data'],
+  dias: ['dias', 'dias_semana', 'dias_de_aula'], id_ss: ['id_ss', 'idss'], qtd_alunos_inicio: ['qtd_alunos', 'alunos', 'qtd_alunos_inicio'], sala: ['sala'], codigo_oferta: ['codigo_oferta', 'oferta'],
+  hora_entrada: ['hora_entrada', 'entrada'], hora_saida: ['hora_saida', 'saida'], horas_dia: ['horas_dia', 'horas'] };
+router.post('/turmas/importar', async (req, res) => {
+  exigir(req.u, 'turmas', 2);
+  const o = req.body || {};
+  const montarTudo = o.montar !== false;
+  if (montarTudo) await exigirMontagem(req, { lancar_aulas: o.lancar_aulas });
+  const simular = req.query.simular === '1';
+  const tab = CSV.ler(o.csv);
+  if (tab.length < 2) throw new Erro('O arquivo precisa ter o cabeçalho e ao menos uma turma.');
+  if (tab.length > 201) throw new Erro('Máximo de 200 turmas por arquivo.');
+  const cab = tab[0].map(CSV.norm);
+  const col = {};
+  for (const [campo, nomes] of Object.entries(ALIAS)) { const i = cab.findIndex((x) => nomes.includes(x)); if (i >= 0) col[campo] = i; }
+  const faltam = ['codigo', 'curso', 'periodo', 'data_inicio', 'dias'].filter((c) => col[c] === undefined);
+  if (faltam.length) throw new Erro(`Faltam colunas no cabeçalho: ${faltam.join(', ')}. Baixe o modelo.`);
+  const cursos = new Map((await q('SELECT id, acronimo FROM cursos WHERE unidade_id=?', [req.u.unidade_id])).map((c) => [CSV.norm(c.acronimo), c.id]));
+  const salas = new Map((await q('SELECT id, acronimo FROM salas WHERE unidade_id=?', [req.u.unidade_id])).map((c) => [CSV.norm(c.acronimo), c.id]));
+  const existentes = new Set((await q('SELECT codigo FROM turmas WHERE unidade_id=?', [req.u.unidade_id])).map((x) => x.codigo.toLowerCase()));
+  const vistos = new Set();
+  const erros = [], itens = [];
+  const PER = { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite' };
+  for (let n = 1; n < tab.length; n++) {
+    const v = (c) => String(tab[n][col[c]] ?? '').trim();
+    const ln = n + 1;
+    try {
+      const codigo = v('codigo');
+      if (!codigo) throw new Erro('Informe o código da turma.');
+      if (existentes.has(codigo.toLowerCase())) throw new Erro(`A turma ${codigo} já existe.`);
+      if (vistos.has(codigo.toLowerCase())) throw new Erro(`${codigo} aparece duas vezes no arquivo.`);
+      vistos.add(codigo.toLowerCase());
+      const cursoId = cursos.get(CSV.norm(v('curso')));
+      if (!cursoId) throw new Erro(`Curso "${v('curso')}" não encontrado (use a sigla do curso).`);
+      const periodo = PER[CSV.norm(v('periodo'))];
+      if (!periodo) throw new Erro('Período deve ser Manhã, Tarde ou Noite.');
+      const inicio = CSV.data(v('data_inicio'));
+      if (!inicio || !dataValida(inicio)) throw new Erro(`Data de início inválida ("${v('data_inicio')}"). Use dd/mm/aaaa.`);
+      const dias = CSV.dias(v('dias'));
+      if (!dias) throw new Erro(`Dias de aula inválidos ("${v('dias')}"). Ex.: Seg-Sex ou Seg, Qua, Sex.`);
+      let sala = null;
+      if (col.sala !== undefined && v('sala')) { sala = salas.get(CSV.norm(v('sala'))); if (!sala) throw new Erro(`Sala "${v('sala')}" não encontrada.`); }
+      const corpo = { codigo, curso_id: cursoId, periodo, data_inicio: inicio, dias_semana: dias, situacao: 'Planejada' };
+      for (const c of ['id_ss', 'qtd_alunos_inicio', 'codigo_oferta', 'hora_entrada', 'hora_saida', 'horas_dia']) if (col[c] !== undefined && v(c)) corpo[c] = v(c).replace(/^(\d+),(\d+)$/, '$1.$2');
+      const curso = (await q('SELECT * FROM cursos WHERE id=?', [cursoId]))[0];
+      const pad = await padroesDoCurso(curso, periodo, req.u.unidade_id);
+      for (const c of ['hora_entrada', 'hora_saida']) if (!corpo[c]) corpo[c] = pad[c];
+      itens.push({ linha: ln, d: await prepararTurma(corpo, req.u), sala, inicio });
+    } catch (e) {
+      if (!(e instanceof Erro)) throw e;
+      erros.push({ linha: ln, erro: e.message });
+    }
+  }
+  if (erros.length && !simular) throw new Erro(`Nada foi importado. Corrija ${erros.length} linha(s): ${erros.slice(0, 5).map((x) => `linha ${x.linha}: ${x.erro}`).join(' | ')}`);
+  if (erros.length) return res.json({ simulado: true, total: tab.length - 1, validas: itens.length, erros, turmas: [] });
+  const r = await emTransacao(simular, async (tx) => {
+    const turmas = [];
+    for (const it of itens) {
+      const ins = await tx('INSERT INTO turmas SET ?', [{ ...it.d, unidade_id: req.u.unidade_id }]);
+      const t = { linha: it.linha, id: ins.insertId, codigo: it.d.codigo };
+      if (montarTudo) {
+        try {
+          const turma = await turmaDe(ins.insertId, req.u, tx);
+          const m = await montarDentro(req, turma, { data_inicio: it.inicio, sala_id: it.sala, lancar_aulas: o.lancar_aulas }, tx);
+          Object.assign(t, { plano: m.plano.criadas, aulas: m.aulas?.criadas ?? 0, primeira: m.aulas?.primeira || null, ultima: m.aulas?.ultima || null,
+            avisos: Object.values(m.aulas?.avisos || {}).reduce((a, b) => a + b, 0) + m.conferencias.filter((x) => x.nivel === 'warning').length });
+        } catch (e) { if (e instanceof Erro) throw new Erro(`Linha ${it.linha} (${it.d.codigo}): ${e.message}`, e.status); throw e; }
+      }
+      turmas.push(t);
+    }
+    return { total: itens.length, validas: itens.length, erros: [], turmas };
+  });
+  if (!simular) await auditar(req, 'importar', 'turmas', null);
   res.status(simular ? 200 : 201).json(r);
 });
 
