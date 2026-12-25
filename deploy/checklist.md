@@ -1,4 +1,4 @@
-## Checklsit de validação do ambiente - atualizado: 24/12/2026 - 22:00
+## Checklsit de validação do ambiente - atualizado: 25/12/2026 - 01:00
 
 **SEGURANÇA:** Segurança geral da aplicação:<br>
 - Sempre sugerir e aplicar as seguranças básicas necessárias para o projeto.
@@ -26,7 +26,6 @@
 ---
 
 3) Calendário anual;
-- ALTERAÇÃO: no calendário o dia de Domingo está do lado esquerdo, mesmo sabendo que ele inícia a semana, estamos acostumados com ele no lado direito, sempre depois do sábado, também, adicionar a semana abreviada, exemplo Seg, Ter, Qua, fica mais fácil a leitura, do lado esquerdo adicionar o número da semana do mês de referência ao ano, como o calendário 365: https://www.calendario-365.com.br/calend%C3%A1rio/2026/janeiro.html que foi usado como exemplo, isso ajuda no planejamento, os filtros seguir o mesmo padrão, colocar a possibilidade de escolher os períodos, exemplo de mês tal até mês tal fora os existentes (Mensal, Trimestral, Semestral e Anual).
 - NOVO: possibilidade do calendário de visualizar os períodos (manhã, tarde e noite) com as marcações de horários normais (4hs manhã/tarde e noite 3,5hs com foco nos cursos não no horário de trabalho dos funconários), para facilitar a leitura em caso de não ter aula somente num período mais nos outros terem, como por exemplo em; Quarta-Feira de Cinzas do Carnaval, é um feriado que a unidade volta a trabalhar depois das 14hs, só que as turmas de manhã e tarde são dispensadas só que a noite tem aula normal, geralmente os docentes que leciona só de manhã são dispensados só que os docentes da tarde entra depois das 14hs e docentes tarde/noite entram depois das 14hs e vai até as 22:30hs, isso facilita o monitoramento, seguindo o padrão: Coordenação ver tudo dos seus cursos e docentes como os Apoios e docentes ver só o seu.
 - OK
 ---
@@ -36,7 +35,6 @@
 ---
 
 5) Feriados e Emendas;
-- ALTERAÇÃO: subir Feriados e Emendas para deixar depois de Ano Letivo, ficando: Ano Letivo, Feriados e Emendas e Calendário Anual, ficando todos no mesmo grupo e fazendo mais sentido no menu.
 - OK
 ---
 
