@@ -196,9 +196,9 @@ async function aparencia(unidadeSel) {
 const MENU = [
   ['painel', 'Painel', 'speedometer2', null, painel],
   ['anos', 'Ano Letivo', 'calendar3', 'anos', anos],
+  ['feriados', 'Feriados e Emendas', 'calendar-x', 'feriados', feriados],
   ['calendario', 'Calendário anual', 'calendar-range', 'anos', (x, y, z) => calendario(x, y, z)],
   ['unidades', 'Unidades', 'building', 'unidades', () => cadastro('unidades')],
-  ['feriados', 'Feriados e Emendas', 'calendar-x', 'feriados', feriados],
   ['funcionarios', 'Docentes e Equipe', 'people', 'funcionarios', (x) => (x && x !== 'minhas' ? funcionario(x) : equipe(x))],
   ['cursos', 'Cursos e UCs', 'mortarboard', 'cursos', cursos],
   ['turmas', 'Turmas e Plano Coletivo', 'collection', 'turmas', turmas],

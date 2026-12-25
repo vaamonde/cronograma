@@ -144,8 +144,9 @@ body { background: #f5f7fa; }
 @media (min-width: 992px) { body.menu-oculto .menu { display: none !important; } }
 
 /* Calendário anual (estilo 365) */
-.c365-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: .8rem; }
-.c365-cab { font-weight: 600; color: #678; } .c365-cab.fds { color: #b44; }
+.c365-grade { display: grid; grid-template-columns: 2rem repeat(7, 1fr); gap: 2px; text-align: center; font-size: .8rem; }
+.c365-sem { font-size: .65rem; color: #8a99a8; display: flex; align-items: center; justify-content: center; }
+.c365-cab { font-weight: 600; color: #678; white-space: nowrap; } .c365-cab.fds { color: #b44; }
 .c365-dia { padding: .2rem 0; border-radius: .3rem; min-height: 1.9rem; display: flex; align-items: center; justify-content: center; }
 .c365-dia.vazio { visibility: hidden; } .c365-dia.fds { color: #b44; }
 .c365-dia.hoje { outline: 2px solid var(--cor); font-weight: 700; }

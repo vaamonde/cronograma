@@ -1,31 +1,42 @@
 // Calendário anual para planejamento (estilo "Calendário 365"): feriados, emendas, recesso e férias.
-// Visões: mês, trimestre, semestre e ano. Recesso conta como dia sem funcionamento da unidade.
+// Visões: mês, trimestre, semestre, ano e período livre (de um mês até outro). Semana de segunda a domingo, com o nº da semana do ano. Recesso conta como dia sem funcionamento da unidade.
 import { h, icone, api, dataBR } from './base.js';
 import { ctx } from './telas.js';
 import { anoPadrao, fixadorAno } from './preferencias.js';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-const SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
-const VISOES = [['mes', 'Mês'], ['trimestre', 'Trimestre'], ['semestre', 'Semestre'], ['ano', 'Ano']];
+const SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const VISOES = [['mes', 'Mês'], ['trimestre', 'Trimestre'], ['semestre', 'Semestre'], ['ano', 'Ano'], ['periodo', 'Período']];
 const TIPOS = [['feriado', 'Feriado', 'Feriados'], ['emenda', 'Emenda', 'Emendas'], ['recesso', 'Recesso', 'Recesso'], ['ferias', 'Férias dos cursos', 'Férias dos cursos'], ['outro', 'Outro dia sem aula', 'Outros sem aula']];
 const iso = (a, m, d) => `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const classe = (tipo) => ({ Feriado: 'feriado', Emenda: 'emenda', Recesso: 'recesso', 'Férias': 'ferias' }[tipo] || 'outro');
 const PESO = { feriado: 1, emenda: 2, recesso: 3, ferias: 4, outro: 5 };
 
+// Semana ISO 8601 (segunda a domingo; a semana 1 é a que tem a primeira quinta-feira do ano), como no Calendário 365
+function semanaIso(ano, mes, dia) {
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  const dow = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - dow + 3);
+  const prim = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((d - prim) / 86400000 - 3 + ((prim.getUTCDay() + 6) % 7)) / 7);
+}
+// "3-8" -> [3, 8] (período livre, sempre dentro do mesmo ano)
+const faixa = (ref) => { const m = /^(\d{1,2})-(\d{1,2})$/.exec(String(ref)); if (!m) return null; const a = Math.min(Math.max(+m[1], 1), 12), b = Math.min(Math.max(+m[2], 1), 12); return a <= b ? [a, b] : [b, a]; };
 function intervalo(visao, ref) {
+  if (visao === 'periodo') return faixa(ref) || [1, 12];
   if (visao === 'mes') return [ref, ref];
   if (visao === 'trimestre') return [(ref - 1) * 3 + 1, ref * 3];
   if (visao === 'semestre') return [(ref - 1) * 6 + 1, ref * 6];
   return [1, 12];
 }
-const limiteRef = { mes: 12, trimestre: 4, semestre: 2, ano: 1 };
+const limiteRef = { mes: 12, trimestre: 4, semestre: 2, ano: 1, periodo: 1 };
 
 export async function calendario(anoParam, visaoParam, refParam) {
   const ano = Number(anoParam) || anoPadrao();
   const visao = VISOES.some((v) => v[0] === visaoParam) ? visaoParam : 'ano';
   const hojeMes = new Date().getFullYear() === ano ? new Date().getMonth() + 1 : 1;
-  const refPadrao = { mes: hojeMes, trimestre: Math.ceil(hojeMes / 3), semestre: hojeMes > 6 ? 2 : 1, ano: 1 }[visao];
-  const ref = Math.min(Math.max(Number(refParam) || refPadrao, 1), limiteRef[visao]);
+  const refPadrao = { mes: hojeMes, trimestre: Math.ceil(hojeMes / 3), semestre: hojeMes > 6 ? 2 : 1, ano: 1, periodo: `${hojeMes}-${Math.min(hojeMes + 2, 12)}` }[visao];
+  const ref = visao === 'periodo' ? (faixa(refParam) || faixa(refPadrao)).join('-') : Math.min(Math.max(Number(refParam) || refPadrao, 1), limiteRef[visao]);
   const [m1, m2] = intervalo(visao, ref);
   const dados = await api(`/calendario/${ano}`);
 
@@ -36,11 +47,14 @@ export async function calendario(anoParam, visaoParam, refParam) {
   const feriasDoDia = (data) => dados.ferias.filter((f) => f.inicio <= data && f.fim >= data);
 
   const mini = (mes) => {
-    const primeiro = new Date(Date.UTC(ano, mes - 1, 1)).getUTCDay();
+    const primeiro = (new Date(Date.UTC(ano, mes - 1, 1)).getUTCDay() + 6) % 7; // segunda = 0
     const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
     const celulas = [];
+    const sem = (d) => h('div', { class: 'c365-sem', title: 'Semana do ano' }, String(semanaIso(ano, mes, d)));
+    celulas.push(sem(1));
     for (let i = 0; i < primeiro; i++) celulas.push(h('div', { class: 'c365-dia vazio' }));
     for (let d = 1; d <= ultimo; d++) {
+      if (d > 1 && (primeiro + d - 1) % 7 === 0) celulas.push(sem(d));
       const data = iso(ano, mes, d);
       const tipo = tipoDoDia(data);
       const dow = new Date(Date.UTC(ano, mes - 1, d)).getUTCDay();
@@ -48,10 +62,10 @@ export async function calendario(anoParam, visaoParam, refParam) {
       const dicas = [...(porData.get(data) || []).map((x) => `${x.tipo}: ${x.descricao}${diaTotal(data) ? '' : ` (parcial: ${x.periodos})`}`), ...fer.map((f) => `Férias: ${f.nome} (${f.situacao})`)];
       celulas.push(h('div', { class: `c365-dia ${tipo ? `t-${tipo}` : ''} ${tipo && !diaTotal(data) ? 'parcial' : ''} ${dow === 0 || dow === 6 ? 'fds' : ''} ${data === dados.hoje ? 'hoje' : ''} ${fer.length ? 'com-ferias' : ''}`, title: dicas.join('\n') || null, tabindex: dicas.length ? 0 : null }, String(d)));
     }
-    return h('div', { class: visao === 'mes' ? 'col-12 col-lg-8 mx-auto' : visao === 'ano' ? 'col-12 col-sm-6 col-lg-4 col-xl-3' : 'col-12 col-md-6 col-xl-4' },
+    return h('div', { class: visao === 'mes' || m1 === m2 ? 'col-12 col-lg-8 mx-auto' : visao === 'ano' ? 'col-12 col-sm-6 col-lg-4 col-xl-3' : 'col-12 col-md-6 col-xl-4' },
       h('div', { class: 'card card-body c365 p-2 h-100' },
         h('a', { class: 'h6 text-center text-decoration-none', href: `#/calendario/${ano}/mes/${mes}` }, MESES[mes - 1]),
-        h('div', { class: 'c365-grade' }, SEMANA.map((x, i) => h('div', { class: `c365-cab ${i === 0 || i === 6 ? 'fds' : ''}` }, x)), celulas)));
+        h('div', { class: 'c365-grade' }, h('div', { class: 'c365-cab', title: 'Semana do ano' }, 'Sem'), SEMANA.map((x, i) => h('div', { class: `c365-cab ${i >= 5 ? 'fds' : ''}` }, x)), celulas)));
   };
 
   // Resumo por mês: dias úteis (segunda a sexta sem dia sem funcionamento) e contagens por tipo
@@ -74,14 +88,19 @@ export async function calendario(anoParam, visaoParam, refParam) {
   const nomeDia = (data) => new Date(`${data}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short' });
   const feriasPeriodo = dados.ferias.filter((f) => f.fim >= iso(ano, m1, 1) && f.inicio <= iso(ano, m2, new Date(Date.UTC(ano, m2, 0)).getUTCDate()));
 
-  const titulo = visao === 'mes' ? `${MESES[ref - 1]} de ${ano}` : visao === 'trimestre' ? `${ref}º trimestre de ${ano}` : visao === 'semestre' ? `${ref}º semestre de ${ano}` : `Ano ${ano}`;
+  const titulo = visao === 'periodo' ? (m1 === m2 ? `${MESES[m1 - 1]} de ${ano}` : `${MESES[m1 - 1]} a ${MESES[m2 - 1]} de ${ano}`) : visao === 'mes' ? `${MESES[ref - 1]} de ${ano}` : visao === 'trimestre' ? `${ref}º trimestre de ${ano}` : visao === 'semestre' ? `${ref}º semestre de ${ano}` : `Ano ${ano}`;
   const ir = (a, v, r) => { window.location.hash = `#/calendario/${a}/${v}/${r}`; };
   const passo = (d) => {
     let r = ref + d, a = ano; const max = limiteRef[visao];
+    if (visao === 'periodo') { // desloca o período pelo seu tamanho, passando de um ano para outro se preciso
+      const n = m2 - m1 + 1; let ini = m1 + d * n;
+      while (ini < 1) { ini += 12; a--; } while (ini > 12) { ini -= 12; a++; }
+      return ir(a, visao, `${ini}-${Math.min(ini + n - 1, 12)}`);
+    }
     if (visao === 'ano') { a += d; r = 1; } else if (r < 1) { a--; r = max; } else if (r > max) { a++; r = 1; }
     ir(a, visao, r);
   };
-  const nova = (v) => { const mesBase = visao === 'ano' ? hojeMes : m1; return { mes: mesBase, trimestre: Math.ceil(mesBase / 3), semestre: mesBase > 6 ? 2 : 1, ano: 1 }[v]; };
+  const nova = (v) => { const mesBase = visao === 'ano' ? hojeMes : m1; return { mes: mesBase, trimestre: Math.ceil(mesBase / 3), semestre: mesBase > 6 ? 2 : 1, ano: 1, periodo: `${m1}-${m2}` }[v]; };
 
   return h('section', {},
     h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
@@ -94,8 +113,13 @@ export async function calendario(anoParam, visaoParam, refParam) {
       h('ul', { class: 'nav nav-pills' }, VISOES.map(([k, t]) => h('li', { class: 'nav-item' }, h('a', { class: `nav-link ${k === visao ? 'active' : ''}`, href: `#/calendario/${ano}/${k}/${k === visao ? ref : nova(k)}` }, t)))),
       h('div', { class: 'btn-group ms-auto' },
         h('button', { class: 'btn btn-outline-secondary', 'aria-label': 'Anterior', onclick: () => passo(-1) }, icone('chevron-left')),
-        h('button', { class: 'btn btn-outline-secondary', onclick: () => { const hoje = new Date(); ir(hoje.getFullYear(), visao, { mes: hoje.getMonth() + 1, trimestre: Math.ceil((hoje.getMonth() + 1) / 3), semestre: hoje.getMonth() > 5 ? 2 : 1, ano: 1 }[visao]); } }, 'Hoje'),
+        h('button', { class: 'btn btn-outline-secondary', onclick: () => { const hoje = new Date(); ir(hoje.getFullYear(), visao, { mes: hoje.getMonth() + 1, trimestre: Math.ceil((hoje.getMonth() + 1) / 3), semestre: hoje.getMonth() > 5 ? 2 : 1, ano: 1, periodo: `${hoje.getMonth() + 1}-${Math.min(hoje.getMonth() + 1 + (m2 - m1), 12)}` }[visao]); } }, 'Hoje'),
         h('button', { class: 'btn btn-outline-secondary', 'aria-label': 'Próximo', onclick: () => passo(1) }, icone('chevron-right')))),
+    visao === 'periodo' ? h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3 nao-imprime' },
+      h('label', { for: 'cal-de', class: 'small' }, 'De'),
+      h('select', { id: 'cal-de', class: 'form-select w-auto', onchange: (e) => ir(ano, 'periodo', `${e.target.value}-${Math.max(Number(e.target.value), m2)}`) }, MESES.map((n, i) => h('option', { value: i + 1, selected: i + 1 === m1 }, n))),
+      h('label', { for: 'cal-ate', class: 'small' }, 'até'),
+      h('select', { id: 'cal-ate', class: 'form-select w-auto', onchange: (e) => ir(ano, 'periodo', `${Math.min(m1, Number(e.target.value))}-${e.target.value}`) }, MESES.map((n, i) => h('option', { value: i + 1, selected: i + 1 === m2 }, n)))) : null,
     h('div', { class: 'd-flex flex-wrap gap-3 small mb-2' }, TIPOS.map(([k, t]) => h('span', {}, h('span', { class: `leg365 t-${k}` }), ` ${t}`)),
       h('span', {}, h('span', { class: 'leg365 com-ferias' }), dados.equipe ? ' Dia com férias de docente(s)' : ' Suas férias')),
     h('div', { class: 'row g-2 mb-3' }, Array.from({ length: m2 - m1 + 1 }, (_, i) => mini(m1 + i))),
