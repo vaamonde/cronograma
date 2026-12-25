@@ -18,10 +18,13 @@ export async function equipe(filtro) {
   cols.splice(i, 1, { chave: 'situacao', rotulo: 'Situação', texto: (l) => l.situacao,
     no: (l) => h('span', { class: `badge text-bg-${{ Ativo: 'success', Bloqueado: 'warning', Desativado: 'secondary' }[l.situacao]}` }, l.situacao) });
   cols.splice(2, 0, { chave: 'vinculo', rotulo: 'Vínculo', texto: (l) => l.vinculo, no: (l) => h('span', { class: `badge text-bg-${{ CLT: 'primary', PJ: 'info', PF: 'secondary' }[l.vinculo]}`, title: l.contrato_fim ? `Contrato até ${dataBR(l.contrato_fim)}` : '' }, l.vinculo) });
+  cols.push({ chave: 'coordenador', rotulo: 'Coordenador', texto: (l) => l.coordenador || '' },
+    { chave: 'apoios', rotulo: 'Apoios', texto: (l) => l.apoios || '' },
+    { chave: 'cursos', rotulo: 'Cursos que leciona', texto: (l) => l.cursos || '' });
   cols[0].no = (l) => h('span', { class: 'd-inline-flex align-items-center gap-2' }, foto(l.foto, 'foto'), l.nome);
   return lista({ titulo: e.titulo, colunas: cols, linhas,
     novo: pode('funcionarios', 2) ? () => { window.location.hash = '#/funcionarios/novo'; } : null,
-    extras: [h('a', { class: `btn ${minhas ? 'btn-primary' : 'btn-outline-primary'}`, href: minhas ? '#/funcionarios' : '#/funcionarios/minhas', title: 'Mostrar só quem atua nas mesmas áreas que você' }, icone('funnel'), ' Minhas áreas')],
+    extras: [h('a', { class: `btn ${minhas ? 'btn-primary' : 'btn-outline-primary'}`, href: minhas ? '#/funcionarios' : '#/funcionarios/minhas', title: 'Mostrar só a sua equipe: mesma área, quem tem você como coordenador direto ou apoio' }, icone('funnel'), ' Minha equipe')],
     abrir: (l) => { window.location.hash = `#/funcionarios/${l.id}`; } });
 }
 
@@ -79,11 +82,16 @@ export async function funcionario(id) {
     h('label', { class: 'form-check-label', for: `${nome}${i.id}` }, i.nome)));
   const horarios = await api(`/unidades/${ctx.eu.usuario.unidade_id}/horarios`).then((r) => r.horarios).catch(() => null);
   const escala = blocoEscala(f, pode('funcionarios', 2), horarios);
+  const pessoas = await api('/funcionarios').catch(() => []);
+  const coordenadores = pessoas.filter((p) => p.perfil === 'Coordenador' && p.situacao === 'Ativo' && p.id !== f.id);
+  const apoiosOpc = pessoas.filter((p) => p.perfil === 'Apoio' && p.situacao === 'Ativo' && p.id !== f.id);
+  const apoiosMarcados = (f.apoios || []).map((a) => a.id);
 
   const form = h('form', { onsubmit: tentar(async () => {
     const el = form.elements;
     const marcados = (n) => [...form.querySelectorAll(`[data-grupo="${n}"]:checked`)].map((i) => Number(i.value));
     const body = { ...ler(form, e.campos), unidades: marcados('u') };
+    if (el.coordenador_id) { body.coordenador_id = el.coordenador_id.value ? Number(el.coordenador_id.value) : null; body.apoios = marcados('ap'); }
     const esc = escala.ler();
     if (esc !== undefined) body.escala = esc;
     if (verAcesso) {
@@ -98,6 +106,14 @@ export async function funcionario(id) {
   }) },
   h('fieldset', { disabled: !pode('funcionarios', 2) },
     cartao('Dados cadastrais', campos(e.campos, f)),
+    cartao('Coordenação e apoio',
+      h('div', { class: 'row g-3' },
+        h('label', { class: 'col-md-6' }, 'Coordenador direto',
+          h('select', { name: 'coordenador_id', class: 'form-select' }, h('option', { value: '' }, '— não definido —'),
+            coordenadores.map((c) => h('option', { value: c.id, selected: c.id === f.coordenador_id }, c.nome)))),
+        h('div', { class: 'col-md-6' }, h('div', { class: 'mb-1' }, 'Apoios (um ou mais)'),
+          apoiosOpc.length ? marcas('ap', apoiosOpc, apoiosMarcados) : h('small', { class: 'text-muted' }, 'Nenhum funcionário com perfil Apoio cadastrado.'))),
+      h('p', { class: 'small text-muted mt-2 mb-0' }, 'O coordenador direto e os apoios enxergam este docente, as aulas e as turmas dele. Se nada for marcado, vale a regra por área.')),
     cartao('Escala semanal (5x2)', escala.no),
     cartao('Unidades em que atua', marcas('u', unidades, f.unidades)),
     verAcesso ? cartao('Acesso ao sistema', h('div', { class: 'row g-3' },
@@ -119,6 +135,10 @@ export async function funcionario(id) {
     h('div', { class: 'd-flex align-items-center gap-3 my-3' }, foto(f.foto, 'foto-g'),
       h('div', {}, h('h1', { class: 'h4' }, novo ? 'Novo funcionário' : f.nome), !novo && pode('funcionarios', 2) ? envioFoto(f.id, recarregar) : h('small', { class: 'text-muted' }, novo ? 'Salve para enviar a foto.' : ''))),
     form,
+    novo || !f.cursos?.length ? null : cartao('Cursos que leciona', h('ul', { class: 'mb-0' }, f.cursos.map((c) => h('li', {}, h('strong', {}, c.acronimo || c.nome), c.turmas ? ` — ${c.turmas}` : '')))),
+    novo || !f.equipe?.length ? null : cartao('Minha equipe', h('table', { class: 'table table-sm cartoes mb-0' },
+      h('thead', {}, h('tr', {}, ['Nome', 'Perfil', 'Papel', 'Cursos'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, f.equipe.map((m) => h('tr', {}, h('td', { 'data-r': 'Nome' }, h('a', { href: `#/funcionarios/${m.id}` }, m.nome)), h('td', { 'data-r': 'Perfil' }, m.perfil), h('td', { 'data-r': 'Papel' }, m.papel), h('td', { 'data-r': 'Cursos' }, m.cursos || '—')))))),
     novo ? null : await blocoFormacoes(f.id, { edita: pode('funcionarios', 2) || f.id === ctx.eu.usuario.id }),
     novo ? null : await blocoCarga(f.id).catch(() => null),
     novo ? null : blocoContratos(f, pode('funcionarios', 2), pode('funcionarios', 3)),

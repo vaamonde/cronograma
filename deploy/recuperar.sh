@@ -86,6 +86,7 @@ main() {
   ajustar_permissoes
   instalar_servico
   info "Iniciando o serviço..."
+  marcar_atualizacao
   systemctl restart cronograma
   saude 60 || erro "Restaurado, mas o sistema não respondeu. Veja: journalctl -u cronograma -n 50"
   PAROU=0

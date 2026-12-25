@@ -3,9 +3,10 @@ const router = require('express').Router();
 const { q, um, transacao } = require('../db');
 const { exigir, auditar, pode } = require('../auth');
 const { Erro, validar, dataValida } = require('../lib/validacao');
-const { resumoAno, intervalo, PERIODOS } = require('../lib/calendario');
+const { resumoAno, detalheMes, intervalo, PERIODOS } = require('../lib/calendario');
 const entidades = require('../entidades');
 const { resolver } = require('../lib/listas');
+const parametros = require('../lib/parametros');
 const { sugestoes: sugestoesFeriados, GRUPO_NACIONAL } = require('../lib/feriados');
 
 const GENERICOS = ['anos', 'unidades', 'feriados', 'salas', 'documentos', 'feedbacks'];
@@ -41,6 +42,34 @@ router.get('/anos/:ano/resumo', async (req, res) => {
   if (!Number.isInteger(ano) || ano < 2000 || ano > 2100) throw new Erro('Ano inválido.');
   const feriados = await feriadosDoAno(ano, req.u.unidade_id);
   res.json({ ano, meses: resumoAno(ano, feriados) });
+});
+
+// Quadro-resumo do mês: como chegou nos números (semana a semana) + alertas para coordenação, apoio e docentes
+router.get('/anos/:ano/mes/:mes', async (req, res) => {
+  exigir(req.u, 'anos');
+  const ano = Number(req.params.ano), mes = Number(req.params.mes);
+  if (!Number.isInteger(ano) || ano < 2000 || ano > 2100 || !Number.isInteger(mes) || mes < 1 || mes > 12) throw new Erro('Mês inválido.');
+  const feriados = await feriadosDoAno(ano, req.u.unidade_id);
+  const par = await parametros.todos(req.u.unidade_id);
+  const d = detalheMes(ano, mes, feriados, { 'Manhã': par.horas_manha, 'Tarde': par.horas_tarde, 'Noite': par.horas_noite, 'Sábado': par.horas_sabado });
+  const de = `${ano}-${String(mes).padStart(2, '0')}-01`, ate = `${ano}-${String(mes).padStart(2, '0')}-${String(d.totalDias).padStart(2, '0')}`;
+  const equipe = (req.u.permissoes?.aulas || 0) >= 3 || pode(req.u, 'funcionarios', 2);
+  d.equipe = equipe;
+  // aulas lançadas em dia/período sem aula (não marcadas como exceção)
+  if (d.dias.length && pode(req.u, 'aulas')) {
+    const aulas = await q(`SELECT a.data, COALESCE(a.periodo, t.periodo) periodo, t.codigo FROM aulas a JOIN turmas t ON t.id=a.turma_id
+      WHERE t.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status='Planejada' AND a.excecao_calendario=0 ${equipe ? '' : 'AND a.docente_id=?'}`, equipe ? [req.u.unidade_id, de, ate] : [req.u.unidade_id, de, ate, req.u.id]);
+    const porData = new Map(d.dias.map((x) => [x.data, x.periodos]));
+    const afetadas = aulas.filter((a) => (porData.get(a.data) || []).includes(a.periodo));
+    if (afetadas.length) {
+      const turmas = [...new Set(afetadas.map((a) => a.codigo))];
+      d.alertas.unshift({ nivel: 'danger', texto: `${afetadas.length} aula(s) ${equipe ? '' : 'suas '}lançada(s) em dia sem aula (${turmas.slice(0, 6).join(', ')}${turmas.length > 6 ? '...' : ''}). ${pode(req.u, 'aulas', 3) ? 'Use "Ajustar calendário de todas as turmas" em Aulas.' : 'Fale com a coordenação.'}` });
+    }
+  }
+  d.ferias = await q(`SELECT v.id, f.nome, v.inicio, v.fim, v.situacao FROM ferias v JOIN funcionarios f ON f.id=v.funcionario_id JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=?
+    WHERE v.fim>=? AND v.inicio<=? AND v.situacao<>'Reprovada' ${equipe ? '' : 'AND v.funcionario_id=?'} ORDER BY v.inicio, f.nome`, equipe ? [req.u.unidade_id, de, ate] : [req.u.unidade_id, de, ate, req.u.id]);
+  if (d.ferias.length) d.alertas.push({ nivel: 'info', texto: equipe ? `${new Set(d.ferias.map((x) => x.nome)).size} docente(s) com férias neste mês: confira as aulas desses dias.` : 'Você tem férias neste mês.' });
+  res.json(d);
 });
 
 // Lançamento de um intervalo (férias, recesso...). Ignora datas que já têm o período lançado.

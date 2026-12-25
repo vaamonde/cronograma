@@ -7,6 +7,7 @@ const auth = require('../auth');
 const { Erro, validar } = require('../lib/validacao');
 const entidades = require('../entidades');
 const { entidadesResolvidas } = require('../lib/listas');
+const parametros = require('../lib/parametros');
 
 publico.get('/versao', (req, res) => res.json(require('../versao')));
 // Monitoramento (Docker, Zabbix, Uptime Kuma...): responde 200 quando o sistema e o banco estão no ar, sem expor dados
@@ -68,13 +69,13 @@ router.post('/sair', async (req, res) => { await auth.fecharSessao(req, res); re
 
 router.get('/eu', async (req, res) => {
   const aparencia = await um('SELECT cor_primaria, logo, tema_padrao FROM unidade_aparencia WHERE unidade_id=?', [req.u.unidade_id]);
-  const preferencias = { tema: null, menu_oculto: 0, ano_fixo: null, ...(await um('SELECT tema, menu_oculto, ano_fixo FROM preferencias WHERE funcionario_id=?', [req.u.id])) };
+  const preferencias = await require('./preferencias').doUsuario(req.u.id);
   const { token_hash, ultimo_uso, ocioso_s, ...usuario } = req.u;
   const sessao = { ociosa_min: config.sessaoOciosaMin, restante_s: Math.max(0, config.sessaoOciosaMin * 60 - (ocioso_s || 0)) };
-  res.json({ sessao, usuario, aparencia: aparencia || {}, preferencias, modulos: auth.MODULOS, entidades: await entidadesResolvidas(entidades, req.u.unidade_id) });
+  res.json({ sessao, usuario, aparencia: aparencia || {}, preferencias, modulos: auth.MODULOS, entidades: await parametros.comPadroes(await entidadesResolvidas(entidades, req.u.unidade_id), req.u.unidade_id) });
 });
 router.get('/entidades', async (req, res) => {
-  res.json(await entidadesResolvidas(entidades, req.u.unidade_id));
+  res.json(await parametros.comPadroes(await entidadesResolvidas(entidades, req.u.unidade_id), req.u.unidade_id));
 });
 
 router.post('/eu/senha', async (req, res) => {

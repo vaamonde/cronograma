@@ -10,10 +10,12 @@ import { inventario } from './inventario.js';
 import { estoque } from './estoque.js';
 import { logs } from './logs.js';
 import { listas } from './listas.js';
+import { configuracoes } from './configuracoes.js';
 import { relatorios, blocoDashboard } from './relatorios.js';
 import { sino, atalhosTopo, alertas, mensagens, chat, limparTela } from './comunicacao.js';
 import { aplicarTema, aplicarMenu, botaoMenu, menuUsuario, temaDoUsuario } from './preferencias.js';
 import { calendario } from './calendario.js';
+import { resolver, itensDoMenu, abrirGrupoDe, organizarMenu } from './menu-config.js';
 import { equipe, funcionario, grupos, tabelaFerias, formFerias, envioFoto } from './equipe.js';
 
 const app = document.getElementById('app');
@@ -66,7 +68,7 @@ async function telaLogin() {
       h('a', { href: 'https://www.linkedin.com/in/robson-vaamonde-0b029028/', target: '_blank', rel: 'noopener noreferrer' }, icone('linkedin'), ' LinkedIn'),
       h('a', { href: 'https://github.com/vaamonde', target: '_blank', rel: 'noopener noreferrer' }, icone('github'), ' GitHub')),
     h('button', { type: 'button', class: 'btn btn-link btn-sm text-muted', onclick: direitosDeUso }, 'Direitos de uso e privacidade'),
-    versao ? h('div', { class: 'small text-muted' }, `Versão ${versao.versao} · atualizado em ${dataBR(versao.data)}`) : null);
+    versao ? h('div', { class: 'small text-muted' }, `Versão ${versao.versao} · atualizado em ${quandoAtualizou(versao)}`) : null);
   fundo.append(h('div', { class: 'card shadow' }, h('div', { class: 'card-body p-4' }, marca, form, links, creditos)));
   app.replaceChildren(fundo);
 }
@@ -192,6 +194,9 @@ async function aparencia(unidadeSel) {
     form, h('div', { class: 'row g-3' }, imagem('logo', 'Logotipo'), imagem('fundo', 'Imagem de fundo')));
 }
 
+// Data e hora da última execução do instalar.sh/atualizar.sh (se o arquivo não existir, só a data da versão)
+const quandoAtualizou = (v) => (v.atualizado ? `${dataBR(v.atualizado.data)} ${v.atualizado.hora}` : dataBR(v.data));
+
 // ---------- Navegação ----------
 const MENU = [
   ['painel', 'Painel', 'speedometer2', null, painel],
@@ -215,18 +220,24 @@ const MENU = [
   ['feedbacks', 'Modelos de Feedback', 'chat-square-text', 'feedbacks', feedbacks],
   ['salas', 'Salas e Laboratórios', 'door-open', 'salas', () => cadastro('salas')],
   ['listas', 'Listas Personalizadas', 'list-check', 'listas', listas],
+  ['configuracoes', 'Configurações', 'sliders', 'listas', configuracoes],
   ['grupos', 'Grupos e Permissões', 'shield-lock', 'acessos', grupos],
   ['aparencia', 'Aparência do Login', 'palette', 'aparencia', aparencia],
   ['documentos', 'Documentação', 'journal-text', null, documentos],
   ['perfil', 'Meu perfil', 'person-gear', null, perfil],
 ];
-let conteudo, menu, vez = 0;
+let conteudo, menu, vez = 0, pintarMenu = () => {}, ativa = 'painel';
+function marcarAtivo() {
+  menu.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.r === ativa));
+  abrirGrupoDe(menu, ativa);
+}
 
 async function rota() {
   if (!ctx.eu || !conteudo) return;
   const [nome = 'painel', param, extra, extra2] = window.location.hash.replace(/^#\/?/, '').split('/');
   const item = MENU.find((m) => m[0] === nome && (!m[3] || pode(m[3]))) || MENU[0];
-  menu.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.r === item[0]));
+  ativa = item[0];
+  marcarAtivo();
   window.bootstrap.Offcanvas.getInstance(menu.parentElement)?.hide();
   const minha = ++vez;
   limparTela();
@@ -258,9 +269,17 @@ async function iniciar() {
       h('main', { class: 'p-3 mx-auto', style: 'max-width:60rem' }, primeiraUnidade()));
     return;
   }
-  menu = h('nav', { class: 'nav flex-column p-2 w-100' }, MENU.filter((m) => !m[3] || pode(m[3])).map(([r, t, i]) => h('a', { class: 'nav-link', href: `#/${r}`, 'data-r': r }, icone(i), ` ${t}`)));
+  menu = h('nav', { class: 'nav flex-column p-2 w-100' });
   const ver = await api('/publico/versao').catch(() => null);
-  if (ver) menu.append(h('div', { class: 'small text-muted px-2 pt-3 mt-auto' }, `Versão ${ver.versao}`, h('br'), `Atualizado em ${dataBR(ver.data)}`));
+  pintarMenu = () => {
+    const visiveis = MENU.filter((m) => !m[3] || pode(m[3]));
+    const info = new Map(MENU.map((m) => [m[0], [m[1], m[2]]]));
+    const entradas = resolver(ctx.eu.preferencias?.menu_layout, visiveis.map((m) => m[0]));
+    menu.replaceChildren(...itensDoMenu(entradas, info),
+      h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary mx-2 mt-3 align-self-start', onclick: () => organizarMenu(entradas, info, () => { pintarMenu(); marcarAtivo(); }) }, icone('layout-text-sidebar-reverse'), ' Organizar menu'),
+      ver ? h('div', { class: 'small text-muted px-2 pt-3 mt-auto' }, `Versão ${ver.versao}`, h('br'), `Atualizado em ${quandoAtualizou(ver)}`) : null);
+  };
+  pintarMenu();
   conteudo = h('main', { class: 'flex-grow-1 p-3', style: 'min-width:0' });
   app.replaceChildren(
     h('header', { class: 'topo px-3 d-flex align-items-center gap-2', style: 'height:56px' },

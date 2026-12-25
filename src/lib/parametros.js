@@ -1,0 +1,51 @@
+// Parâmetros e regras de negócio da unidade, num só lugar. Cada item tem um padrão: sem valor gravado, vale o padrão.
+// Para criar um novo parâmetro, basta acrescentar uma linha em CATALOGO e ler com valor()/todos().
+const { q } = require('../db');
+
+const CATALOGO = [
+  { grupo: 'Calendário e horas por período', chave: 'horas_manha', rotulo: 'Horas de aula na manhã', tipo: 'num', padrao: 4, min: 1, max: 12, passo: 0.5, ajuda: 'Usado no quadro-resumo do mês e no calendário por período.' },
+  { grupo: 'Calendário e horas por período', chave: 'horas_tarde', rotulo: 'Horas de aula na tarde', tipo: 'num', padrao: 4, min: 1, max: 12, passo: 0.5 },
+  { grupo: 'Calendário e horas por período', chave: 'horas_noite', rotulo: 'Horas de aula na noite', tipo: 'num', padrao: 3.5, min: 1, max: 12, passo: 0.5 },
+  { grupo: 'Calendário e horas por período', chave: 'horas_sabado', rotulo: 'Horas de aula no sábado', tipo: 'num', padrao: 4, min: 1, max: 12, passo: 0.5 },
+  { grupo: 'Padrões para cursos novos', chave: 'curso_horas_diurno', rotulo: 'Horas por dia – manhã/tarde', tipo: 'num', padrao: 4, min: 1, max: 12, passo: 0.5, ajuda: 'Vira o valor inicial ao cadastrar um curso. Cursos já criados não mudam.' },
+  { grupo: 'Padrões para cursos novos', chave: 'curso_horas_noturno', rotulo: 'Horas por dia – noite', tipo: 'num', padrao: 3.5, min: 1, max: 12, passo: 0.5 },
+  { grupo: 'Padrões para cursos novos', chave: 'curso_freq_minima', rotulo: 'Frequência mínima (%)', tipo: 'num', padrao: 75, min: 1, max: 100, passo: 1, inteiro: true },
+  { grupo: 'Padrões para cursos novos', chave: 'curso_tolerancia', rotulo: 'Tolerância de excesso de carga (h)', tipo: 'num', padrao: 3.5, min: 0, max: 40, passo: 0.5 },
+  { grupo: 'Padrões para cursos novos', chave: 'curso_arredondamento', rotulo: 'Arredondar dias por', tipo: 'enum', padrao: 'Por conteúdo', opcoes: ['Por conteúdo', 'Por UC'] },
+  { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_conflitos_dias', rotulo: 'Conflitos de aula: olhar os próximos (dias)', tipo: 'num', padrao: 30, min: 1, max: 120, passo: 1, inteiro: true },
+  { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_sem_docente_dias', rotulo: 'Aulas sem docente ou sala: olhar os próximos (dias)', tipo: 'num', padrao: 14, min: 1, max: 120, passo: 1, inteiro: true },
+  { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_formacao_dias', rotulo: 'Formações e certificações: avisar com (dias)', tipo: 'num', padrao: 60, min: 1, max: 365, passo: 1, inteiro: true },
+  { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_contrato_dias', rotulo: 'Fim de contrato PJ/PF: avisar com (dias)', tipo: 'num', padrao: 30, min: 1, max: 365, passo: 1, inteiro: true },
+];
+const POR_CHAVE = new Map(CATALOGO.map((p) => [p.chave, p]));
+
+// Converte e valida o valor de um parâmetro; devolve null se for inválido
+function normalizar(p, bruto) {
+  if (p.tipo === 'enum') return p.opcoes.includes(bruto) ? bruto : null;
+  const n = Number(String(bruto).replace(',', '.'));
+  if (!Number.isFinite(n) || n < p.min || n > p.max) return null;
+  if (p.inteiro && !Number.isInteger(n)) return null;
+  return n;
+}
+
+async function todos(unidadeId) {
+  const r = await q('SELECT chave, valor FROM parametros WHERE unidade_id=?', [unidadeId]);
+  const gravados = new Map(r.map((x) => [x.chave, x.valor]));
+  const out = {};
+  for (const p of CATALOGO) {
+    const v = gravados.has(p.chave) ? normalizar(p, gravados.get(p.chave)) : null;
+    out[p.chave] = v ?? p.padrao;
+  }
+  return out;
+}
+const valor = async (unidadeId, chave) => (await todos(unidadeId))[chave];
+
+// Aplica os padrões da unidade ao formulário de curso (valor inicial dos campos)
+async function comPadroes(entidades, unidadeId) {
+  const v = await todos(unidadeId);
+  const mapa = { horas_dia_diurno: 'curso_horas_diurno', horas_dia_noturno: 'curso_horas_noturno', frequencia_minima: 'curso_freq_minima', tolerancia_excesso: 'curso_tolerancia', arredondamento: 'curso_arredondamento' };
+  if (!entidades.cursos) return entidades;
+  return { ...entidades, cursos: { ...entidades.cursos, campos: entidades.cursos.campos.map((c) => (mapa[c.nome] ? { ...c, inicial: v[mapa[c.nome]] } : c)) } };
+}
+
+module.exports = { CATALOGO, POR_CHAVE, normalizar, todos, valor, comPadroes };

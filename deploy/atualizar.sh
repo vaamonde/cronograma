@@ -88,6 +88,7 @@ main() {
   ajustar_permissoes
   instalar_servico
   info "Iniciando o serviço..."
+  marcar_atualizacao
   systemctl restart cronograma
   saude 60 || erro "O sistema não respondeu depois da atualização."
   PAROU=0

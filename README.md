@@ -427,3 +427,13 @@ Itens "Novo" do checklist.
 - **Conferências ao montar**: docente sem afinidade, sala menor que a turma (ou inativa) e conteúdos sem docente aparecem como avisos (`conferencias` nas respostas do assistente, da cópia e da importação).
 - **Ajustar calendário de todas as turmas** (Aulas, `POST /api/aulas/ajustar-calendario-lote`, `?simular=1` para a prévia): depois de um feriado novo, devolve as aulas para dias válidos em todas as turmas de uma vez.
 - **Importar turmas por CSV** (Turmas > Importar CSV; `POST /api/turmas/importar`, modelo em `GET /api/turmas/importar/modelo`): até 200 turmas, separador `;` ou `,`, datas dd/mm/aaaa, dias como `Seg-Sex`. Tudo ou nada, com a lista de erros por linha.
+
+## Versão 2.2.0 - Configurações, menu em grupos, quadro do mês e equipe
+
+- **Hora da atualização**: `instalar.sh`, `atualizar.sh` e `recuperar.sh` gravam `.atualizado-em` (ignorado pelo Git); o login e o menu mostram "atualizado em dd/mm/aaaa hh:mm". Sem o arquivo, aparece a data da versão.
+- **Menu em grupos**: *Organizar menu* (rodapé do menu) reordena itens, cria grupos, move itens entre grupos e restaura o padrão. Fica por usuário (`preferencias.menu_layout`, validado em `PUT /api/preferencias`).
+- **Ano Letivo > quadro do mês** (`GET /api/anos/:ano/mes/:mes`): semanas Seg-Dom, semana ISO, dias úteis por período, horas e alertas.
+- **Calendário por período**: opção "Mostrar os períodos"; clique no dia (`GET /api/calendario/:ano/dia/:data`) para ver horários, turmas e docentes. Visibilidade em `src/lib/escopo.js`.
+- **Coordenador direto e Apoios** na ficha do docente (`coordenador_id`, `funcionario_apoios`); lista e ficha mostram coordenador, apoios, cursos e a equipe.
+- **Configurações** (`GET/PUT /api/parametros`, tabela `parametros`): horas por período, padrões de curso novo e janelas de alerta, por unidade, com padrão do sistema. Para criar um parâmetro novo, acrescente uma linha em `CATALOGO` (`src/lib/parametros.js`).
+

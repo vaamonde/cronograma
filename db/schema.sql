@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS funcionarios (
   login VARCHAR(60) UNIQUE,
   senha_hash VARCHAR(255),
   trocar_senha TINYINT(1) NOT NULL DEFAULT 1,
-  todas_unidades TINYINT(1) NOT NULL DEFAULT 0
+  todas_unidades TINYINT(1) NOT NULL DEFAULT 0,
+  coordenador_id INT NULL                      -- coordenador direto (funcionário com perfil Coordenador)
 );
 
 CREATE TABLE IF NOT EXISTS funcionario_unidade (
@@ -677,6 +678,7 @@ CREATE TABLE IF NOT EXISTS preferencias (
   tema VARCHAR(10) NULL,                       -- NULL = padrão da unidade
   menu_oculto TINYINT(1) NOT NULL DEFAULT 0,
   ano_fixo INT NULL,                           -- NULL = sempre o ano corrente
+  menu_layout TEXT NULL,                       -- organização do menu lateral (JSON); NULL = padrão do sistema
   FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
 );
 
@@ -743,6 +745,14 @@ CREATE TABLE IF NOT EXISTS curso_arquivos (
 );
 
 -- Escala flexível 5x2: entrada e saída por dia (1=Segunda ... 6=Sábado). As horas líquidas do dia ficam em funcionario_jornada.
+-- Coordenador direto fica em funcionarios.coordenador_id; os apoios (um ou mais) nesta tabela
+CREATE TABLE IF NOT EXISTS funcionario_apoios (
+  funcionario_id INT NOT NULL, apoio_id INT NOT NULL,
+  PRIMARY KEY (funcionario_id, apoio_id),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (apoio_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS funcionario_escala (
   funcionario_id INT NOT NULL, dia TINYINT NOT NULL, entrada TIME NOT NULL, saida TIME NOT NULL,
   PRIMARY KEY (funcionario_id, dia),
@@ -772,3 +782,12 @@ CREATE TABLE IF NOT EXISTS unidade_horarios (
   PRIMARY KEY (unidade_id, grupo, periodo),
   FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
 );
+
+-- Configurações: parâmetros e regras de negócio por unidade (sem linha = vale o padrão do sistema)
+CREATE TABLE IF NOT EXISTS parametros (
+  unidade_id INT NOT NULL,
+  chave VARCHAR(60) NOT NULL,
+  valor VARCHAR(60) NOT NULL,
+  PRIMARY KEY (unidade_id, chave),
+  CONSTRAINT fk_parametros_un FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

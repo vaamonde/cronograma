@@ -191,3 +191,13 @@ body { background: #f5f7fa; }
 [data-bs-theme=dark] .rel-aula { background: #1d3350; } [data-bs-theme=dark] .rel-aula.st-Executada { background: #173a27; } [data-bs-theme=dark] .rel-aula.st-Cancelada { background: #2a2e33; } [data-bs-theme=dark] .rel-aula.evento { background: #2a2140; }
 [data-bs-theme=dark] .datas-uc span { background: #1d3350; } [data-bs-theme=dark] .datas-uc span.prevista { background: #4a3a1f; }
 @media print { [data-bs-theme=dark] body { background: #fff; color: #000; } }
+
+/* Menu lateral com grupos */
+.menu-grupo-cab { background: none; border: 0; font-weight: 600; font-size: .82rem; text-transform: uppercase; letter-spacing: .03em; opacity: .85; }
+.menu-grupo-corpo { padding-left: .6rem; border-left: 2px solid rgba(128,128,128,.25); margin-left: .9rem; }
+
+/* Calendário: visão por período */
+.c365-dia { cursor: pointer; }
+.c365-dia.com-per { flex-direction: column; gap: 2px; }
+.c365-per { display: flex; gap: 1px; width: 70%; height: 4px; }
+.c365-per i { flex: 1; background: #cfd8dc; border-radius: 1px; } .c365-per i.b { background: #dc3545; }

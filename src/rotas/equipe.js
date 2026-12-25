@@ -23,13 +23,17 @@ const protegerAdmin = (alvo, u) => {
 router.get('/funcionarios', async (req, res) => {
   exigir(req.u, 'funcionarios');
   // ?minhas=1: só quem divide área (centro de custo) com quem está consultando
-  const minhas = req.query.minhas === '1' ? ' AND EXISTS (SELECT 1 FROM funcionario_areas a1 JOIN funcionario_areas a2 ON a2.area=a1.area WHERE a1.funcionario_id=f.id AND a2.funcionario_id=?)' : '';
+  // ?minhas=1: quem divide área com você, quem tem você como coordenador direto e quem tem você como apoio
+  const minhas = req.query.minhas === '1' ? ' AND (EXISTS (SELECT 1 FROM funcionario_areas a1 JOIN funcionario_areas a2 ON a2.area=a1.area WHERE a1.funcionario_id=f.id AND a2.funcionario_id=?) OR f.coordenador_id=? OR EXISTS (SELECT 1 FROM funcionario_apoios p WHERE p.funcionario_id=f.id AND p.apoio_id=?))' : '';
   res.json(await q(`SELECT f.id, f.nome, f.perfil, f.email, f.celular, f.ch_semanal, f.turnos, f.ativo, f.foto,
       (SELECT GROUP_CONCAT(a.area ORDER BY a.area SEPARATOR ', ') FROM funcionario_areas a WHERE a.funcionario_id=f.id) areas,
+      (SELECT c.nome FROM funcionarios c WHERE c.id=f.coordenador_id) coordenador,
+      (SELECT GROUP_CONCAT(p.nome ORDER BY p.nome SEPARATOR ', ') FROM funcionario_apoios fa JOIN funcionarios p ON p.id=fa.apoio_id WHERE fa.funcionario_id=f.id) apoios,
+      (SELECT GROUP_CONCAT(DISTINCT c.acronimo ORDER BY c.acronimo SEPARATOR ', ') FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.situacao<>'Encerrada' AND (EXISTS (SELECT 1 FROM plano_aulas pa WHERE pa.turma_id=t.id AND pa.docente_id=f.id) OR EXISTS (SELECT 1 FROM aulas au WHERE au.turma_id=t.id AND au.docente_id=f.id))) cursos,
       COALESCE((SELECT c.vinculo FROM contratos c WHERE c.funcionario_id=f.id ORDER BY (c.inicio<=CURDATE() AND (c.fim IS NULL OR c.fim>=CURDATE())) DESC, c.inicio DESC LIMIT 1), 'CLT') vinculo,
       (SELECT c.fim FROM contratos c WHERE c.funcionario_id=f.id AND c.fim IS NOT NULL AND c.fim>=CURDATE() AND c.inicio<=CURDATE() ORDER BY c.fim LIMIT 1) contrato_fim,
       CASE WHEN f.ativo=0 THEN 'Desativado' WHEN f.bloqueado=1 THEN 'Bloqueado' ELSE 'Ativo' END situacao
-    FROM funcionarios f WHERE (${DA_UNIDADE} OR (f.sistema=1 AND ?=1))${minhas} ORDER BY f.nome`, [req.u.unidade_id, req.u.todas_unidades, ...(minhas ? [req.u.id] : [])]));
+    FROM funcionarios f WHERE (${DA_UNIDADE} OR (f.sistema=1 AND ?=1))${minhas} ORDER BY f.nome`, [req.u.unidade_id, req.u.todas_unidades, ...(minhas ? [req.u.id, req.u.id, req.u.id] : [])]));
 });
 
 router.get('/funcionarios/:id', async (req, res) => {
@@ -43,9 +47,48 @@ router.get('/funcionarios/:id', async (req, res) => {
   f.grupos = (await q('SELECT grupo_id FROM funcionario_grupo WHERE funcionario_id=?', [f.id])).map((x) => x.grupo_id);
   f.ferias = await q('SELECT * FROM ferias WHERE funcionario_id=? ORDER BY inicio DESC', [f.id]);
   f.areas = (await q('SELECT area FROM funcionario_areas WHERE funcionario_id=? ORDER BY area', [f.id])).map((x) => x.area).join(',');
+  f.coordenador_nome = f.coordenador_id ? (await um('SELECT nome FROM funcionarios WHERE id=?', [f.coordenador_id]))?.nome || null : null;
+  f.apoios = (await q('SELECT p.id, p.nome FROM funcionario_apoios fa JOIN funcionarios p ON p.id=fa.apoio_id WHERE fa.funcionario_id=? ORDER BY p.nome', [f.id]));
+  f.cursos = await cursosDoDocente(f.id);
+  f.equipe = await equipeDe(f.id, req.u);
   if (!pode(req.u, 'acessos', 1)) for (const k of ['login', 'grupos', 'todas_unidades', 'trocar_senha']) delete f[k];
   res.json(f);
 });
+
+// Cursos e turmas em que o docente está enturmado (plano coletivo ou agenda), sem as turmas encerradas
+const cursosDoDocente = (id) => q(`SELECT c.id, c.acronimo, c.nome, GROUP_CONCAT(DISTINCT t.codigo ORDER BY t.codigo SEPARATOR ', ') turmas
+  FROM turmas t JOIN cursos c ON c.id=t.curso_id
+  WHERE t.situacao<>'Encerrada' AND (EXISTS (SELECT 1 FROM plano_aulas pa WHERE pa.turma_id=t.id AND pa.docente_id=?) OR EXISTS (SELECT 1 FROM aulas au WHERE au.turma_id=t.id AND au.docente_id=?))
+  GROUP BY c.id, c.acronimo, c.nome ORDER BY c.acronimo`, [id, id]);
+// Docentes que têm este funcionário como coordenador direto ou apoio, com os cursos de cada um
+async function equipeDe(id, u) {
+  const l = await q(`SELECT f.id, f.nome, f.perfil, f.ativo, IF(f.coordenador_id=?, 'Coordenador direto', 'Apoio') papel FROM funcionarios f
+    WHERE (f.coordenador_id=? OR EXISTS (SELECT 1 FROM funcionario_apoios p WHERE p.funcionario_id=f.id AND p.apoio_id=?))
+      AND (?=1 OR ${DA_UNIDADE}) ORDER BY f.nome`, [id, id, id, u.todas_unidades, u.unidade_id]);
+  for (const x of l) x.cursos = (await cursosDoDocente(x.id)).map((c) => c.acronimo).join(', ');
+  return l;
+}
+// Coordenador direto (perfil Coordenador) e apoios (perfil Apoio): ativos e da mesma unidade
+async function vinculos(b, atual, unidadeId) {
+  const out = {};
+  const ativosDoPerfil = async (ids, perfil) => {
+    if (!ids.length) return [];
+    const ok = await q(`SELECT f.id FROM funcionarios f WHERE f.id IN (?) AND f.perfil=? AND f.ativo=1 AND EXISTS (SELECT 1 FROM funcionario_unidade x WHERE x.funcionario_id=f.id AND x.unidade_id=?)`, [ids, perfil, unidadeId]);
+    if (ok.length !== ids.length) throw new Erro(`Escolha apenas ${perfil === 'Coordenador' ? 'coordenadores' : 'apoios'} ativos desta unidade.`);
+    return ids;
+  };
+  if (b.coordenador_id !== undefined) {
+    const c = b.coordenador_id === null || b.coordenador_id === '' ? null : Number(b.coordenador_id);
+    if (c !== null) { if (!Number.isInteger(c) || c === atual?.id) throw new Erro('Coordenador direto inválido.'); await ativosDoPerfil([c], 'Coordenador'); }
+    out.coordenador_id = c;
+  }
+  if (b.apoios !== undefined) {
+    const ids = [...new Set((Array.isArray(b.apoios) ? b.apoios : []).map(Number).filter(Boolean))];
+    if (ids.length > 10 || ids.includes(atual?.id)) throw new Erro('Apoios inválidos (máximo 10).');
+    out.apoios = await ativosDoPerfil(ids, 'Apoio');
+  }
+  return out;
+}
 
 async function salvar(req, atual) {
   const b = req.body || {};
@@ -59,6 +102,8 @@ async function salvar(req, atual) {
     if (dados.perfil !== 'Coordenador' && areasPedidas.length > 1) throw new Erro('Docentes e demais perfis pertencem a uma só área; coordenadores podem ter várias.');
   }
 
+  const vinc = await vinculos(b, atual, req.u.unidade_id);
+  if (vinc.coordenador_id !== undefined) dados.coordenador_id = vinc.coordenador_id;
   // Escala 5x2 flexível: entrada e saída por dia (as horas líquidas são calculadas). A jornada só em horas (modelo antigo) continua aceita.
   let jornada = null, escala = null;
   if (b.escala !== undefined) {
@@ -146,6 +191,10 @@ async function salvar(req, atual) {
       await tq('DELETE FROM funcionario_grupo WHERE funcionario_id=?', [id]);
       if (grupos.length) await tq('INSERT INTO funcionario_grupo VALUES ?', [grupos.map((g) => [id, g])]);
     }
+    if (vinc.apoios) {
+      await tq('DELETE FROM funcionario_apoios WHERE funcionario_id=?', [id]);
+      if (vinc.apoios.length) await tq('INSERT INTO funcionario_apoios (funcionario_id, apoio_id) VALUES ?', [vinc.apoios.map((a) => [id, a])]);
+    }
     if (areasPedidas) {
       await tq('DELETE FROM funcionario_areas WHERE funcionario_id=?', [id]);
       if (areasPedidas.length) await tq('INSERT INTO funcionario_areas (funcionario_id, area) VALUES ?', [areasPedidas.map((a) => [id, a])]);
@@ -178,6 +227,7 @@ router.delete('/funcionarios/:id', async (req, res) => {
     const n = await um('SELECT COUNT(*) n FROM funcionario_unidade WHERE funcionario_id=?', [f.id]);
     if (n.n > 1) throw new Erro('Funcionário atua em outras unidades; desmarque apenas a sua.', 403);
   }
+  await q('UPDATE funcionarios SET coordenador_id=NULL WHERE coordenador_id=?', [f.id]);
   await q('DELETE FROM funcionarios WHERE id=?', [f.id]);
   await auditar(req, 'excluir', 'funcionarios', f.id);
   res.json({ ok: true });

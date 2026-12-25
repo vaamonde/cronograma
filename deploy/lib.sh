@@ -26,6 +26,11 @@ registrar() {
   printf '%s %s: %s\n' "$(date '+%F %T')" "$(basename "$0")" "$*" >> "$REGISTRO" 2>/dev/null || true
 }
 
+# Grava a data e a hora desta instalação/atualização (o login mostra "atualizado em dd/mm/aaaa hh:mm")
+marcar_atualizacao() {
+  date '+%Y-%m-%dT%H:%M:%S%z' > "$RAIZ/.atualizado-em" 2>/dev/null && chmod 644 "$RAIZ/.atualizado-em" 2>/dev/null || true
+}
+
 exigir_root() { [ "$(id -u)" -eq 0 ] || { echo "Execute com sudo."; exit 1; }; }
 
 # Impede duas manutenções ao mesmo tempo (os scripts chamados por outro herdam a trava)

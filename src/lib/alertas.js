@@ -6,6 +6,7 @@ const { diasUc } = require('./previsao');
 const { carga } = require('./carga-docente');
 const { calcularTurma } = require('./frequencia');
 const { hojeLocal } = require('./data');
+const parametros = require('./parametros');
 
 const ENCERRADAS = ['Encerrada', 'Encerrado', 'Cancelada', 'Cancelado'];
 const SAIDAS = ['Desistente', 'Cancelado', 'Transferido', 'Trancado'];
@@ -24,8 +25,10 @@ async function candidatosAulas(un, conflitos) {
   const cod = new Map(turmas.map((t) => [t.id, t.codigo]));
   const ids = turmas.map((t) => t.id);
 
-  // Conflitos nos próximos 30 dias
-  const prox = await q(`SELECT a.* FROM aulas a WHERE a.unidade_id=? AND a.turma_id IN (?) AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada'`, [un, ids, h0, L.somar(h0, 30)]);
+  const par = await parametros.todos(un);
+  const jc = par.alerta_conflitos_dias, jd = par.alerta_sem_docente_dias;
+  // Conflitos nos próximos N dias (Configurações)
+  const prox = await q(`SELECT a.* FROM aulas a WHERE a.unidade_id=? AND a.turma_id IN (?) AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada'`, [un, ids, h0, L.somar(h0, jc)]);
   const conf = await conflitos(un, prox);
   const grupos = new Map();
   const junta = (chave, a, extra = {}) => { const g = grupos.get(chave) || { n: 0, primeira: a.data, ...extra }; g.n++; if (a.data < g.primeira) g.primeira = a.data; grupos.set(chave, g); };
@@ -42,17 +45,17 @@ async function candidatosAulas(un, conflitos) {
   for (const [chave, g] of grupos) {
     const [tipo, ref] = chave.split(':');
     const rota = g.turma ? `aulas/${g.turma}` : 'aulas/agenda';
-    if (tipo.startsWith('conf-')) add({ chave, tipo: 'conflito', nivel: 'danger', titulo: `Conflito: ${NOME[g.tipo]}`, texto: `Turma ${cod.get(g.turma)}: ${plural(g.n, 'aula com', 'aulas com')} ${NOME[g.tipo]} nos próximos 30 dias (a primeira em ${br(g.primeira)}).`, rota });
+    if (tipo.startsWith('conf-')) add({ chave, tipo: 'conflito', nivel: 'danger', titulo: `Conflito: ${NOME[g.tipo]}`, texto: `Turma ${cod.get(g.turma)}: ${plural(g.n, 'aula com', 'aulas com')} ${NOME[g.tipo]} nos próximos ${jc} dias (a primeira em ${br(g.primeira)}).`, rota });
     else if (tipo === 'ferias') add({ chave, tipo: 'conflito', nivel: 'danger', titulo: 'Aula em período de férias do docente', texto: `${nomes.get(g.docente) || 'Docente'}: ${plural(g.n, 'aula cai', 'aulas caem')} em férias aprovadas (a primeira em ${br(g.primeira)}).`, rota: 'aulas/agenda', docente_id: g.docente });
-    else if (tipo === 'escala') add({ chave, tipo: 'escala', nivel: 'warning', titulo: 'Aulas fora da escala (banco de horas)', texto: `${nomes.get(g.docente) || 'Docente'}: ${plural(g.n, 'aula fora', 'aulas fora')} da escala nos próximos 30 dias (a primeira em ${br(g.primeira)}).`, rota: 'aulas/agenda', docente_id: g.docente });
+    else if (tipo === 'escala') add({ chave, tipo: 'escala', nivel: 'warning', titulo: 'Aulas fora da escala (banco de horas)', texto: `${nomes.get(g.docente) || 'Docente'}: ${plural(g.n, 'aula fora', 'aulas fora')} da escala nos próximos ${jc} dias (a primeira em ${br(g.primeira)}).`, rota: 'aulas/agenda', docente_id: g.docente });
     else if (tipo === 'calendario') add({ chave, tipo: 'calendario', nivel: 'warning', titulo: 'Aulas em dia sem aula', texto: `Turma ${cod.get(g.turma)}: ${plural(g.n, 'aula está', 'aulas estão')} em feriado, emenda ou dia fora da turma (a primeira em ${br(g.primeira)}). Use "Ajustar ao calendário".`, rota });
     else add({ chave, tipo: 'capacidade', nivel: 'warning', titulo: 'Sala menor que a turma', texto: `Turma ${cod.get(g.turma)}: ${plural(g.n, 'aula', 'aulas')} em sala com capacidade menor que o número de alunos. Considere dividir a turma em A e B.`, rota });
   }
 
-  // Sem docente ou sala nos próximos 14 dias
+  // Sem docente ou sala nos próximos N dias (Configurações)
   for (const [col, chave, titulo, nivel] of [['docente_id IS NULL', 'semdoc', 'Aulas sem docente', 'warning'], ["modalidade='Presencial' AND sala_id IS NULL", 'semsala', 'Aulas sem sala', 'info']]) {
-    const r = await q(`SELECT turma_id, COUNT(*) n, MIN(data) primeira FROM aulas WHERE unidade_id=? AND turma_id IN (?) AND data BETWEEN ? AND ? AND status='Planejada' AND tipo='Aula' AND ${col} GROUP BY turma_id`, [un, ids, h0, L.somar(h0, 14)]);
-    r.forEach((x) => add({ chave: `${chave}:${x.turma_id}`, tipo: 'planejamento', nivel, titulo, texto: `Turma ${cod.get(x.turma_id)}: ${plural(Number(x.n), 'aula', 'aulas')} nos próximos 14 dias ${chave === 'semdoc' ? 'sem docente' : 'presenciais sem sala'} (a primeira em ${br(x.primeira)}).`, rota: `aulas/${x.turma_id}` }));
+    const r = await q(`SELECT turma_id, COUNT(*) n, MIN(data) primeira FROM aulas WHERE unidade_id=? AND turma_id IN (?) AND data BETWEEN ? AND ? AND status='Planejada' AND tipo='Aula' AND ${col} GROUP BY turma_id`, [un, ids, h0, L.somar(h0, jd)]);
+    r.forEach((x) => add({ chave: `${chave}:${x.turma_id}`, tipo: 'planejamento', nivel, titulo, texto: `Turma ${cod.get(x.turma_id)}: ${plural(Number(x.n), 'aula', 'aulas')} nos próximos ${jd} dias ${chave === 'semdoc' ? 'sem docente' : 'presenciais sem sala'} (a primeira em ${br(x.primeira)}).`, rota: `aulas/${x.turma_id}` }));
   }
 
   // Aulas passadas ainda "Planejada": falta registrar executada ou cancelada
@@ -144,9 +147,10 @@ async function candidatosDocencia(un) {
         texto: `${d.nome}: só ${String(d.media_pct).replace('.', ',')}% da carga semanal está em aulas (meta ${d.meta}%). Há horas disponíveis para novas turmas ou planejamento.` });
     }
   }
-  // Treinamentos e certificações que vencem em até 60 dias ou já venceram
+  const jf = (await parametros.todos(un)).alerta_formacao_dias;
+  // Treinamentos e certificações que vencem em até N dias ou já venceram (Configurações)
   const fo = await q(`SELECT fo.id, fo.funcionario_id, f.nome, fo.tipo, fo.titulo, fo.vence_em, DATEDIFF(fo.vence_em, ?) dias FROM funcionario_formacoes fo JOIN funcionarios f ON f.id=fo.funcionario_id
-    JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND fo.vence_em IS NOT NULL AND DATEDIFF(fo.vence_em, ?) <= 60`, [hoje, un, hoje]);
+    JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND fo.vence_em IS NOT NULL AND DATEDIFF(fo.vence_em, ?) <= ?`, [hoje, un, hoje, jf]);
   for (const x of fo) {
     add({ chave: `formacao:${x.id}`, tipo: 'formacao', nivel: x.dias < 0 ? 'danger' : 'warning', docente_id: x.funcionario_id, rota: `funcionarios/${x.funcionario_id}`,
       titulo: x.dias < 0 ? `${x.tipo} vencida` : `${x.tipo} vence em ${x.dias} dia(s)`, texto: `${x.nome}: ${x.titulo} ${x.dias < 0 ? `venceu em ${br(x.vence_em)}` : `vence em ${br(x.vence_em)}`}.` });
@@ -185,9 +189,10 @@ async function candidatosContratos(un) {
   const out = [];
   const add = (c) => out.push({ rota: null, modulo: 'aulas', docente_id: null, ...c });
   const hoje = hojeLocal();
+  const jct = (await parametros.todos(un)).alerta_contrato_dias;
   const fim = await q(`SELECT c.id, c.funcionario_id, f.nome, c.vinculo, c.fim, DATEDIFF(c.fim, ?) dias FROM contratos c JOIN funcionarios f ON f.id=c.funcionario_id
-    JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND c.vinculo<>'CLT' AND c.fim IS NOT NULL AND c.fim>=? AND DATEDIFF(c.fim, ?)<=30
-    AND NOT EXISTS (SELECT 1 FROM contratos n WHERE n.funcionario_id=c.funcionario_id AND n.id<>c.id AND n.inicio<=DATE_ADD(c.fim, INTERVAL 1 DAY) AND (n.fim IS NULL OR n.fim>c.fim))`, [hoje, un, hoje, hoje]);
+    JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND c.vinculo<>'CLT' AND c.fim IS NOT NULL AND c.fim>=? AND DATEDIFF(c.fim, ?)<=?
+    AND NOT EXISTS (SELECT 1 FROM contratos n WHERE n.funcionario_id=c.funcionario_id AND n.id<>c.id AND n.inicio<=DATE_ADD(c.fim, INTERVAL 1 DAY) AND (n.fim IS NULL OR n.fim>c.fim))`, [hoje, un, hoje, hoje, jct]);
   for (const x of fim) {
     add({ chave: `contrato-fim:${x.id}`, tipo: 'contrato', nivel: x.dias <= 15 ? 'warning' : 'info', rota: `funcionarios/${x.funcionario_id}`, titulo: `Contrato ${x.vinculo} termina em ${x.dias} dia(s)`,
       texto: `${x.nome}: o contrato ${x.vinculo} termina em ${br(x.fim)}. Confira as turmas dele: nenhuma aula pode passar dessa data.` });

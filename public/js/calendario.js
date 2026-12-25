@@ -1,6 +1,6 @@
 // Calendário anual para planejamento (estilo "Calendário 365"): feriados, emendas, recesso e férias.
 // Visões: mês, trimestre, semestre, ano e período livre (de um mês até outro). Semana de segunda a domingo, com o nº da semana do ano. Recesso conta como dia sem funcionamento da unidade.
-import { h, icone, api, dataBR } from './base.js';
+import { h, icone, api, dataBR, modal } from './base.js';
 import { ctx } from './telas.js';
 import { anoPadrao, fixadorAno } from './preferencias.js';
 
@@ -10,6 +10,10 @@ const VISOES = [['mes', 'Mês'], ['trimestre', 'Trimestre'], ['semestre', 'Semes
 const TIPOS = [['feriado', 'Feriado', 'Feriados'], ['emenda', 'Emenda', 'Emendas'], ['recesso', 'Recesso', 'Recesso'], ['ferias', 'Férias dos cursos', 'Férias dos cursos'], ['outro', 'Outro dia sem aula', 'Outros sem aula']];
 const iso = (a, m, d) => `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const classe = (tipo) => ({ Feriado: 'feriado', Emenda: 'emenda', Recesso: 'recesso', 'Férias': 'ferias' }[tipo] || 'outro');
+const PERIODOS_DIA = ['Manhã', 'Tarde', 'Noite'];
+// Visão "por período": cada dia mostra 3 barras (manhã, tarde, noite); vermelha = sem aula naquele período
+const lerPeriodos = () => { try { return window.localStorage.getItem('cal-periodos') === '1'; } catch { return false; } };
+const gravarPeriodos = (v) => { try { window.localStorage.setItem('cal-periodos', v ? '1' : '0'); } catch { /* sem armazenamento */ } };
 const PESO = { feriado: 1, emenda: 2, recesso: 3, ferias: 4, outro: 5 };
 
 // Semana ISO 8601 (segunda a domingo; a semana 1 é a que tem a primeira quinta-feira do ano), como no Calendário 365
@@ -46,6 +50,12 @@ export async function calendario(anoParam, visaoParam, refParam) {
   const diaTotal = (data) => (porData.get(data) || []).some((x) => ['Manhã', 'Tarde', 'Noite'].every((p) => String(x.periodos).split(',').includes(p)));
   const feriasDoDia = (data) => dados.ferias.filter((f) => f.inicio <= data && f.fim >= data);
 
+  const porPeriodo = lerPeriodos();
+  const periodosBloqueados = (data, dow) => {
+    const ps = new Set((porData.get(data) || []).flatMap((x) => String(x.periodos).split(',')));
+    return PERIODOS_DIA.map((p) => (dow === 6 ? ps.has('Sábado') : ps.has(p)));
+  };
+  const abrirDia = (data) => detalheDia(ano, data);
   const mini = (mes) => {
     const primeiro = (new Date(Date.UTC(ano, mes - 1, 1)).getUTCDay() + 6) % 7; // segunda = 0
     const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
@@ -60,7 +70,10 @@ export async function calendario(anoParam, visaoParam, refParam) {
       const dow = new Date(Date.UTC(ano, mes - 1, d)).getUTCDay();
       const fer = feriasDoDia(data);
       const dicas = [...(porData.get(data) || []).map((x) => `${x.tipo}: ${x.descricao}${diaTotal(data) ? '' : ` (parcial: ${x.periodos})`}`), ...fer.map((f) => `Férias: ${f.nome} (${f.situacao})`)];
-      celulas.push(h('div', { class: `c365-dia ${tipo ? `t-${tipo}` : ''} ${tipo && !diaTotal(data) ? 'parcial' : ''} ${dow === 0 || dow === 6 ? 'fds' : ''} ${data === dados.hoje ? 'hoje' : ''} ${fer.length ? 'com-ferias' : ''}`, title: dicas.join('\n') || null, tabindex: dicas.length ? 0 : null }, String(d)));
+      const bloqP = periodosBloqueados(data, dow);
+      celulas.push(h('div', { role: 'button', tabindex: '0', onclick: () => abrirDia(data), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirDia(data); } }, 'aria-label': `Detalhes de ${dataBR(data)}`, class: `c365-dia ${porPeriodo && dow !== 0 ? 'com-per' : ''} ${tipo ? `t-${tipo}` : ''} ${tipo && !diaTotal(data) ? 'parcial' : ''} ${dow === 0 || dow === 6 ? 'fds' : ''} ${data === dados.hoje ? 'hoje' : ''} ${fer.length ? 'com-ferias' : ''}`, title: dicas.join('\n') || null },
+        h('span', {}, String(d)),
+        porPeriodo && dow !== 0 ? h('span', { class: 'c365-per' }, bloqP.map((b, i) => h('i', { class: b ? 'b' : '', title: `${PERIODOS_DIA[i]}: ${b ? 'sem aula' : 'normal'}` }))) : null));
     }
     return h('div', { class: visao === 'mes' || m1 === m2 ? 'col-12 col-lg-8 mx-auto' : visao === 'ano' ? 'col-12 col-sm-6 col-lg-4 col-xl-3' : 'col-12 col-md-6 col-xl-4' },
       h('div', { class: 'card card-body c365 p-2 h-100' },
@@ -120,6 +133,12 @@ export async function calendario(anoParam, visaoParam, refParam) {
       h('select', { id: 'cal-de', class: 'form-select w-auto', onchange: (e) => ir(ano, 'periodo', `${e.target.value}-${Math.max(Number(e.target.value), m2)}`) }, MESES.map((n, i) => h('option', { value: i + 1, selected: i + 1 === m1 }, n))),
       h('label', { for: 'cal-ate', class: 'small' }, 'até'),
       h('select', { id: 'cal-ate', class: 'form-select w-auto', onchange: (e) => ir(ano, 'periodo', `${Math.min(m1, Number(e.target.value))}-${e.target.value}`) }, MESES.map((n, i) => h('option', { value: i + 1, selected: i + 1 === m2 }, n)))) : null,
+    h('div', { class: 'd-flex flex-wrap gap-3 align-items-center mb-2 nao-imprime' },
+      h('div', { class: 'form-check form-switch mb-0' },
+        h('input', { type: 'checkbox', class: 'form-check-input', id: 'cal-per', checked: porPeriodo, onchange: (e) => { gravarPeriodos(e.target.checked); window.dispatchEvent(new HashChangeEvent('hashchange')); } }),
+        h('label', { class: 'form-check-label', for: 'cal-per' }, 'Mostrar os períodos (manhã, tarde, noite)')),
+      porPeriodo ? h('span', { class: 'small text-muted' }, 'Barras do dia: manhã, tarde e noite; vermelha = sem aula. Clique no dia para ver turmas e docentes.') : h('span', { class: 'small text-muted' }, 'Clique em um dia para ver o detalhe por período.'),
+      porPeriodo && dados.horarios?.length ? h('span', { class: 'small text-muted' }, dados.horarios.map((x) => `${x.periodo} ${x.inicio}-${x.fim}`).join(' · ')) : null),
     h('div', { class: 'd-flex flex-wrap gap-3 small mb-2' }, TIPOS.map(([k, t]) => h('span', {}, h('span', { class: `leg365 t-${k}` }), ` ${t}`)),
       h('span', {}, h('span', { class: 'leg365 com-ferias' }), dados.equipe ? ' Dia com férias de docente(s)' : ' Suas férias')),
     h('div', { class: 'row g-2 mb-3' }, Array.from({ length: m2 - m1 + 1 }, (_, i) => mini(m1 + i))),
@@ -136,4 +155,23 @@ export async function calendario(anoParam, visaoParam, refParam) {
       h('div', { class: 'col-lg-6' }, h('div', { class: 'card card-body h-100' }, h('h2', { class: 'h6' }, dados.equipe ? 'Férias da equipe' : 'Minhas férias'),
         feriasPeriodo.length ? h('ul', { class: 'list-group list-group-flush' }, feriasPeriodo.map((f) => h('li', { class: 'list-group-item px-0 d-flex gap-2 flex-wrap' },
           dados.equipe ? h('strong', {}, f.nome) : null, h('span', {}, `${dataBR(f.inicio)} a ${dataBR(f.fim)}`), h('span', { class: `badge ms-auto text-bg-${f.situacao === 'Aprovada' ? 'success' : 'warning'}` }, f.situacao)))) : h('p', { class: 'text-muted mb-0' }, 'Sem férias neste período.')))));
+}
+
+// Um dia, período a período: o que funciona, turmas e docentes (cada um vê o que lhe cabe)
+async function detalheDia(ano, data) {
+  const d = await api(`/calendario/${ano}/dia/${data}`);
+  const sit = (p) => (p.funciona ? h('span', { class: 'badge text-bg-success' }, 'Aula normal') : h('span', { class: 'badge text-bg-danger' }, 'Sem aula'));
+  const corpo = h('div', {},
+    d.eventos.length ? h('div', { class: 'alert alert-warning py-2' }, d.eventos.map((e) => h('div', {}, h('strong', {}, `${e.tipo}: `), e.descricao, h('span', { class: 'small text-muted' }, ` (${String(e.periodos).split(',').join(', ')})`))))
+      : h('p', { class: 'text-muted' }, 'Nenhum feriado, emenda ou recesso neste dia.'),
+    d.periodos.length ? h('div', { class: 'row g-2 mb-3' }, d.periodos.map((p) => h('div', { class: 'col-4' }, h('div', { class: 'card card-body py-2 h-100' },
+      h('div', { class: 'fw-semibold' }, p.nome), h('div', { class: 'small text-muted' }, p.inicio ? `${p.inicio} às ${p.fim}${p.horas ? ` · ${String(p.horas).replace('.', ',')} h` : ''}` : 'sem horário'), sit(p))))) : h('p', { class: 'text-muted' }, 'Domingo: a unidade não tem aulas.'),
+    h('h3', { class: 'h6' }, d.escopo === 'seus' ? 'Suas aulas e da sua equipe neste dia' : 'Turmas com aula neste dia'),
+    d.turmas.length ? h('div', { class: 'table-responsive mb-3' }, h('table', { class: 'table table-sm' },
+      h('thead', {}, h('tr', {}, ['Turma', 'Curso', 'Período', 'Docente', 'Situação'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, d.turmas.map((t) => h('tr', { class: t.sem_aula ? 'table-danger' : '' }, h('td', {}, t.turma), h('td', {}, t.curso), h('td', {}, t.periodo), h('td', {}, t.docente || 'a definir'),
+        h('td', {}, t.sem_aula ? 'Aula lançada em dia sem aula' : t.status)))))) : h('p', { class: 'text-muted' }, d.escopo === 'seus' ? 'Nenhuma aula lançada para você neste dia.' : 'Nenhuma aula lançada neste dia.'),
+    d.docentes.length ? h('div', {}, h('h3', { class: 'h6' }, 'Docentes'),
+      h('ul', { class: 'list-group list-group-flush' }, d.docentes.map((x) => h('li', { class: 'list-group-item px-0' }, h('strong', {}, x.nome), ` - ${x.situacao}`, x.escala ? h('span', { class: 'text-muted small' }, ` · escala do dia: ${x.escala}`) : h('span', { class: 'text-muted small' }, ' · sem escala cadastrada'))))) : null);
+  modal(`${d.dia_semana.charAt(0).toUpperCase()}${d.dia_semana.slice(1)}, ${dataBR(d.data)}`, corpo, { largo: true });
 }

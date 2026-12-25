@@ -65,6 +65,7 @@ fi
 
 ajustar_permissoes
 instalar_servico
+marcar_atualizacao
 systemctl restart cronograma
 if ! saude 40; then
   systemctl --no-pager --lines=30 status cronograma || true

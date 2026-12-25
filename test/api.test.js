@@ -1411,6 +1411,92 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const so = await admin('POST', '/api/turmas/importar', { csv: `${cab}TEI-IMP4;TEI;Noite;07/03/2033;Seg;4;5\n`, montar: false });
       assert.strictEqual(so.s, 201); assert.strictEqual((await um("SELECT COUNT(*) n FROM plano_aulas WHERE turma_id=(SELECT id FROM turmas WHERE codigo='TEI-IMP4')")).n, 0);
     });
+
+    await t.test('etapa 16: configurações, quadro do mês, calendário por período, coordenador/apoios e menu', async () => {
+      const fs = require('node:fs');
+      // hora da atualização (arquivo gravado pelos scripts de instalação)
+      const arq = path.join(raiz, '.atualizado-em');
+      const havia = fs.existsSync(arq) ? fs.readFileSync(arq, 'utf8') : null;
+      try {
+        fs.writeFileSync(arq, '2030-05-06T07:08:09-0300\n');
+        const v = (await admin('GET', '/api/publico/versao')).d;
+        assert.deepStrictEqual(v.atualizado, { data: '2030-05-06', hora: '07:08' });
+        fs.writeFileSync(arq, 'lixo');
+        assert.strictEqual((await admin('GET', '/api/publico/versao')).d.atualizado, null);
+      } finally { if (havia === null) fs.rmSync(arq, { force: true }); else fs.writeFileSync(arq, havia); }
+
+      // configurações
+      const ps = await admin('GET', '/api/parametros');
+      assert.strictEqual(ps.s, 200); assert.ok(ps.d.length >= 10 && ps.d.every((p) => !p.personalizado));
+      assert.strictEqual((await doc('GET', '/api/parametros')).s, 403);
+      assert.strictEqual((await admin('PUT', '/api/parametros', { horas_noite: 99 })).s, 400);
+      assert.strictEqual((await admin('PUT', '/api/parametros', { inventada: 1 })).s, 400);
+      assert.strictEqual((await admin('PUT', '/api/parametros', { curso_arredondamento: 'Outro' })).s, 400);
+      assert.strictEqual((await admin('PUT', '/api/parametros', { alerta_conflitos_dias: 7.5 })).s, 400);
+      assert.strictEqual((await admin('PUT', '/api/parametros', { horas_noite: '3,0', curso_freq_minima: 70 })).s, 200);
+      const mes = await admin('GET', '/api/anos/2030/mes/3');
+      assert.strictEqual(mes.s, 200, JSON.stringify(mes.d));
+      assert.strictEqual(mes.d.horas_padrao.Noite, 3);
+      assert.strictEqual(mes.d.horas.Noite, mes.d.uteis.Noite * 3);
+      const ent = (await admin('GET', '/api/entidades')).d.cursos.campos.find((c) => c.nome === 'frequencia_minima');
+      assert.strictEqual(ent.inicial, 70);
+      await admin('PUT', '/api/parametros', { horas_noite: null, curso_freq_minima: 75 }); // volta ao padrão
+      assert.ok((await admin('GET', '/api/parametros')).d.every((p) => !p.personalizado));
+
+      // quadro-resumo do mês confere com o resumo do ano
+      const res = (await admin('GET', '/api/anos/2030/resumo')).d.meses;
+      for (const m of [1, 3, 7, 12]) {
+        const d = (await admin('GET', `/api/anos/2030/mes/${m}`)).d;
+        assert.deepStrictEqual(d.uteis, res[m - 1].uteis, `mês ${m}`);
+        assert.ok(d.semanas.length >= 4 && d.semanas.every((x) => x.numero >= 1 && x.numero <= 53));
+      }
+      assert.strictEqual((await admin('GET', '/api/anos/2030/mes/13')).s, 400);
+
+      // calendário por período (dia): visibilidade
+      const dia = '2030-09-10';
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: dia, tipo: 'Feriado', descricao: 'Teste período', periodos: ['Noite'] })).s, 201);
+      const dd = await admin('GET', `/api/calendario/2030/dia/${dia}`);
+      assert.strictEqual(dd.s, 200, JSON.stringify(dd.d));
+      assert.strictEqual(dd.d.periodos.find((p) => p.nome === 'Noite').funciona, false);
+      assert.strictEqual(dd.d.periodos.find((p) => p.nome === 'Manhã').funciona, true);
+      assert.strictEqual((await admin('GET', '/api/calendario/2030/dia/2030-13-40')).s, 400);
+      assert.strictEqual((await doc('GET', `/api/calendario/2030/dia/${dia}`)).d.escopo, 'seus');
+      assert.strictEqual(dd.d.escopo, 'todos');
+
+      // coordenador direto e apoios
+      const corpo = async (id) => { const f = (await admin('GET', `/api/funcionarios/${id}`)).d; return { nome: f.nome, perfil: f.perfil, tipo_ferias: 'Integral', ativo: true, unidades: [tit], jornada: f.jornada }; };
+      const apoio = (await admin('POST', '/api/funcionarios', { nome: 'Apoio Teste', perfil: 'Apoio', tipo_ferias: 'Integral', ativo: true, unidades: [tit], jornada: { 1: 4 } })).d.id;
+      const apoio2 = (await admin('POST', '/api/funcionarios', { nome: 'Apoio Dois', perfil: 'Apoio', tipo_ferias: 'Integral', ativo: true, unidades: [tit], jornada: { 1: 4 } })).d.id;
+      const dc = await corpo(docenteId);
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...dc, coordenador_id: apoio })).s, 400); // perfil errado
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...dc, coordenador_id: docenteId })).s, 400);
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...dc, apoios: [coordId] })).s, 400);
+      const ok = await admin('PUT', `/api/funcionarios/${docenteId}`, { ...dc, coordenador_id: coordId, apoios: [apoio, apoio2] });
+      assert.strictEqual(ok.s, 200, JSON.stringify(ok.d));
+      const fd = (await admin('GET', `/api/funcionarios/${docenteId}`)).d;
+      assert.strictEqual(fd.coordenador_id, coordId); assert.strictEqual(fd.apoios.length, 2); assert.ok(Array.isArray(fd.cursos));
+      const fc = (await admin('GET', `/api/funcionarios/${coordId}`)).d;
+      assert.ok(fc.equipe.some((x) => x.id === docenteId && x.papel === 'Coordenador direto'));
+      assert.ok((await admin('GET', `/api/funcionarios/${apoio}`)).d.equipe.some((x) => x.id === docenteId && x.papel === 'Apoio'));
+      assert.ok((await coord('GET', '/api/funcionarios?minhas=1')).d.some((x) => x.id === docenteId));
+      assert.ok((await admin('GET', '/api/funcionarios')).d.find((x) => x.id === docenteId).apoios.includes('Apoio Teste'));
+      // apoio removido da lista: sai do vínculo; excluir apoio apaga o vínculo
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...dc, coordenador_id: coordId, apoios: [apoio] })).s, 200);
+      assert.strictEqual((await admin('DELETE', `/api/funcionarios/${apoio}`)).s, 200);
+      assert.strictEqual((await admin('GET', `/api/funcionarios/${docenteId}`)).d.apoios.length, 0);
+      await admin('DELETE', `/api/funcionarios/${apoio2}`);
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...dc, coordenador_id: null })).s, 200);
+
+      // organização do menu
+      const lay = [{ i: 'painel' }, { g: 'Meu grupo', id: 'g1', aberto: true, itens: ['turmas', 'aulas'] }];
+      assert.strictEqual((await doc('PUT', '/api/preferencias', { menu_layout: lay })).s, 200);
+      assert.deepStrictEqual((await doc('GET', '/api/eu')).d.preferencias.menu_layout, lay);
+      assert.strictEqual((await doc('PUT', '/api/preferencias', { menu_layout: [{ g: 'x', id: 'A B', itens: [] }] })).s, 400);
+      assert.strictEqual((await doc('PUT', '/api/preferencias', { menu_layout: [{ i: 'painel' }, { g: 'y', id: 'g2', itens: ['painel'] }] })).s, 400); // repetido
+      assert.strictEqual((await doc('PUT', '/api/preferencias', { menu_layout: [{ i: '<script>' }] })).s, 400);
+      assert.strictEqual((await doc('PUT', '/api/preferencias', { menu_layout: null })).s, 200);
+      assert.strictEqual((await doc('GET', '/api/eu')).d.preferencias.menu_layout ?? null, null);
+    });
   } finally {
     srv.close();
     await pool.end();

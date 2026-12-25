@@ -83,7 +83,7 @@ export async function anos(ano) {
   const { meses } = await api(`/anos/${atual}/resumo`);
   const reg = regs.find((r) => r.ano === atual);
   const cols = [
-    ['Mês', (m) => (m.atipico ? h('span', {}, m.nome, ' ', h('span', { class: 'badge text-bg-warning', title: `${m.semanas} semanas: o planejamento fica fora do padrão de 5 semanas` }, 'Atípico')) : m.nome)], ['Abrev.', (m) => m.abreviado], ['Início', (m) => dataBR(m.inicio)], ['Fim', (m) => dataBR(m.fim)],
+    ['Mês', (m) => h('span', {}, h('button', { type: 'button', class: 'btn btn-link p-0 align-baseline', title: 'Ver como chegou nestes números', onclick: tentar(async () => quadroMes(atual, m.mes)) }, m.nome), m.atipico ? ' ' : null, m.atipico ? h('span', { class: 'badge text-bg-warning', title: `${m.semanas} semanas: o planejamento fica fora do padrão de 5 semanas` }, 'Atípico') : null)], ['Abrev.', (m) => m.abreviado], ['Início', (m) => dataBR(m.inicio)], ['Fim', (m) => dataBR(m.fim)],
     ['Dias', (m) => m.totalDias], ['Seg-Sex', (m) => m.diasSemana], ['Semanas', (m) => m.semanas],
     ['Úteis manhã', (m) => m.uteis['Manhã']], ['Úteis tarde', (m) => m.uteis['Tarde']], ['Úteis noite', (m) => m.uteis['Noite']], ['Sábados', (m) => m.uteis['Sábado']],
   ];
@@ -106,6 +106,38 @@ export async function anos(ano) {
         h('tr', { class: 'fw-bold' }, cols.map(([r, f], i) => h('td', { 'data-r': r }, i === 0 ? 'Total' : i < 4 ? '' : i === 6 ? '' : soma(f)))))),
     meses.some((m) => m.atipico) ? h('p', { class: 'alert alert-warning py-2' }, icone('exclamation-triangle'), ` Meses atípicos (mais de 5 semanas de aula): ${meses.filter((m) => m.atipico).map((m) => `${m.nome} (${m.semanas} semanas)`).join(', ')}. O planejamento desses meses fica fora do padrão; confira o cronograma das turmas.`) : null,
     h('p', { class: 'small text-muted' }, 'Úteis: segunda a sexta, descontados Feriados, Emendas e Recesso da unidade (a unidade fica fechada; férias das turmas e dias sem aula de curso não entram, pois cursos livres começam antes do retorno das férias dos técnicos). Semanas: semanas de segunda a domingo que têm dias no mês.'));
+}
+
+// Quadro-resumo do mês (auditoria dos números do Ano Letivo)
+async function quadroMes(ano, mes) {
+  const d = await api(`/anos/${ano}/mes/${mes}`);
+  const P = ['Manhã', 'Tarde', 'Noite', 'Sábado'];
+  const fmtH = (n) => String(n).replace('.', ',');
+  const card = (titulo, valor, nota) => h('div', { class: 'col-6 col-md-3' }, h('div', { class: 'card card-body py-2 h-100' }, h('div', { class: 'small text-muted' }, titulo), h('div', { class: 'h5 mb-0' }, String(valor)), nota ? h('div', { class: 'small text-muted' }, nota) : null));
+  const dm = (x) => `${x.slice(8)}/${x.slice(5, 7)}`;
+  const nivel = { danger: 'danger', warning: 'warning', info: 'info' };
+  const corpo = h('div', {},
+    d.alertas.length ? h('div', { class: 'mb-3' }, d.alertas.map((a) => h('div', { class: `alert alert-${nivel[a.nivel] || 'info'} py-2 mb-2` }, icone(a.nivel === 'info' ? 'info-circle' : 'exclamation-triangle'), ` ${a.texto}`)))
+      : h('div', { class: 'alert alert-success py-2' }, icone('check-circle'), ' Nenhum alerta para este mês.'),
+    h('h3', { class: 'h6' }, 'Como o cálculo foi feito'),
+    h('div', { class: 'row g-2 mb-2' }, card('Dias do mês', d.totalDias, `${d.diasSemana} de segunda a sexta · ${d.sabados} sábado(s) · ${d.domingos} domingo(s)`),
+      ...['Manhã', 'Tarde', 'Noite'].map((p) => card(`Úteis - ${p}`, d.uteis[p], `${d.diasSemana} dias - ${d.bloqueados[p]} sem aula = ${d.uteis[p]} (${fmtH(d.horas[p])} h)`))),
+    h('div', { class: 'row g-2 mb-3' }, card('Sábados com aula', d.uteis['Sábado'], `${d.sabados} sábado(s) - ${d.bloqueados['Sábado']} bloqueado(s) (${fmtH(d.horas['Sábado'])} h)`),
+      card('Semanas tocadas', d.semanas.length, d.atipico ? 'Mês atípico (padrão: 5)' : 'Dentro do padrão (5)')),
+    h('p', { class: 'small text-muted' }, 'Úteis = dias de segunda a sexta menos os dias sem aula lançados em Feriados e Emendas para aquele período. Horas = dias úteis × 4 h (manhã e tarde), 3,5 h (noite) ou 4 h (sábado), como no padrão dos cursos.'),
+    h('h3', { class: 'h6' }, 'Semana a semana (segunda a domingo)'),
+    h('div', { class: 'table-responsive mb-3' }, h('table', { class: 'table table-sm' },
+      h('thead', {}, h('tr', {}, ['Semana do ano', 'No mês', 'Seg-Sex', 'Manhã', 'Tarde', 'Noite', 'Sábado', 'Dias sem aula'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, d.semanas.map((w) => h('tr', {}, h('td', {}, String(w.numero)), h('td', {}, `${dm(w.de)} a ${dm(w.ate)}`), h('td', {}, String(w.diasSemana)),
+        ...P.map((p) => h('td', {}, String(w.uteis[p]))), h('td', {}, w.bloqueios.map(dm).join(', ') || '-'))),
+        h('tr', { class: 'fw-bold' }, h('td', {}, 'Total'), h('td', {}, `${d.totalDias} dias`), h('td', {}, String(d.diasSemana)), ...P.map((p) => h('td', {}, String(d.uteis[p]))), h('td', {}, String(d.dias.length)))))),
+    h('h3', { class: 'h6' }, 'Dias sem aula lançados neste mês'),
+    d.dias.length ? h('ul', { class: 'list-group list-group-flush mb-3' }, d.dias.map((x) => h('li', { class: 'list-group-item px-0' }, h('strong', {}, `${dm(x.data)} ${x.dia_semana}`), ` - ${x.eventos.map((e) => `${e.tipo}: ${e.descricao}`).join('; ')} `,
+      h('span', { class: 'text-muted small' }, `(${x.periodos.join(', ') || 'sem período'}; ${x.efeito})`))))
+      : h('p', { class: 'text-muted' }, 'Nenhum feriado, emenda ou recesso neste mês.'),
+    d.ferias.length ? h('div', {}, h('h3', { class: 'h6' }, d.equipe ? 'Férias da equipe neste mês' : 'Suas férias neste mês'),
+      h('ul', { class: 'list-group list-group-flush' }, d.ferias.map((f) => h('li', { class: 'list-group-item px-0' }, d.equipe ? h('strong', {}, `${f.nome} `) : null, `${dataBR(f.inicio)} a ${dataBR(f.fim)} · ${f.situacao}`)))) : null);
+  modal(`Quadro-resumo - ${d.nome} de ${d.ano}`, corpo, { largo: true });
 }
 
 // ---------- Feriados ----------
