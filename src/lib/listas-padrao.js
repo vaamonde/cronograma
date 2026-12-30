@@ -29,8 +29,8 @@ const PADROES = {
     itens: ['Laboratório', 'Sala Teórica', 'Auditório', 'Externa', 'Outro'],
   },
   tipo_aula: {
-    titulo: 'Tipos de dia de aula', fixos: ['Aula'], usos: [['aulas', 'tipo']],
-    itens: ['Aula', 'Palestra Informativa', 'Reunião Pedagógica', 'Evento', 'Prova / Avaliação', 'Reposição'],
+    titulo: 'Tipos de dia de aula', fixos: ['Aula', 'Atividade externa'], usos: [['aulas', 'tipo']],
+    itens: ['Aula', 'Atividade externa', 'Palestra Informativa', 'Reunião Pedagógica', 'Evento', 'Prova / Avaliação', 'Reposição'],
   },
   status_aula: {
     titulo: 'Situações da aula', fixos: ['Planejada', 'Executada', 'Cancelada'], usos: [['aulas', 'status']],

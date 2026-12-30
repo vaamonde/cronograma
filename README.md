@@ -437,6 +437,14 @@ Itens "Novo" do checklist.
 - **Coordenador direto e Apoios** na ficha do docente (`coordenador_id`, `funcionario_apoios`); lista e ficha mostram coordenador, apoios, cursos e a equipe.
 - **Configurações** (`GET/PUT /api/parametros`, tabela `parametros`): horas por período, padrões de curso novo e janelas de alerta, por unidade, com padrão do sistema. Para criar um parâmetro novo, acrescente uma linha em `CATALOGO` (`src/lib/parametros.js`).
 
+## Versão 2.4.0 - Reservas de espaços, parceiros e atividade externa
+
+- **Salas**: `modo_uso` (Aula fixa, Mediante solicitação, Aula e solicitação) e `responsavel_id`.
+- **Reservas** (`/api/reservas`, módulo `reservas`): Solicitada → aprovada pelo responsável (Aguardando visto) → visto da coordenação (Aprovada) → Realizada; recusa com motivo; cancelamento; histórico. Conflitos com aulas, outras reservas e equipamentos do Inventário; alertas de pendências.
+- **Parceiros** (módulo `parceiros`): empresas e instituições.
+- **Atividade externa**: novo tipo de dia com parceiro, local, transporte, custo, acompanhantes e escolha de como contam as horas (Conteúdo, Curso ou Complementar); sala Externa sem conflito de sala; autorização de menores (`PUT /api/aulas/:id/autorizacoes`) com alerta.
+- Migração automática das permissões novas nos grupos padrão; 5 manuais novos.
+
 ## Versão 2.3.0 - Carga horária por horas, conferência da turma e cursos livres
 
 - **Distribuição por horas** (`src/lib/distribuicao.js`): com "Por UC" o plano e o lançamento deixam de arredondar cada conteúdo; as horas correm na UC, conteúdos dividem o dia e só o último dia fica parcial (100 h em 3,5 h = 29 dias). "Por conteúdo" continua como antes. `plano_aulas.horas` e `plano_aulas.dia_uc` guardam a fatia; aulas do mesmo dia da UC caem na mesma data.

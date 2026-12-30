@@ -6,6 +6,7 @@ import { ctx, pode } from './telas.js';
 import { abrirChamada } from './chamada.js';
 import { ajusteLote } from './turma-assistente.js';
 import { conferirCarga } from './carga-turma.js';
+import { blocoExterna } from './atividade-externa.js';
 
 const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
@@ -208,12 +209,15 @@ async function telaTurma(id) {
     const valores = a ? { ...a } : { data: hojeISO(), ...inicial };
     let m;
     const form = h('form', { onsubmit: tentar(async () => {
-      const r = await api(novo ? `/turmas/${id}/aulas` : `/aulas/${a.id}`, { method: novo ? 'POST' : 'PUT', body: ler(form, defs) });
+      const corpo = ler(form, defs);
+      if (coordena && externa?.ativo()) corpo.externa = externa.valores();
+      const r = await api(novo ? `/turmas/${id}/aulas` : `/aulas/${a.id}`, { method: novo ? 'POST' : 'PUT', body: corpo });
       const av = (r.avisos || []).filter((x) => x.nivel !== 'info');
       aviso(av.length ? `Salvo. Atenção: ${av.map((x) => x.texto).join(' ')}` : 'Salvo.', av.length ? 'warning' : 'success');
       m.hide(); await atualizar();
     }) });
     const histor = h('div', { class: 'small' });
+    const externa = coordena ? blocoExterna({ aula: a, docentes: d.docentes, coordena, form }) : null;
     const moverPara = coordena && a ? h('div', { class: 'input-group input-group-sm mb-3' },
       h('span', { class: 'input-group-text' }, 'Mover para'), h('input', { type: 'date', class: 'form-control', id: 'mover-para', value: a.data, 'aria-label': 'Nova data' }),
       h('button', { type: 'button', class: 'btn btn-outline-primary', onclick: tentar(async () => { const nd = document.getElementById('mover-para').value; if (!nd) return; m.hide(); await mover(a, nd); }) }, 'Mover')) : null;
@@ -222,6 +226,7 @@ async function telaTurma(id) {
       a?.plano_aula_id ? h('p', { class: 'small text-muted' }, icone('link-45deg'), ' Ligada ao Plano Coletivo desta turma.') : null,
       moverPara,
       h('fieldset', { disabled: !(novo ? coordena : podeEditar(a)) }, campos(defs, valores, 'au')),
+      externa?.el,
       h('div', { class: 'd-flex flex-wrap gap-2 justify-content-end mt-4' },
         a && coordena ? h('button', { type: 'button', class: 'btn btn-outline-danger me-auto', onclick: tentar(async () => {
           if (!window.confirm('Excluir esta aula definitivamente? Prefira cancelar para manter o histórico.')) return;
@@ -239,6 +244,7 @@ async function telaTurma(id) {
         histor.replaceChildren(...(x.historico.length ? x.historico.map((hh) => h('div', {}, `${new Date(hh.criado_em.replace(' ', 'T')).toLocaleString('pt-BR')} · ${hh.usuario || 'sistema'} · ${hh.acao}${hh.de_data ? ` ${dataBR(hh.de_data)}` : ''}${hh.para_data ? ` → ${dataBR(hh.para_data)}` : ''}${hh.detalhe ? ` · ${hh.detalhe}` : ''}`)) : [h('div', { class: 'text-muted' }, 'Sem histórico.')]));
       }) }, h('summary', { class: 'fw-semibold' }, 'Histórico'), histor) : null);
     m = modal(novo ? 'Nova aula / dia' : `${dataBR(a.data)} ${a.dia_semana}${a.conteudo_chave ? ` · ${a.conteudo_chave}` : ''}`, form, { largo: true });
+    externa?.carregar().catch((e) => aviso(e.message, 'warning'));
   }
 
   // ----- cancelar (com reposição opcional) -----

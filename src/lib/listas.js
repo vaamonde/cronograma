@@ -20,6 +20,9 @@ async function resolver(campos, unidadeId) {
     } else if (c.fonte === 'turmas') {
       const t = await q('SELECT id, codigo FROM turmas WHERE unidade_id=? ORDER BY codigo', [unidadeId]);
       saida.push({ ...c, opcoes: t.map((x) => ({ valor: String(x.id), texto: x.codigo })) });
+    } else if (c.fonte === 'funcionarios') {
+      const t = await q('SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 ORDER BY f.nome', [unidadeId]);
+      saida.push({ ...c, opcoes: t.map((x) => ({ valor: String(x.id), texto: x.nome })) });
     } else saida.push(c);
   }
   return saida;

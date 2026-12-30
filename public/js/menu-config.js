@@ -7,7 +7,7 @@ export const LAYOUT_PADRAO = [
   { i: 'painel' },
   { g: 'Planejamento', id: 'plan', aberto: true, itens: ['anos', 'feriados', 'calendario', 'unidades'] },
   { g: 'Pessoas', id: 'pess', aberto: true, itens: ['funcionarios', 'alunos', 'afinidades', 'feedbacks'] },
-  { g: 'Ensino', id: 'ens', aberto: true, itens: ['cursos', 'turmas', 'aulas', 'salas'] },
+  { g: 'Ensino', id: 'ens', aberto: true, itens: ['cursos', 'turmas', 'aulas', 'salas', 'reservas', 'parceiros'] },
   { g: 'Recursos', id: 'rec', aberto: true, itens: ['inventario', 'estoque'] },
   { g: 'Acompanhamento', id: 'acomp', aberto: true, itens: ['relatorios', 'alertas', 'logs'] },
   { g: 'Comunicação', id: 'com', aberto: true, itens: ['mensagens', 'chat'] },

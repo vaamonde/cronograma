@@ -211,8 +211,30 @@ async function candidatosContratos(un) {
   return out;
 }
 
+// Reservas de espaços e atividades externas
+async function candidatosReservas(un) {
+  const out = [];
+  const add = (c) => out.push({ rota: null, docente_id: null, ...c });
+  const hoje = hojeLocal();
+  const resp = await q(`SELECT s.responsavel_id, COUNT(*) n, MIN(r.data) primeira FROM reservas r JOIN salas s ON s.id=r.sala_id
+    WHERE r.unidade_id=? AND r.status='Solicitada' AND r.data>=? AND s.responsavel_id IS NOT NULL GROUP BY s.responsavel_id`, [un, hoje]);
+  resp.forEach((x) => add({ chave: `reserva-resp:${x.responsavel_id}`, modulo: 'reservas-resp', tipo: 'reserva', nivel: 'warning', rota: 'reservas', docente_id: x.responsavel_id,
+    titulo: 'Pedidos de uso de espaço para aprovar', texto: `${plural(Number(x.n), 'pedido aguarda', 'pedidos aguardam')} a sua aprovação como responsável pelo espaço (o mais próximo é de ${br(x.primeira)}).` }));
+  const visto = await um(`SELECT COUNT(*) n, MIN(data) primeira FROM reservas WHERE unidade_id=? AND status='Aguardando visto' AND data>=?`, [un, hoje]);
+  if (Number(visto.n)) add({ chave: 'reserva-visto', modulo: 'reservas', tipo: 'reserva', nivel: 'warning', rota: 'reservas', titulo: 'Reservas aguardando o visto da coordenação',
+    texto: `${plural(Number(visto.n), 'pedido aguarda', 'pedidos aguardam')} o visto da coordenação (o mais próximo é de ${br(visto.primeira)}).` });
+  // Atividade externa com menores de idade sem autorização, nos próximos 14 dias
+  const ext = await q(`SELECT a.id, a.data, a.titulo, t.codigo,
+      (SELECT COUNT(*) FROM alunos al WHERE al.turma_id=a.turma_id AND al.situacao='Ativo' AND al.data_nascimento IS NOT NULL AND TIMESTAMPDIFF(YEAR, al.data_nascimento, a.data) < 18
+        AND NOT EXISTS (SELECT 1 FROM atividade_autorizacoes x WHERE x.aula_id=a.id AND x.aluno_id=al.id AND x.situacao='Autorizado')) pend
+    FROM aulas a JOIN turmas t ON t.id=a.turma_id WHERE a.unidade_id=? AND a.tipo='Atividade externa' AND a.status<>'Cancelada' AND a.data BETWEEN ? AND DATE_ADD(?, INTERVAL 14 DAY)`, [un, hoje, hoje]);
+  ext.filter((x) => Number(x.pend)).forEach((x) => add({ chave: `externa-autoriz:${x.id}`, modulo: 'aulas', tipo: 'atividade-externa', nivel: 'warning', rota: 'aulas/agenda',
+    titulo: 'Atividade externa sem autorização de menores', texto: `Turma ${x.codigo}, ${br(x.data)} (${x.titulo || 'atividade externa'}): ${plural(Number(x.pend), 'aluno menor de idade sem autorização registrada', 'alunos menores de idade sem autorização registrada')}.` }));
+  return out;
+}
+
 async function gerar(unidadeId, conflitos) {
-  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId)];
+  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
   for (const c of lista) {
     const ex = atuais.get(c.chave);

@@ -4,8 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const versao = '2.3.0';
-const data = '2026-12-29';
+const versao = '2.4.0';
+const data = '2026-12-30';
 
 function horaDaAtualizacao() {
   try {

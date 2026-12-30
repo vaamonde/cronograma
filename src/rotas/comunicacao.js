@@ -25,6 +25,8 @@ const usuarios = (un) => q(`${SQL_USUARIOS} ORDER BY f.nome`, [un]);
 const verAlerta = (u) => {
   const partes = [pode(u, 'aulas', 3) ? "a.modulo='aulas'" : "(a.modulo='aulas' AND a.docente_id=?)"];
   const p = pode(u, 'aulas', 3) ? [] : [u.id];
+  if (pode(u, 'reservas', 3)) partes.push("a.modulo='reservas'");
+  partes.push("(a.modulo='reservas-resp' AND a.docente_id=?)"); p.push(u.id);
   if (pode(u, 'inventario', 2)) partes.push("a.modulo='inventario'");
   if (pode(u, 'estoque', 2)) partes.push("a.modulo='estoque'");
   return [`(${partes.join(' OR ')})`, p];

@@ -6,6 +6,7 @@ import { cursos } from './cursos.js';
 import { turmas, afinidades, feedbacks } from './docencia.js';
 import { alunos } from './alunos.js';
 import { aulas } from './aulas.js';
+import { reservas } from './reservas.js';
 import { inventario } from './inventario.js';
 import { estoque } from './estoque.js';
 import { logs } from './logs.js';
@@ -209,6 +210,8 @@ const MENU = [
   ['turmas', 'Turmas e Plano Coletivo', 'collection', 'turmas', turmas],
   ['alunos', 'Alunos', 'people-fill', 'alunos', (x, y) => alunos(x, y)],
   ['aulas', 'Aulas e Agenda', 'calendar-week', 'aulas', (x) => aulas(x)],
+  ['reservas', 'Reservas de Espaços', 'calendar2-check', 'reservas', () => reservas()],
+  ['parceiros', 'Parceiros', 'building-check', 'parceiros', () => cadastro('parceiros')],
   ['inventario', 'Inventário', 'pc-display', 'inventario', (x, y) => inventario(x, y)],
   ['estoque', 'Estoque de Materiais', 'box-seam', 'estoque', (x, y) => estoque(x, y)],
   ['relatorios', 'Relatórios', 'bar-chart-line', 'relatorios', (x) => relatorios(x)],

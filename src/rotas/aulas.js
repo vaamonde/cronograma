@@ -8,6 +8,7 @@ const { diasPara } = require('../lib/carga');
 const { distribuicaoDaTurma } = require('../lib/plano-turma');
 const { horasGravar } = require('../lib/distribuicao');
 const L = require('../lib/aulas');
+const EXT = require('./atividade-externa');
 const E = require('../entidades');
 const ESC = require('../lib/escala');
 const { horariosDaUnidade } = require('./horarios');
@@ -62,7 +63,11 @@ async function conflitos(unidadeId, alvos, run = q) {
   const contratos = docIds.length ? await run('SELECT funcionario_id, vinculo, inicio, fim FROM contratos WHERE funcionario_id IN (?)', [docIds]) : [];
   const horarios = await horariosDaUnidade(unidadeId, run);
   const ferias = docIds.length ? await run(`SELECT funcionario_id, inicio, fim FROM ferias WHERE funcionario_id IN (?) AND situacao='Aprovada' AND fim>=? AND inicio<=?`, [docIds, datas[0], datas[datas.length - 1]]) : [];
-  const salas = salaIds.length ? await run('SELECT id, acronimo, capacidade_alunos, ativo FROM salas WHERE id IN (?)', [salaIds]) : [];
+  const salas = salaIds.length ? await run('SELECT id, acronimo, capacidade_alunos, ativo, tipo FROM salas WHERE id IN (?)', [salaIds]) : [];
+  const ehExterna = (id) => /extern/i.test(salas.find((x) => x.id === id)?.tipo || '');
+  // docentes que acompanham atividades externas contam como ocupados no dia e período
+  const aulaIds = [...new Set([...ativos.map((a) => a.id).filter(Boolean), ...outras.map((o) => o.id)])];
+  const acomp = aulaIds.length ? await run('SELECT x.aula_id, x.funcionario_id, f.nome FROM aula_acompanhantes x JOIN funcionarios f ON f.id=x.funcionario_id WHERE x.aula_id IN (?)', [aulaIds]) : [];
   const turmas = await run('SELECT id, codigo, dias_semana, data_inicio, periodo, unidade_id, horas_dia FROM turmas WHERE id IN (?)', [turmaIds]);
   const ativosPorTurma = new Map((await run(`SELECT turma_id, COUNT(*) n FROM alunos WHERE turma_id IN (?) AND situacao='Ativo' GROUP BY turma_id`, [turmaIds])).map((x) => [x.turma_id, Number(x.n)]));
   const feriados = await run('SELECT data, periodos, tipo, descricao, turma_id FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?)', [datas[0], datas[datas.length - 1], unidadeId]);
@@ -84,7 +89,14 @@ async function conflitos(unidadeId, alvos, run = q) {
       if (!presencial || o.modalidade === 'EAD' || !mesmoPeriodo) continue;
       const mesmoGrupo = mesmaTurma && (o.grupo === a.grupo || o.grupo === 'Todos' || a.grupo === 'Todos');
       if (a.docente_id && o.docente_id === a.docente_id && o.turma_id !== a.turma_id) add('danger', 'docente', `${o.docente} já está na turma ${o.turma} (${nomeUc(o)}) neste dia e período.`);
-      if (a.sala_id && o.sala_id === a.sala_id && !mesmoGrupo) add('danger', 'sala', `Sala ${o.sala} ocupada pela turma ${o.turma} - ${nomeUc(o)}${o.docente ? ` - ${o.docente}` : ''}.`);
+      if (a.sala_id && o.sala_id === a.sala_id && !mesmoGrupo && !ehExterna(a.sala_id)) add('danger', 'sala', `Sala ${o.sala} ocupada pela turma ${o.turma} - ${nomeUc(o)}${o.docente ? ` - ${o.docente}` : ''}.`);
+    }
+    // acompanhantes da atividade externa (desta aula e de outras) × aulas do mesmo dia e período
+    const meusAcomp = acomp.filter((x) => x.aula_id === a.id);
+    for (const o of porData.get(a.data) || []) {
+      if (o.id === a.id || !presencial || o.modalidade === 'EAD' || o.periodo !== a.periodo) continue;
+      for (const x of meusAcomp) if (o.docente_id === x.funcionario_id) add('warning', 'docente', `${x.nome} acompanha esta atividade externa e tem aula na turma ${o.turma} (${nomeUc(o)}) no mesmo dia e período.`);
+      if (a.docente_id) for (const x of acomp.filter((z) => z.aula_id === o.id && z.funcionario_id === a.docente_id)) add('warning', 'docente', `${x.nome} acompanha a atividade externa da turma ${o.turma} neste dia e período.`);
     }
     const dia = L.dow(a.data);
     if (t) {
@@ -272,6 +284,10 @@ async function dadosAula(body, turma, u, run = q) {
   d.conteudo_id = fk(d.conteudo_id); d.docente_id = fk(d.docente_id); d.sala_id = fk(d.sala_id);
   if (!['Todos', 'A', 'B'].includes(d.grupo)) throw new Erro('Grupo inválido.');
   if (body.conta_dia === undefined) d.conta_dia = d.tipo === 'Aula' || d.conteudo_id ? 1 : 0;
+  if (d.tipo === EXT.TIPO) {
+    // as horas da atividade externa contam num conteúdo, na carga própria do curso ou como complementar (sem horas)
+    try { EXT.aplicarComputa(d, EXT.COMPUTA_DE(body.externa)); } catch (e) { throw new Erro(e.message); }
+  }
   if (d.tipo === 'Aula' && !d.conteudo_id) throw new Erro('Escolha o conteúdo da aula (ou mude o tipo do dia).');
   if (!d.conteudo_id && !d.titulo) throw new Erro('Informe um título para o dia sem conteúdo.');
   if (d.modalidade === 'EAD') d.sala_id = null;
@@ -284,6 +300,7 @@ router.post('/turmas/:id/aulas', async (req, res) => {
   exigir(req.u, 'aulas', 3);
   const turma = await turmaDe(req.params.id, req.u);
   const d = await dadosAula(req.body, turma, req.u);
+  const ext = await EXT.normalizar(req.body.externa, req.u);
   if ((await um('SELECT COUNT(*) n FROM aulas WHERE turma_id=?', [turma.id])).n >= MAX_POR_TURMA) throw new Erro(`Limite de ${MAX_POR_TURMA} aulas por turma.`);
   const id = await transacao(async (tq) => {
     if (d.conteudo_id) {
@@ -292,6 +309,7 @@ router.post('/turmas/:id/aulas', async (req, res) => {
       if (pa) { d.plano_aula_id = pa.id; if (!d.docente_id && pa.docente_id) d.docente_id = pa.docente_id; if (!d.recursos && pa.recursos) d.recursos = pa.recursos; }
     }
     const r = await tq('INSERT INTO aulas SET ?', [{ ...d, unidade_id: req.u.unidade_id, turma_id: turma.id, periodo: turma.periodo }]);
+    await EXT.gravar(tq, r.insertId, d.tipo, ext);
     await historico(tq, turma.id, r.insertId, 'criar', null, d.data, d.titulo || null, req.u.id);
     return r.insertId;
   });
@@ -312,9 +330,10 @@ router.put('/aulas/:id', async (req, res) => {
   exigir(req.u, 'aulas', 2);
   const a = await aulaDe(req.params.id, req.u);
   const turma = await turmaDe(a.turma_id, req.u);
-  let d;
+  let d, ext = null;
   if (nivel(req.u) >= 3) {
     d = await dadosAula(req.body, turma, req.u);
+    ext = await EXT.normalizar(req.body.externa, req.u);
     if (d.conteudo_id !== a.conteudo_id) d.plano_aula_id = null;
   } else { // docente: só a própria aula e só o que é do dia a dia
     if (a.docente_id !== req.u.id) throw new Erro('Você só altera as suas aulas.', 403);
@@ -323,6 +342,7 @@ router.put('/aulas/:id', async (req, res) => {
   }
   await transacao(async (tq) => {
     await tq('UPDATE aulas SET ? WHERE id=?', [d, a.id]);
+    if (d.tipo !== undefined && nivel(req.u) >= 3) await EXT.gravar(tq, a.id, d.tipo, ext);
     if (d.data && d.data !== a.data) await historico(tq, turma.id, a.id, 'mover', a.data, d.data, d.motivo, req.u.id);
     if (d.status !== a.status) await historico(tq, turma.id, a.id, 'situação', null, null, `${a.status} → ${d.status}${d.motivo ? ` (${d.motivo})` : ''}`, req.u.id);
     if ((d.docente_id ?? a.docente_id) !== a.docente_id || (d.sala_id ?? a.sala_id) !== a.sala_id) await historico(tq, turma.id, a.id, 'troca', null, null, 'Docente ou sala alterados', req.u.id);

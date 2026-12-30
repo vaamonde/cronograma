@@ -91,6 +91,15 @@ async function main() {
     }
     await q("INSERT INTO migracoes (nome) VALUES ('perm-cursos-1.1')");
   }
+  // v2.4: reservas de espaços e parceiros nos grupos padrão (uma única vez)
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-reservas-2.4'")) {
+    const NIV = { Administrador: [3, 3], 'Coordenação': [3, 3], Docente: [2, 1], 'Secretaria e Apoio': [2, 2], 'Recepção': [1, 1] };
+    for (const [grupo, n] of Object.entries(NIV)) {
+      const g = await um('SELECT id FROM grupos WHERE nome=?', [grupo]);
+      if (g) await q('INSERT IGNORE INTO grupo_permissoes VALUES ?', [['reservas', 'parceiros'].map((m, i) => [g.id, m, n[i]])]);
+    }
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-reservas-2.4')");
+  }
   if (!await um('SELECT id FROM documentos LIMIT 1')) {
     await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES ?', [DOCS]);
   }
@@ -170,6 +179,7 @@ async function main() {
   await coluna('solicitacoes', 'editado_em', 'DATETIME NULL');
   await coluna('unidade_aparencia', 'tema_padrao', "VARCHAR(10) NOT NULL DEFAULT 'claro'");
   await coluna('plano_aulas', 'horas', 'DECIMAL(3,1) NULL'); await coluna('plano_aulas', 'dia_uc', 'INT NULL');
+  await coluna('salas', 'modo_uso', "VARCHAR(30) NOT NULL DEFAULT 'Aula fixa'"); await coluna('salas', 'responsavel_id', 'INT NULL');
   await coluna('cursos', 'livre', 'TINYINT(1) NOT NULL DEFAULT 0'); await coluna('ucs', 'origem_uc_id', 'INT NULL');
   if (!await um("SELECT nome FROM migracoes WHERE nome='perm-etapa08-1.7'")) {
     // relatórios: coordenação cria painéis de TV (nível 3); chamada usa o módulo Aulas já existente
@@ -241,6 +251,13 @@ async function main() {
     ['Aulas', 'Carga horária de 3,5 h: horas corridas na UC', 'Com aulas de 3,5 h (noite) a carga da UC raramente fecha em dias inteiros. Com o arredondamento "Por UC" (recomendado) as horas correm de um conteúdo para o outro: o fim de um conteúdo e o começo do próximo dividem o mesmo dia (duas aulas na mesma data, somando as horas do dia) e só o último dia da UC fica parcial. Exemplo: UC de 100 h em aulas de 3,5 h = 29 dias (28 de 3,5 h e um de 2 h), sem aula excedente. A aula parcial mostra as horas (ex.: 1h) no calendário e no Plano Coletivo. Com "Por conteúdo" cada conteúdo fecha em dias inteiros, como antes.'],
     ['Aulas', 'Conferir e corrigir a carga horária da turma', 'Em Aulas ou no Plano Coletivo da turma clique em "Carga horária". A conferência mostra, UC por UC e conteúdo por conteúdo, a carga prevista, os dias e as horas lançados e a diferença (Ok, Excedente, Incompleta). "Ver o que será feito" simula sem gravar; "Corrigir UCs marcadas" refaz as aulas planejadas pela regra do curso, respeitando calendário, feriados, docente e sala de cada conteúdo. UCs com aula executada não são alteradas automaticamente, e turmas com Grupo A/B exigem ajuste manual. UCs incompletas vêm desmarcadas: marque só se quiser completar o lançamento.'],
     ['Cursos', 'Curso livre e reaproveitamento de UC', 'Marque "Curso livre (modelo simplificado)" nos dados do curso: somem saídas intermediárias, Projeto Integrador, indicadores e competências, e as conferências deixam de cobrá-los. Na aba UCs use "Reaproveitar UC de outro curso" para copiar um módulo de um curso técnico: escolha a UC, marque os conteúdos que o curso livre usa (a carga da UC nova é a soma deles) e as afinidades dos docentes vêm junto. O curso de origem não muda.'],
+  );
+  NOVOS_DOCS.push(
+    ['Espaços', 'Espaços por solicitação e reservas', 'Em Salas e laboratórios escolha o Modo de uso: Aula fixa (só recebe aulas), Mediante solicitação (Átrio, biblioteca, Lab Maker aberto) ou Aula e solicitação (os dois usos). Defina o Responsável pelo espaço. Em Reservas de Espaços qualquer docente ou apoio faz um pedido com data, horário, finalidade, participantes e equipamentos do Inventário. Fluxo: Solicitada, aprovada pelo responsável (Aguardando visto), visto da coordenação (Aprovada) e depois Realizada. Se o espaço não tem responsável o pedido vai direto ao visto. Quem é responsável e também coordenação aprova e dá o visto num clique. A recusa exige motivo. O pedido só pode ser alterado enquanto não aprovado (a alteração reinicia a aprovação).'],
+    ['Espaços', 'Conflitos de reserva', 'O sistema confere, em cada pedido, aulas no mesmo espaço e horário (pelo horário da turma ou do período), outras reservas aprovadas (bloqueiam) ou pendentes (aviso) e o mesmo equipamento reservado em dois lugares ao mesmo tempo. Com conflito bloqueante a aprovação final é negada com a explicação. Pedidos aguardando aprovação ou visto geram alertas para o responsável e para a coordenação.'],
+    ['Aulas', 'Atividade externa (visita, feira, evento)', 'Em Aulas, escolha o tipo do dia "Atividade externa" e preencha o bloco que aparece: parceiro (cadastro em Parceiros), local, transporte, custo, docentes acompanhantes e como contam as horas: Conteúdo (conta como aula do conteúdo escolhido), Curso (carga própria do curso, sem conteúdo) ou Complementar (não conta dia nem horas). Use a sala do tipo Externa: conflito de sala não se aplica, mas conflito de docente e de turma continua valendo, e o acompanhante com aula no mesmo dia e período gera aviso.'],
+    ['Aulas', 'Autorização de menores na atividade externa', 'Ao abrir uma atividade externa já salva, o bloco lista os alunos da turma menores de 18 anos na data (pela data de nascimento do cadastro do aluno). Registre Autorizado, Não autorizado ou Pendente e salve. Atividades dos próximos 14 dias com menores sem autorização geram alerta. Só nome e idade aparecem nessa lista.'],
+    ['Cadastros', 'Parceiros (empresas e instituições)', 'Em Parceiros cadastre empresas e instituições usadas em visitas, feiras e projetos: nome, tipo, documento, contato, telefone, e-mail e endereço. A permissão é própria (Parceiros) e a coordenação edita; docentes consultam.'],
   );
   NOVOS_DOCS.push(
     ['Segurança', 'Sessão, inatividade e logout', 'Por segurança a sessão termina por inatividade (padrão 30 minutos sem usar o sistema; o administrador pode ajustar com SESSAO_OCIOSA_MIN no .env, de 5 a 480 minutos) e, de qualquer forma, após SESSAO_HORAS (padrão 10 h) desde a entrada. Um minuto antes aparece o aviso "Sessão prestes a expirar": use Continuar conectado ou Sair agora. Fechar o navegador encerra a sessão (o cookie não é gravado), voltar a uma aba esquecida revalida o acesso, e sair em uma aba desconecta as demais. As atualizações automáticas de alertas, mensagens e chat não contam como atividade. Ao trocar a senha, todas as outras sessões são encerradas. Boa prática: use sempre Sair ao terminar, principalmente em computador compartilhado.'],

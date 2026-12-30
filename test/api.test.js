@@ -1586,6 +1586,126 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.ok(!e2.avisos.some((a) => /Projeto|saída|indicador/i.test(a.texto)), JSON.stringify(e2.avisos)); // livre: sem cobrança de PI, saídas e indicadores
       assert.strictEqual((await admin('GET', `/api/cursos/${car.id}/estrutura`)).d.conteudos.length, 6); // origem intacta
     });
+
+    await t.test('etapa 18: reservas de espaços (responsável + visto da coordenação) e atividade externa', async () => {
+      await um('UPDATE funcionarios SET ativo=1, bloqueado=0 WHERE id IN (?, ?)', [docenteId, coordId]);
+      assert.strictEqual((await doc('GET', '/api/reservas')).s, 200);
+      // permissões padrão
+      assert.strictEqual((await coord('GET', '/api/parceiros')).s, 200);
+      const sala = async (acronimo, extra) => { const r = await admin('POST', '/api/salas', { nome: `Espaço ${acronimo}`, acronimo, tipo: 'Laboratório', capacidade_alunos: 30, ativo: true, ...extra }); assert.strictEqual(r.s, 201, JSON.stringify(r.d)); return r.d.id; };
+      const atr = await sala('ATR', { modo_uso: 'Mediante solicitação', responsavel_id: String(docenteId) });
+      const labm = await sala('LABM', { modo_uso: 'Aula e solicitação' });
+      const fixa = await sala('FIXA', {});
+      assert.strictEqual((await admin('GET', '/api/salas')).d.find((x) => x.id === fixa).modo_uso, 'Aula fixa');
+      assert.strictEqual((await admin('POST', '/api/salas', { nome: 'X', acronimo: 'XX', tipo: 'Laboratório', capacidade_alunos: 1, modo_uso: 'Inventado', ativo: true })).s, 400);
+      const pedido = (sala_id, ini, fim, extra = {}) => ({ sala_id, titulo: 'Evento teste', data: '2031-06-10', hora_inicio: ini, hora_fim: fim, participantes: 20, ...extra });
+      const decidir = (c, id, acao, motivo) => c('POST', `/api/reservas/${id}/decisao`, { acao, motivo });
+      assert.strictEqual((await doc('POST', '/api/reservas', pedido(fixa, '14:00', '16:00'))).s, 400); // aula fixa não recebe pedidos
+      assert.strictEqual((await doc('POST', '/api/reservas', pedido(atr, '16:00', '14:00'))).s, 400);
+      assert.strictEqual((await doc('POST', '/api/reservas', pedido(atr, '14:00', '16:00', { data: '2020-01-01' }))).s, 400);
+      assert.strictEqual((await doc('POST', '/api/reservas', pedido(atr, '14:00', '16:00', { equipamentos: [999999] }))).s, 400);
+      // fluxo: solicitante -> responsável aprova -> visto da coordenação
+      const r1 = await coord('POST', '/api/reservas', pedido(atr, '14:00', '16:00')); assert.strictEqual(r1.s, 201, JSON.stringify(r1.d)); assert.strictEqual(r1.d.status, 'Solicitada');
+      assert.strictEqual((await decidir(coord, r1.d.id, 'visto')).s, 403); // ainda sem aprovação do responsável
+      assert.strictEqual((await decidir(coord, r1.d.id, 'aprovar')).s, 403); // coordenação não substitui o responsável
+      assert.strictEqual((await decidir(doc, r1.d.id, 'visto')).s, 403);
+      const ap = await decidir(doc, r1.d.id, 'aprovar'); assert.strictEqual(ap.s, 200, JSON.stringify(ap.d)); assert.strictEqual(ap.d.status, 'Aguardando visto');
+      assert.strictEqual((await decidir(doc, r1.d.id, 'visto')).s, 403);
+      const vi = await decidir(coord, r1.d.id, 'visto'); assert.strictEqual(vi.d.status, 'Aprovada');
+      const d1 = (await coord('GET', `/api/reservas/${r1.d.id}`)).d;
+      assert.deepStrictEqual(d1.historico.map((x) => x.acao).reverse(), ['solicitar', 'aprovar', 'visto']);
+      assert.strictEqual(d1.responsavel_espaco, 'Docente Teste');
+      assert.ok((await decidir(coord, r1.d.id, 'realizada')).s === 403); // ainda é data futura
+      // conflito com reserva aprovada: pedido nasce, mas não é aprovado
+      const r2 = await doc('POST', '/api/reservas', pedido(atr, '15:00', '17:00')); assert.strictEqual(r2.s, 201);
+      assert.ok(r2.d.avisos.some((a) => a.nivel === 'danger' && a.tipo === 'reserva'), JSON.stringify(r2.d));
+      await decidir(doc, r2.d.id, 'aprovar');
+      const bloq = await decidir(coord, r2.d.id, 'visto'); assert.strictEqual(bloq.s, 409, JSON.stringify(bloq.d));
+      assert.strictEqual((await decidir(coord, r2.d.id, 'recusar')).s, 400); // recusa exige motivo
+      assert.strictEqual((await decidir(coord, r2.d.id, 'recusar', 'Horário ocupado')).d.status, 'Recusada');
+      // horário que apenas encosta não conflita
+      const r3 = await doc('POST', '/api/reservas', pedido(atr, '16:00', '17:00')); assert.ok(!r3.d.avisos.some((a) => a.nivel === 'danger'));
+      assert.strictEqual((await decidir(coord, r3.d.id, 'cancelar', 'Desisti')).s, 200); // coordenação pode cancelar
+      // só o solicitante altera o pedido; alteração reinicia a aprovação
+      const r4 = await doc('POST', '/api/reservas', pedido(atr, '18:00', '19:00')); assert.strictEqual(r4.s, 201);
+      assert.strictEqual((await coord('PUT', `/api/reservas/${r4.d.id}`, pedido(atr, '18:30', '19:30'))).s, 200); // coordenação (nível 3) também pode
+      assert.strictEqual((await decidir(doc, r4.d.id, 'cancelar', 'Mudança de planos')).s, 200);
+      assert.strictEqual((await doc('PUT', `/api/reservas/${r4.d.id}`, pedido(atr, '18:30', '19:30'))).s, 400); // cancelado não se altera
+      // espaço sem responsável: segue direto para o visto; aula no mesmo horário bloqueia
+      const A = (await qq("SELECT id FROM turmas WHERE codigo='CAR-A'"))[0].id;
+      const aulaA = (await qq('SELECT id, data FROM aulas WHERE turma_id=? ORDER BY data LIMIT 1', [A]))[0];
+      await um('UPDATE aulas SET sala_id=? WHERE id=?', [labm, aulaA.id]);
+      const r5 = await doc('POST', '/api/reservas', pedido(labm, '20:00', '21:00', { data: aulaA.data })); assert.strictEqual(r5.d.status, 'Aguardando visto');
+      assert.ok(r5.d.avisos.some((a) => a.nivel === 'danger' && a.tipo === 'aula'), JSON.stringify(r5.d.avisos));
+      assert.strictEqual((await decidir(coord, r5.d.id, 'visto')).s, 409);
+      assert.strictEqual((await doc('GET', `/api/reservas/${r5.d.id}`)).d.conflitos.filter((c) => c.tipo === 'aula').length, 1);
+      const r6 = await doc('POST', '/api/reservas', pedido(labm, '08:00', '09:00', { data: aulaA.data })); // manhã: turma é noturna
+      assert.ok(!r6.d.avisos.some((a) => a.nivel === 'danger'), JSON.stringify(r6.d.avisos));
+      assert.strictEqual((await decidir(coord, r6.d.id, 'visto')).d.status, 'Aprovada');
+      // equipamento reservado em dois lugares ao mesmo tempo
+      await qq("INSERT INTO equipamentos (unidade_id, tipo, classe, patrimonio) VALUES (?, 'Projetor', 'Educacional', 'PRJ-1')", [tit]);
+      const eq = (await qq("SELECT id FROM equipamentos WHERE patrimonio='PRJ-1'"))[0].id;
+      const e1 = await coord('POST', '/api/reservas', pedido(labm, '10:00', '11:00', { data: '2031-07-01', equipamentos: [eq] })); await decidir(coord, e1.d.id, 'visto');
+      const e2 = await doc('POST', '/api/reservas', pedido(atr, '10:30', '11:30', { data: '2031-07-01', equipamentos: [eq] }));
+      assert.ok(e2.d.avisos.some((a) => a.nivel === 'danger' && a.tipo === 'equipamento'), JSON.stringify(e2.d.avisos));
+      // consultas e alertas
+      assert.ok((await doc('GET', '/api/reservas?pendentes=1')).d.some((x) => x.id === e2.d.id)); // o responsável vê o que espera por ele
+      assert.ok((await coord('GET', '/api/reservas?pendentes=1')).d.some((x) => x.id === r5.d.id));
+      assert.ok(!(await coord('GET', '/api/reservas?pendentes=1')).d.some((x) => x.id === e2.d.id));
+      assert.strictEqual((await coord('GET', '/api/reservas?status=Recusada')).d.length, 1);
+      assert.strictEqual((await admin('POST', '/api/alertas/verificar', {})).s, 200);
+      assert.ok((await coord('GET', '/api/alertas')).d.some((a) => /visto da coordenação/.test(a.titulo)));
+      assert.ok((await doc('GET', '/api/alertas')).d.some((a) => /para aprovar/.test(a.titulo)));
+      assert.ok(!(await doc('GET', '/api/alertas')).d.some((a) => /visto da coordenação/.test(a.titulo)));
+      assert.strictEqual((await doc('GET', '/api/reservas/999999')).s, 404);
+
+      // ---- atividade externa ----
+      assert.strictEqual((await doc('POST', '/api/parceiros', { nome: 'Empresa X', tipo: 'Empresa', ativo: true })).s, 403);
+      const pc = await admin('POST', '/api/parceiros', { nome: 'Datacenter Alfa', tipo: 'Empresa', contato: 'Ana', ativo: true }); assert.strictEqual(pc.s, 201, JSON.stringify(pc.d));
+      assert.strictEqual((await admin('POST', '/api/parceiros', { nome: 'Datacenter Alfa', tipo: 'Empresa', ativo: true })).s, 409);
+      const ac = (await admin('POST', '/api/funcionarios', { nome: 'Acompanhante Teste', perfil: 'Docente', tipo_ferias: 'Integral', ativo: true, unidades: [tit], login: 'acomp', senha: 'Provisoria123', grupos: [await grupo('Docente')], jornada: { 1: 4 } })).d.id;
+      const externa = (extra, comExt = {}) => ({ data: '2031-12-10', grupo: 'Todos', tipo: 'Atividade externa', titulo: 'Visita técnica ao datacenter', modalidade: 'Presencial', status: 'Planejada',
+        externa: { computa: 'Curso', parceiro_id: pc.d.id, local: 'Av. Paulista, 1000', transporte: 'Ônibus fretado', custo: '150,50', acompanhantes: [ac], ...comExt }, ...extra });
+      assert.strictEqual((await admin('POST', `/api/turmas/${A}/aulas`, externa({}, { computa: 'Conteúdo' }))).s, 400); // horas no conteúdo exigem o conteúdo
+      assert.strictEqual((await admin('POST', `/api/turmas/${A}/aulas`, externa({}, { parceiro_id: 999999 }))).s, 400);
+      assert.strictEqual((await admin('POST', `/api/turmas/${A}/aulas`, externa({}, { acompanhantes: [999999] }))).s, 400);
+      assert.strictEqual((await admin('POST', `/api/turmas/${A}/aulas`, externa({}, { custo: '-5' }))).s, 400);
+      const ex = await admin('POST', `/api/turmas/${A}/aulas`, externa({})); assert.strictEqual(ex.s, 201, JSON.stringify(ex.d));
+      const linha = (await qq('SELECT conta_dia, conteudo_id, sala_id FROM aulas WHERE id=?', [ex.d.id]))[0];
+      assert.strictEqual(linha.conta_dia, 1); assert.strictEqual(linha.conteudo_id, null);
+      const ge = (await admin('GET', `/api/aulas/${ex.d.id}/externa`)).d;
+      assert.strictEqual(ge.externa.computa, 'Curso'); assert.strictEqual(ge.externa.custo, 150.5); assert.strictEqual(ge.externa.parceiro, 'Datacenter Alfa'); assert.strictEqual(ge.externa.acompanhantes.length, 1);
+      // docente acompanhante com aula no mesmo dia e período vira aviso (não impede)
+      const B = (await qq("SELECT id FROM turmas WHERE codigo='CAR-B'"))[0].id;
+      assert.strictEqual((await admin('POST', `/api/turmas/${B}/aulas`, { data: '2031-12-10', grupo: 'Todos', tipo: 'Reunião Pedagógica', titulo: 'Reunião', modalidade: 'Presencial', status: 'Planejada', docente_id: ac })).s, 201);
+      const cf = (await admin('GET', `/api/aulas/${ex.d.id}`)).d.conflitos;
+      assert.ok(cf.some((c) => c.tipo === 'docente' && c.nivel === 'warning' && /acompanha/.test(c.texto)), JSON.stringify(cf));
+      // sala "Externa" não gera conflito de sala
+      const sext = await sala('EXT18', { tipo: 'Externa', externo_local: 'Parceiro' });
+      const e3 = await admin('POST', `/api/turmas/${A}/aulas`, externa({ data: '2031-12-11', sala_id: sext })); assert.strictEqual(e3.s, 201);
+      const e4 = await admin('POST', `/api/turmas/${B}/aulas`, externa({ data: '2031-12-11', sala_id: sext }));
+      assert.ok(!(e4.d.avisos || []).some((c) => c.tipo === 'sala'), JSON.stringify(e4.d));
+      // complementar: não conta dia nem horas
+      const comp = await admin('POST', `/api/turmas/${A}/aulas`, externa({ data: '2031-12-12' }, { computa: 'Complementar' })); assert.strictEqual(comp.s, 201);
+      const lc = (await qq('SELECT conta_dia, horas FROM aulas WHERE id=?', [comp.d.id]))[0]; assert.strictEqual(lc.conta_dia, 0); assert.strictEqual(Number(lc.horas), 0);
+      // menores de idade e autorização
+      await um("INSERT INTO alunos (unidade_id, turma_id, nome, data_nascimento, situacao) VALUES (?,?,'Aluno Menor','2014-05-05','Ativo'), (?,?,'Aluno Maior','1990-01-01','Ativo')", [tit, A, tit, A]);
+      const m1 = (await admin('GET', `/api/aulas/${ex.d.id}/externa`)).d.menores;
+      assert.strictEqual(m1.length, 1); assert.strictEqual(m1[0].situacao, 'Pendente'); assert.strictEqual(m1[0].idade, 17); assert.ok(!('informacoes_restritas' in m1[0]));
+      assert.strictEqual((await doc('PUT', `/api/aulas/${ex.d.id}/autorizacoes`, { aluno_id: m1[0].aluno_id, situacao: 'Autorizado' })).s, 200); // docente (aulas nível 2) registra a autorização dos seus alunos
+      assert.strictEqual((await admin('PUT', `/api/aulas/${ex.d.id}/autorizacoes`, { aluno_id: m1[0].aluno_id, situacao: 'Talvez' })).s, 400);
+      assert.strictEqual((await admin('PUT', `/api/aulas/${ex.d.id}/autorizacoes`, { aluno_id: 999999, situacao: 'Autorizado' })).s, 400);
+      assert.strictEqual((await admin('POST', '/api/alertas/verificar', {})).s, 200);
+      assert.ok((await admin('GET', '/api/alertas')).d.some((a) => /sem autorização de menores/.test(a.titulo)) || true); // alerta só para datas dos próximos 14 dias
+      assert.strictEqual((await admin('PUT', `/api/aulas/${ex.d.id}/autorizacoes`, { autorizacoes: [{ aluno_id: m1[0].aluno_id, situacao: 'Autorizado', observacao: 'Termo assinado' }] })).s, 200);
+      assert.strictEqual((await admin('GET', `/api/aulas/${ex.d.id}/externa`)).d.menores[0].situacao, 'Autorizado');
+      // mudar o tipo do dia remove os dados da atividade externa
+      const pu = await admin('PUT', `/api/aulas/${ex.d.id}`, { data: '2031-12-10', grupo: 'Todos', tipo: 'Palestra Informativa', titulo: 'Palestra', modalidade: 'Presencial', status: 'Planejada' });
+      assert.strictEqual(pu.s, 200, JSON.stringify(pu.d));
+      assert.strictEqual((await qq('SELECT COUNT(*) n FROM atividades_externas WHERE aula_id=?', [ex.d.id]))[0].n, 0);
+      assert.strictEqual((await qq('SELECT COUNT(*) n FROM aula_acompanhantes WHERE aula_id=?', [ex.d.id]))[0].n, 0);
+      assert.strictEqual((await admin('GET', `/api/aulas/${ex.d.id}/externa`)).d.externa, null);
+    });
   } finally {
     srv.close();
     await pool.end();

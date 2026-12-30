@@ -9,12 +9,12 @@ const { resolver } = require('../lib/listas');
 const parametros = require('../lib/parametros');
 const { sugestoes: sugestoesFeriados, GRUPO_NACIONAL } = require('../lib/feriados');
 
-const GENERICOS = ['anos', 'unidades', 'feriados', 'salas', 'documentos', 'feedbacks'];
+const GENERICOS = ['anos', 'unidades', 'feriados', 'salas', 'parceiros', 'documentos', 'feedbacks'];
 const COM_UNIDADE_OPCIONAL = ['feriados', 'documentos', 'feedbacks']; // unidade_id NULL = todas as unidades
 
 // Restringe os registros à unidade da sessão
 function filtro(nome, u) {
-  if (nome === 'salas') return { sql: 'unidade_id=?', p: [u.unidade_id] };
+  if (nome === 'salas' || nome === 'parceiros') return { sql: 'unidade_id=?', p: [u.unidade_id] };
   if (COM_UNIDADE_OPCIONAL.includes(nome)) return { sql: '(unidade_id IS NULL OR unidade_id=?)', p: [u.unidade_id] };
   if (nome === 'unidades' && !u.todas_unidades) return { sql: 'id=?', p: [u.unidade_id] };
   return { sql: '1=1', p: [] };
@@ -155,7 +155,7 @@ async function preparar(nome, req, atual) {
   if (nome === 'unidades' && !dados.ativo && (atual?.id === req.u.unidade_id || !req.u.unidade_id)) {
     throw new Erro('A unidade em uso precisa ficar ativa.');
   }
-  if (nome === 'salas') dados.unidade_id = req.u.unidade_id;
+  if (nome === 'salas' || nome === 'parceiros') dados.unidade_id = req.u.unidade_id;
   if (COM_UNIDADE_OPCIONAL.includes(nome)) {
     dados.unidade_id = req.body?.geral && req.u.todas_unidades ? null : req.u.unidade_id;
   }

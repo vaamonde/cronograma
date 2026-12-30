@@ -101,6 +101,8 @@ CREATE TABLE IF NOT EXISTS salas (
   capacidade_docentes INT NOT NULL DEFAULT 1,
   equipamentos VARCHAR(160), qtd_equipamentos INT,
   recursos VARCHAR(500), finalidade VARCHAR(160), observacoes TEXT,
+  modo_uso VARCHAR(30) NOT NULL DEFAULT 'Aula fixa',   -- Aula fixa | Mediante solicitação | Aula e solicitação
+  responsavel_id INT NULL,                             -- aprova as solicitações de uso do espaço
   ativo TINYINT(1) NOT NULL DEFAULT 1,
   UNIQUE (unidade_id, acronimo),
   FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT
@@ -795,3 +797,80 @@ CREATE TABLE IF NOT EXISTS parametros (
   PRIMARY KEY (unidade_id, chave),
   CONSTRAINT fk_parametros_un FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- Parceiros: empresas e instituições (visitas, feiras, projetos externos)
+CREATE TABLE IF NOT EXISTS parceiros (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  nome VARCHAR(160) NOT NULL,
+  tipo VARCHAR(40) NOT NULL DEFAULT 'Empresa',
+  documento VARCHAR(30), contato VARCHAR(120), telefone VARCHAR(30), email VARCHAR(160),
+  endereco VARCHAR(200), observacoes TEXT,
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE (unidade_id, nome),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT
+);
+
+-- Reservas de espaços (Átrio, biblioteca, Lab Maker em uso aberto...): solicitada, aprovada pelo responsável, visto da coordenação
+CREATE TABLE IF NOT EXISTS reservas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  sala_id INT NOT NULL,
+  solicitante_id INT NULL,
+  titulo VARCHAR(160) NOT NULL,
+  finalidade VARCHAR(500),
+  data DATE NOT NULL,
+  hora_inicio TIME NOT NULL, hora_fim TIME NOT NULL,
+  participantes INT NULL,
+  turma_id INT NULL,
+  recursos VARCHAR(500),
+  status VARCHAR(30) NOT NULL DEFAULT 'Solicitada',  -- Solicitada | Aguardando visto | Aprovada | Recusada | Realizada | Cancelada
+  aprovador_id INT NULL, aprovado_em DATETIME NULL,
+  visto_id INT NULL, visto_em DATETIME NULL,
+  motivo VARCHAR(255),
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (unidade_id, data), INDEX (sala_id, data), INDEX (solicitante_id),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT,
+  FOREIGN KEY (sala_id) REFERENCES salas(id) ON DELETE CASCADE,
+  FOREIGN KEY (solicitante_id) REFERENCES funcionarios(id) ON DELETE SET NULL,
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS reserva_equipamentos (
+  reserva_id INT NOT NULL, equipamento_id INT NOT NULL,
+  PRIMARY KEY (reserva_id, equipamento_id),
+  FOREIGN KEY (reserva_id) REFERENCES reservas(id) ON DELETE CASCADE,
+  FOREIGN KEY (equipamento_id) REFERENCES equipamentos(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS reserva_hist (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  reserva_id INT NOT NULL, acao VARCHAR(30) NOT NULL, usuario_id INT NULL, detalhe VARCHAR(255),
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (reserva_id),
+  FOREIGN KEY (reserva_id) REFERENCES reservas(id) ON DELETE CASCADE
+);
+
+-- Atividade externa (visita, feira, evento): dados extras do dia de aula
+CREATE TABLE IF NOT EXISTS atividades_externas (
+  aula_id INT NOT NULL PRIMARY KEY,
+  parceiro_id INT NULL,
+  local VARCHAR(160), transporte VARCHAR(120), custo DECIMAL(10,2) NULL,
+  computa VARCHAR(12) NOT NULL DEFAULT 'Conteúdo',   -- Conteúdo | Curso | Complementar
+  observacoes VARCHAR(500),
+  FOREIGN KEY (aula_id) REFERENCES aulas(id) ON DELETE CASCADE,
+  FOREIGN KEY (parceiro_id) REFERENCES parceiros(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS aula_acompanhantes (
+  aula_id INT NOT NULL, funcionario_id INT NOT NULL,
+  PRIMARY KEY (aula_id, funcionario_id),
+  FOREIGN KEY (aula_id) REFERENCES aulas(id) ON DELETE CASCADE,
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS atividade_autorizacoes (
+  aula_id INT NOT NULL, aluno_id INT NOT NULL,
+  situacao VARCHAR(20) NOT NULL DEFAULT 'Pendente',  -- Pendente | Autorizado | Não autorizado
+  observacao VARCHAR(255),
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (aula_id, aluno_id),
+  FOREIGN KEY (aula_id) REFERENCES aulas(id) ON DELETE CASCADE,
+  FOREIGN KEY (aluno_id) REFERENCES alunos(id) ON DELETE CASCADE
+);
