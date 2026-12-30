@@ -1553,6 +1553,16 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const cc = (await admin('GET', `/api/turmas/${C}/carga`)).d;
       assert.strictEqual(cc.ucs[0].corrigivel, false);
       assert.strictEqual((await admin('POST', `/api/turmas/${C}/carga/corrigir`, {})).s, 400);
+      // plano antigo sem aulas lançadas (5 aulas inteiras por conteúdo = 30 x 3,5 h = 105 h) também é conferido e corrigido
+      const D = await nova('CAR-D', '2031-03-03');
+      for (const id of await ordem()) for (let i = 1; i <= 5; i++) await um('INSERT INTO plano_aulas (turma_id, conteudo_id, numero) VALUES (?,?,?)', [D, id, i]);
+      const cd = (await admin('GET', `/api/turmas/${D}/carga`)).d;
+      assert.strictEqual(cd.ucs[0].situacao, 'Plano diferente da regra', JSON.stringify(cd.ucs[0])); assert.strictEqual(cd.ucs[0].plano_horas, 105); assert.strictEqual(cd.ucs[0].corrigivel, true);
+      const rd = await admin('POST', `/api/turmas/${D}/carga/corrigir`, {});
+      assert.strictEqual(rd.s, 200, JSON.stringify(rd.d)); assert.strictEqual(rd.d.aulas_criadas, 0);
+      const cd2 = (await admin('GET', `/api/turmas/${D}/carga`)).d;
+      assert.strictEqual(cd2.ucs[0].plano_horas, 100); assert.strictEqual(cd2.ucs[0].situacao, 'Sem aulas'); assert.strictEqual(cd2.ucs[0].divergente, false);
+      assert.strictEqual(new Set((await qq('SELECT dia_uc FROM plano_aulas WHERE turma_id=?', [D])).map((x) => x.dia_uc)).size, 29);
       // previsão de dias do curso (listagem de turmas) usa a mesma regra
       const lt = (await admin('GET', '/api/turmas')).d.find((x) => x.id === A);
       assert.strictEqual(lt.dias_previstos, 29, JSON.stringify(Object.keys(lt)));

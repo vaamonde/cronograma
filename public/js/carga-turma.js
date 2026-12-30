@@ -2,7 +2,7 @@
 import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
 
 const f = (n) => String(Number(n)).replace('.', ',');
-const COR = { Ok: 'success', Excedente: 'warning', Incompleta: 'danger', 'Faltam horas': 'danger', 'Sem aulas': 'secondary', 'Aulas diferentes do previsto': 'warning' };
+const COR = { Ok: 'success', Excedente: 'warning', Incompleta: 'danger', 'Faltam horas': 'danger', 'Sem aulas': 'secondary', 'Aulas diferentes do previsto': 'warning', 'Plano diferente da regra': 'warning' };
 const selo = (s) => h('span', { class: `badge text-bg-${COR[s] || 'secondary'}` }, s);
 const dif = (n) => (n === 0 ? '0' : `${n > 0 ? '+' : ''}${f(n)}`);
 
@@ -18,12 +18,12 @@ export async function conferirCarga(turma, depois, { edita = false } = {}) {
     const linhas = d.ucs.map((u) => {
       const caixa = u.corrigivel && edita ? h('input', { type: 'checkbox', class: 'form-check-input', checked: u.situacao !== 'Incompleta', 'aria-label': `Corrigir ${u.chave}` }) : null;
       if (caixa) marcas.set(u.id, caixa);
-      const det = u.dias_lancados && u.conteudos.length ? h('details', {}, h('summary', { class: 'small text-muted' }, `${u.conteudos.length} conteúdo(s)`),
+      const det = (u.dias_lancados || u.plano_divergente) && u.conteudos.length ? h('details', {}, h('summary', { class: 'small text-muted' }, `${u.conteudos.length} conteúdo(s)`),
         h('table', { class: 'table table-sm mb-0 small' }, h('thead', {}, h('tr', {}, ['Conteúdo', 'CH', 'Aulas prev.', 'Aulas', 'Horas', 'Dif.', ''].map((t) => h('th', {}, t)))),
-          h('tbody', {}, u.conteudos.map((k) => h('tr', {}, h('td', {}, `${k.chave} ${k.nome}`), h('td', {}, f(k.ch)), h('td', {}, String(k.previstas)), h('td', {}, String(k.lancadas)), h('td', {}, f(k.horas_lancadas)), h('td', {}, dif(k.diferenca)), h('td', {}, selo(k.situacao))))))) : null;
+          h('tbody', {}, u.conteudos.map((k) => h('tr', {}, h('td', {}, `${k.chave} ${k.nome}`), h('td', {}, f(k.ch)), h('td', {}, String(k.previstas)), h('td', {}, k.lancadas ? String(k.lancadas) : (k.plano_aulas ? `plano: ${k.plano_aulas}` : '0')), h('td', {}, k.lancadas ? f(k.horas_lancadas) : (k.plano_aulas ? `plano: ${f(k.plano_horas)}` : '0')), h('td', {}, dif(k.diferenca)), h('td', {}, selo(k.situacao))))))) : null;
       return h('tr', {}, h('td', { 'data-r': 'Corrigir' }, caixa), h('td', { 'data-r': 'UC' }, h('strong', {}, u.chave), ` ${u.nome}`, det),
         h('td', { 'data-r': 'CH' }, f(u.ch)), h('td', { 'data-r': 'Dias prev.' }, String(u.dias_previstos)), h('td', { 'data-r': 'Dias lanç.' }, String(u.dias_lancados)),
-        h('td', { 'data-r': 'Horas lanç.' }, f(u.horas_lancadas)), h('td', { 'data-r': 'Diferença (h)' }, u.dias_lancados ? dif(u.diferenca) : ''), h('td', { 'data-r': 'Situação' }, selo(u.situacao)));
+        h('td', { 'data-r': 'Horas lanç.' }, u.dias_lancados ? f(u.horas_lancadas) : (u.plano_aulas ? `plano: ${f(u.plano_horas)}` : '0')), h('td', { 'data-r': 'Diferença (h)' }, u.dias_lancados ? dif(u.diferenca) : (u.plano_divergente ? dif((Math.round(u.plano_horas * 10) - Math.round(u.ch * 10)) / 10) : '')), h('td', { 'data-r': 'Situação' }, selo(u.situacao)));
     });
     const escolhidas = () => [...marcas.entries()].filter(([, c]) => c.checked).map(([id]) => id);
     const mostrar = (x) => {
@@ -32,9 +32,9 @@ export async function conferirCarga(turma, depois, { edita = false } = {}) {
         h('strong', {}, x.simulado ? 'Prévia (nada foi gravado). ' : 'Corrigido. '),
         `${x.ucs_corrigidas.length} UC(s): ${x.aulas_removidas} aula(s) planejada(s) refeita(s) em ${x.aulas_criadas}. `,
         `Dias lançados: ${a2.dias_lancados} → ${d2.dias_lancados} (previstos ${d2.dias_previstos}). Horas: ${f(a2.horas_lancadas)} → ${f(d2.horas_lancadas)} (previstas ${f(d2.horas_previstas)}). `,
-        x.lancamento.ultima ? `Novo fim das aulas refeitas: ${dataBR(x.lancamento.ultima)}. ` : '',
+        x.lancamento?.ultima ? `Novo fim das aulas refeitas: ${dataBR(x.lancamento.ultima)}. ` : '',
         x.plano.criadas || x.plano.ajustadas || x.plano.removidas ? `Plano Coletivo: ${x.plano.criadas} criada(s), ${x.plano.ajustadas} ajustada(s), ${x.plano.removidas} removida(s)${x.plano.mantidas_com_texto ? `, ${x.plano.mantidas_com_texto} mantida(s) por terem texto` : ''}. ` : '',
-        Object.keys(x.lancamento.avisos || {}).length ? `Avisos: ${Object.entries(x.lancamento.avisos).map(([k, n]) => `${n} de ${k}`).join(', ')}.` : ''));
+        Object.keys(x.lancamento?.avisos || {}).length ? `Avisos: ${Object.entries(x.lancamento?.avisos || {}).map(([k, n]) => `${n} de ${k}`).join(', ')}.` : ''));
     };
     const acao = (simular) => tentar(async () => {
       const ids = escolhidas();
