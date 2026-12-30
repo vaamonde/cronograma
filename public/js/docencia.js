@@ -6,6 +6,7 @@ import { cartaoUc, barraRecolher } from './recolher.js';
 import { assistenteNova, montar, copiar as copiarTurma, copiarPlanoDe, importarCsv } from './turma-assistente.js';
 import { ctx, pode, editar } from './telas.js';
 import { editor, recarregar } from './cursos.js';
+import { conferirCarga } from './carga-turma.js';
 
 const ent = (n) => ctx.eu.entidades[n];
 const fmt = (n) => (n === null || n === undefined ? '' : String(Number(n)).replace('.', ','));
@@ -97,7 +98,7 @@ async function plano(id) {
         k.aulas.length ? h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-hover align-middle bg-white cartoes mb-0' },
           h('thead', {}, h('tr', {}, ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'].map((x) => h('th', {}, x)))),
           h('tbody', {}, k.aulas.map((a) => h('tr', { role: 'button', onclick: () => aulaForm(k, a) },
-            [`${a.numero}/${k.previstas}`, resumo(a.planejada, 60), resumo(a.executada, 60), resumo(a.recursos, 40), resumo(a.observacoes, 40), nomeDoc(a.docente_id)]
+            [`${a.numero}/${k.previstas}${a.horas ? ` · ${fmt(a.horas)}h` : ''}`, resumo(a.planejada, 60), resumo(a.executada, 60), resumo(a.recursos, 40), resumo(a.observacoes, 40), nomeDoc(a.docente_id)]
               .map((v, i) => h('td', { 'data-r': ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'][i] }, v))))))) : h('p', { class: 'text-muted small mb-0' }, 'Sem aulas lançadas.'))) });
   }));
   desenhar();
@@ -108,6 +109,7 @@ async function plano(id) {
       pode('alunos') ? h('a', { href: `#/alunos/${t.id}`, class: 'btn btn-outline-secondary' }, icone('people-fill'), ` Alunos (${prev.alunos_ativos})`) : null,
       pode('turmas', 2) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => formTurma(t) }, icone('pencil-square'), ' Dados da turma') : null,
       coord ? h('button', { class: 'btn btn-primary', onclick: gerar(null) }, icone('magic'), ' Gerar aulas que faltam') : null,
+      pode('aulas') ? h('button', { class: 'btn btn-outline-primary', onclick: () => conferirCarga(t, recarregar, { edita: coord && pode('aulas', 3) }) }, icone('clipboard-data'), ' Carga horária') : null,
       coord && pode('aulas', 3) ? h('button', { class: 'btn btn-success', onclick: tentar(async () => montar(t, recarregar)) }, icone('calendar-plus'), ' Gerar plano e aulas na agenda') : null,
       pode('turmas', 2) && coord && pode('aulas', 3) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => copiarTurma(t) }, icone('copy'), ' Copiar turma') : null,
       coord ? h('button', { class: 'btn btn-outline-secondary', onclick: tentar(async () => copiarPlanoDe(t, recarregar)) }, icone('files'), ' Copiar plano de outra turma') : null,

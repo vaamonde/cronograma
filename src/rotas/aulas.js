@@ -5,6 +5,8 @@ const { exigir, auditar, pode } = require('../auth');
 const { Erro, validar, dataValida } = require('../lib/validacao');
 const { resolver, itens } = require('../lib/listas');
 const { diasPara } = require('../lib/carga');
+const { distribuicaoDaTurma } = require('../lib/plano-turma');
+const { horasGravar } = require('../lib/distribuicao');
 const L = require('../lib/aulas');
 const E = require('../entidades');
 const ESC = require('../lib/escala');
@@ -46,7 +48,7 @@ async function conflitos(unidadeId, alvos, run = q) {
   const resultado = new Map(alvos.map((a) => [a.id ?? a._tmp, []]));
   if (!ativos.length) return resultado;
   const datas = ativos.map((a) => a.data).sort();
-  const outras = await run(`SELECT a.id, a.data, a.periodo, a.grupo, a.docente_id, a.sala_id, a.modalidade, a.turma_id, t.codigo turma, c.acronimo curso, x.numero uc_numero, k.nome conteudo,
+  const outras = await run(`SELECT a.id, a.data, a.periodo, a.grupo, a.horas, a.docente_id, a.sala_id, a.modalidade, a.turma_id, t.codigo turma, c.acronimo curso, x.numero uc_numero, k.nome conteudo,
       f.nome docente, s.acronimo sala FROM aulas a JOIN turmas t ON t.id=a.turma_id JOIN cursos c ON c.id=t.curso_id LEFT JOIN conteudos k ON k.id=a.conteudo_id LEFT JOIN ucs x ON x.id=k.uc_id
       LEFT JOIN funcionarios f ON f.id=a.docente_id LEFT JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada'`, [unidadeId, datas[0], datas[datas.length - 1]]);
   const porData = new Map();
@@ -61,7 +63,7 @@ async function conflitos(unidadeId, alvos, run = q) {
   const horarios = await horariosDaUnidade(unidadeId, run);
   const ferias = docIds.length ? await run(`SELECT funcionario_id, inicio, fim FROM ferias WHERE funcionario_id IN (?) AND situacao='Aprovada' AND fim>=? AND inicio<=?`, [docIds, datas[0], datas[datas.length - 1]]) : [];
   const salas = salaIds.length ? await run('SELECT id, acronimo, capacidade_alunos, ativo FROM salas WHERE id IN (?)', [salaIds]) : [];
-  const turmas = await run('SELECT id, codigo, dias_semana, data_inicio, periodo, unidade_id FROM turmas WHERE id IN (?)', [turmaIds]);
+  const turmas = await run('SELECT id, codigo, dias_semana, data_inicio, periodo, unidade_id, horas_dia FROM turmas WHERE id IN (?)', [turmaIds]);
   const ativosPorTurma = new Map((await run(`SELECT turma_id, COUNT(*) n FROM alunos WHERE turma_id IN (?) AND situacao='Ativo' GROUP BY turma_id`, [turmaIds])).map((x) => [x.turma_id, Number(x.n)]));
   const feriados = await run('SELECT data, periodos, tipo, descricao, turma_id FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?)', [datas[0], datas[datas.length - 1], unidadeId]);
   const nomeUc = (o) => `${o.curso}-${o.uc_numero ?? '?'}${o.conteudo ? ` ${o.conteudo}` : ''}`;
@@ -73,10 +75,16 @@ async function conflitos(unidadeId, alvos, run = q) {
     for (const o of porData.get(a.data) || []) {
       if (o.id === a.id) continue;
       const mesmoPeriodo = o.periodo === a.periodo;
-      if (o.turma_id === a.turma_id && (o.grupo === a.grupo || o.grupo === 'Todos' || a.grupo === 'Todos')) add('danger', 'turma', `A turma ${t?.codigo || ''} já tem outra aula neste dia (${nomeUc(o)}).`);
+      const mesmaTurma = o.turma_id === a.turma_id;
+      // Dois conteúdos no mesmo dia são normais (dia compartilhado) enquanto as horas somam o dia da turma
+      if (mesmaTurma && (o.grupo === a.grupo || o.grupo === 'Todos' || a.grupo === 'Todos')) {
+        const soma = Number(a.horas) + (outras.filter((x) => x.data === a.data && x.turma_id === a.turma_id && x.id !== a.id && (x.grupo === a.grupo || x.grupo === 'Todos' || a.grupo === 'Todos')).reduce((z, x) => z + Number(x.horas), 0));
+        if (soma > Number(t?.horas_dia || 0) + 0.05) { if (!lista.some((c) => c.tipo === 'turma')) add('danger', 'turma', `A turma ${t?.codigo || ''} já tem outra aula neste dia (${nomeUc(o)}); juntas somam ${String(soma).replace('.', ',')}h para ${String(t?.horas_dia).replace('.', ',')}h por dia.`); }
+      }
       if (!presencial || o.modalidade === 'EAD' || !mesmoPeriodo) continue;
+      const mesmoGrupo = mesmaTurma && (o.grupo === a.grupo || o.grupo === 'Todos' || a.grupo === 'Todos');
       if (a.docente_id && o.docente_id === a.docente_id && o.turma_id !== a.turma_id) add('danger', 'docente', `${o.docente} já está na turma ${o.turma} (${nomeUc(o)}) neste dia e período.`);
-      if (a.sala_id && o.sala_id === a.sala_id) add('danger', 'sala', `Sala ${o.sala} ocupada pela turma ${o.turma} - ${nomeUc(o)}${o.docente ? ` - ${o.docente}` : ''}.`);
+      if (a.sala_id && o.sala_id === a.sala_id && !mesmoGrupo) add('danger', 'sala', `Sala ${o.sala} ocupada pela turma ${o.turma} - ${nomeUc(o)}${o.docente ? ` - ${o.docente}` : ''}.`);
     }
     const dia = L.dow(a.data);
     if (t) {
@@ -122,10 +130,10 @@ async function conflitos(unidadeId, alvos, run = q) {
 async function contextoTurma(turma, run = q) {
   const ucs = await run('SELECT id, numero, tipo, nome, ch, ch_ead FROM ucs WHERE curso_id=? ORDER BY numero', [turma.curso_id]);
   const conteudos = await run('SELECT k.id, k.uc_id, k.numero, k.nome, k.ch FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ORDER BY u.numero, k.numero', [turma.curso_id]);
-  const h = Number(turma.horas_dia);
-  ucs.forEach((u) => { u.chave = `${turma.curso_acronimo}-${u.numero}`; });
-  conteudos.forEach((k) => { const u = ucs.find((x) => x.id === k.uc_id); k.uc_numero = u.numero; k.chave = `${u.chave}-${k.numero}`; k.previstas = diasPara(k.ch, h); });
-  return { ucs, conteudos };
+  const dist = await distribuicaoDaTurma(turma, run);
+  ucs.forEach((u) => { u.chave = `${turma.curso_acronimo}-${u.numero}`; u.dias = dist.diasUc.get(u.id) || 0; });
+  conteudos.forEach((k) => { const u = ucs.find((x) => x.id === k.uc_id); k.uc_numero = u.numero; k.chave = `${u.chave}-${k.numero}`; k.fatias = dist.fatias.get(k.id) || []; k.previstas = k.fatias.length; });
+  return { ucs, conteudos, modo: dist.modo };
 }
 const seq = (grupo) => (g) => (grupo === 'Todos' ? g === 'Todos' : g === 'Todos' || g === grupo);
 
@@ -169,7 +177,8 @@ function resumo(aulas, ctx, turma) {
   const ativas = aulas.filter((a) => a.status !== 'Cancelada');
   const contar = (lista, filtro) => { // turma dividida: aulas de "Todos" + o maior dos grupos
     const f = lista.filter(filtro);
-    return f.filter((a) => a.grupo === 'Todos').length + Math.max(f.filter((a) => a.grupo === 'A').length, f.filter((a) => a.grupo === 'B').length);
+    const dias = (g) => new Set(f.filter((a) => a.grupo === g).map((a) => a.data)).size; // dia compartilhado por dois conteúdos conta uma vez em cada conteúdo
+    return dias('Todos') + Math.max(dias('A'), dias('B'));
   };
   const porConteudo = ctx.conteudos.map((k) => ({
     id: k.id, chave: k.chave, nome: k.nome, uc_id: k.uc_id, ch: k.ch, previstas: k.previstas,
@@ -514,29 +523,41 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
   await validarVinculos({ conteudo_id: null, docente_id: docente, sala_id: sala }, turma, req.u, run);
   const horas = b.horas ? Number(b.horas) : Number(turma.horas_dia);
   if (!(horas > 0 && horas <= 12)) throw new Erro('Horas inválidas.');
-  const existentes = await run('SELECT conteudo_id, grupo, data, status FROM aulas WHERE turma_id=?', [turma.id]);
+  const existentes = await run('SELECT a.conteudo_id, a.grupo, a.data, a.status, p.dia_uc, k.uc_id FROM aulas a LEFT JOIN plano_aulas p ON p.id=a.plano_aula_id LEFT JOIN conteudos k ON k.id=a.conteudo_id WHERE a.turma_id=?', [turma.id]);
   if (existentes.length >= MAX_POR_TURMA) throw new Erro(`Limite de ${MAX_POR_TURMA} aulas por turma.`);
   const bloq = await bloqueios(turma, b.data_inicio, L.somar(b.data_inicio, 1500), run);
   const ocupados = new Set(existentes.filter((x) => x.status !== 'Cancelada' && (x.grupo === grupo || x.grupo === 'Todos' || grupo === 'Todos')).map((x) => x.data));
-  const planoAulas = await run('SELECT id, conteudo_id, numero, docente_id, recursos FROM plano_aulas WHERE turma_id=?', [turma.id]);
+  const planoAulas = await run('SELECT id, conteudo_id, numero, docente_id, recursos, horas, dia_uc FROM plano_aulas WHERE turma_id=?', [turma.id]);
   const novas = [];
   let cursor = b.data_inicio;
+  // dia compartilhado: aulas do mesmo "dia da UC" caem na mesma data (o fim de um conteúdo e o começo do próximo)
+  const dataDoDia = new Map(existentes.filter((x) => x.status !== 'Cancelada' && x.dia_uc && seq(grupo)(x.grupo)).map((x) => [`${x.uc_id}:${x.dia_uc}`, x.data]));
   for (const cid of ids) {
     const k = ctx.conteudos.find((x) => x.id === cid);
     if (!k) throw new Erro('Conteúdo não pertence ao curso da turma.');
     const ja = existentes.filter((x) => x.conteudo_id === cid && x.status !== 'Cancelada' && seq(grupo)(x.grupo)).length;
-    const falta = b.quantidade && ids.length === 1 ? Number(b.quantidade) : k.previstas - ja;
+    const noPlano = planoAulas.filter((p) => p.conteudo_id === cid).length; // o Plano Coletivo da turma é quem define quantas aulas o conteúdo tem
+    const falta = b.quantidade && ids.length === 1 ? Number(b.quantidade) : (noPlano || k.previstas) - ja;
     if (!Number.isInteger(falta) || falta < 0 || falta > 200) throw new Erro('Quantidade de aulas inválida.');
     for (let i = 0; i < falta; i++) {
-      const dia = L.diasValidos(turma, cursor, 400, bloq, padrao, 1500).find((d) => !ocupados.has(d));
-      if (!dia) throw new Erro('Não há dias de aula suficientes no calendário para lançar tudo.');
-      ocupados.add(dia); cursor = L.somar(dia, 1);
       const pa = planoAulas.find((p) => p.conteudo_id === cid && p.numero === ja + i + 1);
-      novas.push({ data: dia, conteudo_id: cid, plano_aula_id: pa?.id || null, docente_id: docente || pa?.docente_id || null, recursos: pa?.recursos || null });
+      const fat = k.fatias[ja + i];
+      // o Plano Coletivo manda; sem plano, vale a distribuição calculada; plano antigo (sem dia_uc) = um dia inteiro cada
+      const diaUc = pa ? pa.dia_uc : (fat?.dia ?? null);
+      const horasAula = pa ? (pa.horas ?? null) : (fat ? horasGravar(fat, turma.horas_dia) : null);
+      const chave = diaUc ? `${k.uc_id}:${diaUc}` : null;
+      let dia = chave ? dataDoDia.get(chave) : null;
+      if (!dia) {
+        dia = L.diasValidos(turma, cursor, 400, bloq, padrao, 1500).find((d) => !ocupados.has(d));
+        if (!dia) throw new Erro('Não há dias de aula suficientes no calendário para lançar tudo.');
+        ocupados.add(dia); cursor = L.somar(dia, 1);
+        if (chave) dataDoDia.set(chave, dia);
+      }
+      novas.push({ data: dia, conteudo_id: cid, plano_aula_id: pa?.id || null, docente_id: docente || pa?.docente_id || null, recursos: pa?.recursos || null, horas: horasAula !== null && horasAula !== undefined ? Number(horasAula) : horas });
     }
   }
   if (novas.length + existentes.length > MAX_POR_TURMA) throw new Erro(`Limite de ${MAX_POR_TURMA} aulas por turma.`);
-  const base = { unidade_id: req.u.unidade_id, turma_id: turma.id, periodo: turma.periodo, grupo, tipo: 'Aula', modalidade, horas, sala_id: sala, status: 'Planejada', conta_dia: 1 };
+  const base = { unidade_id: req.u.unidade_id, turma_id: turma.id, periodo: turma.periodo, grupo, tipo: 'Aula', modalidade, sala_id: sala, status: 'Planejada', conta_dia: 1 };
   let avisos = [];
   if (simular) {
     const mapa = await conflitos(req.u.unidade_id, novas.map((n, i) => ({ ...base, ...n, id: undefined, _tmp: i })), run);
@@ -555,7 +576,7 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
   }
   const resumoAv = {};
   avisos.filter((x) => x.nivel !== 'info').forEach((x) => { resumoAv[x.tipo] = (resumoAv[x.tipo] || 0) + 1; });
-  return { simulado: simular, criadas: novas.length, primeira: novas[0]?.data || null, ultima: novas[novas.length - 1]?.data || null, datas: novas.map((n) => n.data), avisos: resumoAv };
+  return { simulado: simular, criadas: novas.length, dias: new Set(novas.map((n) => n.data)).size, horas: novas.reduce((z, n) => z + Number(n.horas), 0), primeira: novas[0]?.data || null, ultima: novas[novas.length - 1]?.data || null, datas: novas.map((n) => n.data), avisos: resumoAv };
 }
 router.post('/turmas/:id/aulas/lancar', async (req, res) => {
   exigir(req.u, 'aulas', 3);

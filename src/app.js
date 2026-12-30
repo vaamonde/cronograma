@@ -52,6 +52,7 @@ api.use(require('./rotas/listas').router);
 api.use(require('./rotas/parametros').router);
 api.use(require('./rotas/alunos').router);
 api.use(require('./rotas/aulas').router);
+api.use(require('./rotas/carga-turma').router);
 api.use(require('./rotas/relatorios').router);
 api.use(require('./rotas/comunicacao').router);
 api.use(require('./rotas/logs'));

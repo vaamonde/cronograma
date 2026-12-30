@@ -437,3 +437,11 @@ Itens "Novo" do checklist.
 - **Coordenador direto e Apoios** na ficha do docente (`coordenador_id`, `funcionario_apoios`); lista e ficha mostram coordenador, apoios, cursos e a equipe.
 - **Configurações** (`GET/PUT /api/parametros`, tabela `parametros`): horas por período, padrões de curso novo e janelas de alerta, por unidade, com padrão do sistema. Para criar um parâmetro novo, acrescente uma linha em `CATALOGO` (`src/lib/parametros.js`).
 
+## Versão 2.3.0 - Carga horária por horas, conferência da turma e cursos livres
+
+- **Distribuição por horas** (`src/lib/distribuicao.js`): com "Por UC" o plano e o lançamento deixam de arredondar cada conteúdo; as horas correm na UC, conteúdos dividem o dia e só o último dia fica parcial (100 h em 3,5 h = 29 dias). "Por conteúdo" continua como antes. `plano_aulas.horas` e `plano_aulas.dia_uc` guardam a fatia; aulas do mesmo dia da UC caem na mesma data.
+- **Conflitos**: duas aulas da mesma turma no dia só são conflito quando somam mais que as horas do dia.
+- **Conferir carga** (`GET /api/turmas/:id/carga`) e **corrigir** (`POST /api/turmas/:id/carga/corrigir`, `?simular=1`): refaz as aulas planejadas pela regra do curso; não mexe em UC com aula executada nem em turma A/B.
+- **Curso livre** (`cursos.livre`) e **reaproveitar UC** de outro curso (`POST /api/cursos/:id/ucs/reaproveitar`, copia conteúdos escolhidos e afinidades; `ucs.origem_uc_id`).
+- Novo padrão de arredondamento para cursos novos: Por UC (Configurações).
+

@@ -1497,6 +1497,85 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await doc('PUT', '/api/preferencias', { menu_layout: null })).s, 200);
       assert.strictEqual((await doc('GET', '/api/eu')).d.preferencias.menu_layout ?? null, null);
     });
+
+    await t.test('etapa 17: carga horária de 3,5 h (Por UC), dias compartilhados, conferência e correção', async () => {
+      const curso = { nome: 'Curso Carga', acronimo: 'car', tipo: 'Habilitação Técnica', versao: '1', situacao: 'Ativo', formato_oferta: 'Presencial', ch_total: 100, ch_presencial: 100, ch_ead: 0,
+        qtd_ucs: 1, qtd_pi: 0, qtd_saidas: 0, horas_dia_diurno: 4, horas_dia_noturno: 3.5, frequencia_minima: 75, arredondamento: 'Por UC', tolerancia_excesso: 3.5 };
+      const cr = await admin('POST', '/api/cursos', curso); assert.strictEqual(cr.s, 201, JSON.stringify(cr.d));
+      const uc = (await admin('POST', `/api/cursos/${cr.d.id}/ucs`, { numero: 1, tipo: 'Competência', ch: 100, nome: 'UC cem horas', correquisito: 'Nenhum' })).d.id;
+      const chs = [16.7, 16.7, 16.6, 16.7, 16.7, 16.6];
+      for (const [i, ch] of chs.entries()) assert.strictEqual((await admin('POST', `/api/ucs/${uc}/conteudos`, { nome: `Conteúdo ${i + 1}`, ch })).s, 201);
+      const nova = async (codigo, inicio) => { const r = await admin('POST', '/api/turmas', { codigo, codigo_oferta: codigo, curso_id: cr.d.id, periodo: 'Noite', data_inicio: inicio, situacao: 'Planejada', dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'], hora_entrada: '19:00', hora_saida: '22:30' }); assert.strictEqual(r.s, 201, JSON.stringify(r.d)); return r.d.id; };
+      const ordem = async () => (await qq('SELECT k.id FROM conteudos k WHERE k.uc_id=? ORDER BY k.numero', [uc])).map((x) => x.id);
+      const qq2 = qq;
+      // Turma A: plano e lançamento já pela regra do curso (100 h / 3,5 h = 29 dias, sem aula excedente)
+      const A = await nova('CAR-A', '2031-03-03');
+      const pg = await admin('POST', `/api/turmas/${A}/plano/gerar`, {});
+      assert.strictEqual(pg.s, 200);
+      const planoA = await qq2('SELECT horas, dia_uc FROM plano_aulas WHERE turma_id=?', [A]);
+      assert.strictEqual(new Set(planoA.map((x) => x.dia_uc)).size, 29);
+      const la = await admin('POST', `/api/turmas/${A}/aulas/lancar`, { data_inicio: '2031-03-03', conteudo_ids: await ordem() });
+      assert.strictEqual(la.s, 200, JSON.stringify(la.d));
+      assert.strictEqual(la.d.dias, 29); assert.strictEqual(la.d.horas, 100); assert.ok(la.d.criadas > 29);
+      const ca = (await admin('GET', `/api/turmas/${A}/carga`)).d;
+      assert.strictEqual(ca.ucs[0].situacao, 'Ok', JSON.stringify(ca.ucs[0]));
+      assert.strictEqual(ca.ucs[0].dias_lancados, 29); assert.strictEqual(ca.ucs[0].horas_lancadas, 100);
+      assert.ok(ca.ucs[0].conteudos.every((c) => c.situacao === 'Ok'));
+      // dia compartilhado não é conflito; excedeu as horas do dia, é
+      const agA = (await admin('GET', `/api/turmas/${A}/aulas`)).d;
+      assert.strictEqual(agA.aulas.filter((a) => a.conflitos.some((c) => c.tipo === 'turma')).length, 0);
+      assert.strictEqual(agA.resumo.avisos.filter((x) => /previstas/.test(x.texto)).length, 0, JSON.stringify(agA.resumo.avisos));
+      const extra = await admin('POST', `/api/turmas/${A}/aulas`, { data: la.d.primeira, conteudo_id: (await ordem())[0], horas: 3.5, tipo: 'Aula' });
+      if (extra.s === 201) assert.ok((await admin('GET', `/api/turmas/${A}/aulas`)).d.aulas.some((a) => a.conflitos.some((c) => c.tipo === 'turma')));
+      // Turma B: lançamento antigo (um conteúdo por dia inteiro) = 30 dias e 105 h
+      const B = await nova('CAR-B', '2031-03-03');
+      let n = 0;
+      for (const id of await ordem()) for (let i = 1; i <= 5; i++) { await um('INSERT INTO plano_aulas (turma_id, conteudo_id, numero) VALUES (?,?,?)', [B, id, i]); n++; }
+      const lb = await admin('POST', `/api/turmas/${B}/aulas/lancar`, { data_inicio: '2031-03-03', conteudo_ids: await ordem(), quantidade: undefined });
+      assert.strictEqual(lb.s, 200, JSON.stringify(lb.d)); assert.strictEqual(lb.d.dias, 30);
+      const cb = (await admin('GET', `/api/turmas/${B}/carga`)).d;
+      assert.strictEqual(cb.ucs[0].situacao, 'Excedente'); assert.strictEqual(cb.ucs[0].corrigivel, true);
+      assert.strictEqual((await doc('POST', `/api/turmas/${B}/carga/corrigir`, {})).s, 403);
+      const sim = await admin('POST', `/api/turmas/${B}/carga/corrigir?simular=1`, {});
+      assert.strictEqual(sim.s, 200, JSON.stringify(sim.d)); assert.strictEqual(sim.d.simulado, true);
+      assert.strictEqual(sim.d.depois.dias_lancados, 29); assert.strictEqual(sim.d.depois.horas_lancadas, 100);
+      assert.strictEqual((await admin('GET', `/api/turmas/${B}/carga`)).d.ucs[0].situacao, 'Excedente'); // simulação não grava
+      const rb = await admin('POST', `/api/turmas/${B}/carga/corrigir`, {});
+      assert.strictEqual(rb.s, 200, JSON.stringify(rb.d));
+      const cb2 = (await admin('GET', `/api/turmas/${B}/carga`)).d;
+      assert.strictEqual(cb2.ucs[0].situacao, 'Ok', JSON.stringify(cb2.ucs[0])); assert.strictEqual(cb2.ucs[0].dias_lancados, 29);
+      assert.strictEqual((await admin('POST', `/api/turmas/${B}/carga/corrigir`, {})).s, 400); // nada mais a corrigir
+      // aula executada trava a UC (não é refeita automaticamente)
+      const C = await nova('CAR-C', '2031-03-03');
+      await um('INSERT INTO plano_aulas (turma_id, conteudo_id, numero) SELECT ?, id, 1 FROM conteudos WHERE uc_id=?', [C, uc]);
+      await admin('POST', `/api/turmas/${C}/aulas/lancar`, { data_inicio: '2031-03-03', conteudo_ids: await ordem() });
+      await um("UPDATE aulas SET status='Executada' WHERE turma_id=? ORDER BY data LIMIT 1", [C]);
+      const cc = (await admin('GET', `/api/turmas/${C}/carga`)).d;
+      assert.strictEqual(cc.ucs[0].corrigivel, false);
+      assert.strictEqual((await admin('POST', `/api/turmas/${C}/carga/corrigir`, {})).s, 400);
+      // previsão de dias do curso (listagem de turmas) usa a mesma regra
+      const lt = (await admin('GET', '/api/turmas')).d.find((x) => x.id === A);
+      assert.strictEqual(lt.dias_previstos, 29, JSON.stringify(Object.keys(lt)));
+    });
+
+    await t.test('etapa 17: curso livre e reaproveitamento de UC de outro curso', async () => {
+      const car = (await admin('GET', '/api/cursos')).d.find((c) => c.acronimo === 'CAR');
+      const estr = (await admin('GET', `/api/cursos/${car.id}/estrutura`)).d;
+      const ucOrigem = estr.ucs[0].id; const ks = estr.conteudos.filter((k) => k.uc_id === ucOrigem);
+      const livre = { nome: 'Fibra Livre', acronimo: 'fl', tipo: 'Curso Livre', versao: '1', situacao: 'Ativo', formato_oferta: 'Presencial', livre: true, ch_total: 33.4, ch_presencial: 33.4, ch_ead: 0,
+        horas_dia_diurno: 4, horas_dia_noturno: 3.5, frequencia_minima: 75, arredondamento: 'Por UC', tolerancia_excesso: 3.5, qtd_pi: 2, qtd_saidas: 3 };
+      const cl = await admin('POST', '/api/cursos', livre); assert.strictEqual(cl.s, 201, JSON.stringify(cl.d));
+      assert.strictEqual((await admin('POST', `/api/cursos/${cl.d.id}/ucs/reaproveitar`, { uc_id: 999999 })).s, 404);
+      assert.strictEqual((await admin('POST', `/api/cursos/${cl.d.id}/ucs/reaproveitar`, { uc_id: ucOrigem, conteudo_ids: [999999] })).s, 400);
+      const r = await admin('POST', `/api/cursos/${cl.d.id}/ucs/reaproveitar`, { uc_id: ucOrigem, conteudo_ids: [ks[0].id, ks[1].id] });
+      assert.strictEqual(r.s, 201, JSON.stringify(r.d)); assert.strictEqual(r.d.conteudos, 2); assert.strictEqual(r.d.ch, 33.4); assert.strictEqual(r.d.origem, 'CAR-1');
+      assert.strictEqual((await admin('POST', `/api/cursos/${cl.d.id}/ucs/reaproveitar`, { uc_id: ucOrigem, numero: 1 })).s, 409);
+      assert.strictEqual((await doc('POST', `/api/cursos/${cl.d.id}/ucs/reaproveitar`, { uc_id: ucOrigem })).s, 403);
+      const e2 = (await admin('GET', `/api/cursos/${cl.d.id}/estrutura`)).d;
+      assert.strictEqual(e2.ucs[0].origem_chave, 'CAR-1'); assert.strictEqual(e2.conteudos.length, 2);
+      assert.ok(!e2.avisos.some((a) => /Projeto|saída|indicador/i.test(a.texto)), JSON.stringify(e2.avisos)); // livre: sem cobrança de PI, saídas e indicadores
+      assert.strictEqual((await admin('GET', `/api/cursos/${car.id}/estrutura`)).d.conteudos.length, 6); // origem intacta
+    });
   } finally {
     srv.close();
     await pool.end();

@@ -5,6 +5,7 @@ import { campos, ler } from './form.js';
 import { ctx, pode } from './telas.js';
 import { abrirChamada } from './chamada.js';
 import { ajusteLote } from './turma-assistente.js';
+import { conferirCarga } from './carga-turma.js';
 
 const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
@@ -93,7 +94,7 @@ async function telaTurma(id) {
       ondragstart: (e) => { e.dataTransfer.setData('text/plain', String(a.id)); e.dataTransfer.effectAllowed = 'move'; },
     },
     h('div', { class: 'd-flex justify-content-between gap-1' }, h('strong', {}, rotulo), a.numero && a.previstas ? h('span', {}, `${a.numero}/${a.previstas}`) : null),
-    h('div', { class: 'chip-det' }, [a.grupo !== 'Todos' ? `Grupo ${a.grupo}` : '', a.modalidade === 'EAD' ? 'EAD' : a.sala_acronimo, a.docente_nome?.split(' ')[0]].filter(Boolean).join(' · ')),
+    h('div', { class: 'chip-det' }, [Number(a.horas) !== Number(turma().horas_dia) ? `${String(Number(a.horas)).replace('.', ',')}h` : '', a.grupo !== 'Todos' ? `Grupo ${a.grupo}` : '', a.modalidade === 'EAD' ? 'EAD' : a.sala_acronimo, a.docente_nome?.split(' ')[0]].filter(Boolean).join(' · ')),
     a.marco ? h('span', { class: 'badge text-bg-dark me-1' }, a.marco) : null,
     nivel >= 2 ? icone('exclamation-triangle-fill') : null);
     return el;
@@ -396,6 +397,7 @@ async function telaTurma(id) {
             h('button', { class: 'btn btn-outline-primary', onclick: formRemanejar }, icone('arrow-left-right'), ' Remanejar'),
             h('button', { class: 'btn btn-outline-success', onclick: formFechar }, icone('check2-all'), ' Fechar período'),
             h('button', { class: 'btn btn-outline-primary', onclick: ajustar }, icone('calendar-check'), ' Ajustar ao calendário'),
+            h('button', { class: 'btn btn-outline-primary', onclick: () => conferirCarga(t, atualizar, { edita: true }) }, icone('clipboard-data'), ' Carga horária'),
             h('button', { class: 'btn btn-outline-secondary', onclick: () => formAula(null, { tipo: 'Palestra Informativa', data: t.data_inicio, titulo: 'Palestra Informativa do Início do Curso', conta_dia: 0 }) }, icone('megaphone'), ' Palestra'),
             h('button', { class: 'btn btn-outline-secondary', onclick: () => formAula(null) }, icone('plus-lg'), ' Aula / dia')] : null,
           h('a', { class: 'btn btn-outline-secondary', href: '#/aulas/agenda' }, icone('calendar-week'), ' Agenda'))),

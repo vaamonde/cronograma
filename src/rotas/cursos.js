@@ -77,7 +77,7 @@ router.delete('/cursos/:id', async (req, res) => {
 // ---------- estrutura completa + conferências ----------
 async function estrutura(curso, run = q) {
   const saidas = await run('SELECT * FROM saidas_intermediarias WHERE curso_id=? ORDER BY ordem', [curso.id]);
-  const ucs = await run('SELECT * FROM ucs WHERE curso_id=? ORDER BY numero', [curso.id]);
+  const ucs = await run(`SELECT u.*, (SELECT CONCAT(c2.acronimo, '-', u2.numero) FROM ucs u2 JOIN cursos c2 ON c2.id=u2.curso_id WHERE u2.id=u.origem_uc_id) origem_chave FROM ucs u WHERE u.curso_id=? ORDER BY u.numero`, [curso.id]);
   const conteudos = await run(`SELECT x.* FROM conteudos x JOIN ucs p ON p.id=x.uc_id WHERE p.curso_id=? ORDER BY x.uc_id, x.numero`, [curso.id]);
   const cob = new Map((await run('SELECT a.conteudo_id, COUNT(*) n FROM afinidades a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? GROUP BY a.conteudo_id', [curso.id])).map((x) => [x.conteudo_id, x.n]));
   for (const k of conteudos) k.cobertura = cob.get(k.id) ?? 0;
@@ -96,9 +96,10 @@ async function estrutura(curso, run = q) {
     if (k.situacao === 'Incompleto') add('danger', `${nome}: conteúdos somam ${k.soma_conteudos}h, abaixo das ${uc.ch}h do PC.`);
     if (k.situacao === 'Excedente') add('warning', `${nome}: conteúdos somam ${k.soma_conteudos}h, acima das ${uc.ch}h do PC.`);
     const tol = Number(curso.tolerancia_excesso);
-    if (k.excesso_noturno > tol) add('warning', `${nome}: no turno da noite sobram ${k.excesso_noturno}h além do PC (tolerância ${tol}h).`);
-    if (k.excesso_diurno > tol) add('warning', `${nome}: no turno diurno sobram ${k.excesso_diurno}h além do PC (tolerância ${tol}h).`);
-    if (uc.qtd_indicadores !== null && uc.indicadores_cadastrados !== uc.qtd_indicadores) {
+    // Por UC as horas são exatas (o último dia fica parcial); a tolerância só vale para o arredondamento Por conteúdo
+    if (curso.arredondamento === 'Por conteúdo' && k.excesso_noturno > tol) add('warning', `${nome}: no turno da noite sobram ${k.excesso_noturno}h além do PC (tolerância ${tol}h).`);
+    if (curso.arredondamento === 'Por conteúdo' && k.excesso_diurno > tol) add('warning', `${nome}: no turno diurno sobram ${k.excesso_diurno}h além do PC (tolerância ${tol}h).`);
+    if (!curso.livre && uc.qtd_indicadores !== null && uc.indicadores_cadastrados !== uc.qtd_indicadores) {
       add('info', `${nome}: ${uc.indicadores_cadastrados} indicador(es) cadastrado(s) de ${uc.qtd_indicadores} previsto(s).`);
     }
   }
@@ -109,15 +110,15 @@ async function estrutura(curso, run = q) {
   if (ucs.length && eadUcs !== Number(curso.ch_ead)) add('warning', `EAD nas UCs soma ${eadUcs}h; o curso prevê ${curso.ch_ead}h.`);
   const pis = ucs.filter((x) => x.tipo === 'Projeto Integrador').length;
   if (curso.qtd_ucs !== null && ucs.length !== curso.qtd_ucs) add('info', `${ucs.length} UC(s) cadastrada(s) de ${curso.qtd_ucs} prevista(s).`);
-  if (curso.qtd_pi !== null && pis !== curso.qtd_pi) add('info', `${pis} Projeto(s) Integrador(es) de ${curso.qtd_pi} previsto(s).`);
-  if (curso.qtd_saidas !== null && saidas.length !== curso.qtd_saidas) add('info', `${saidas.length} saída(s) intermediária(s) de ${curso.qtd_saidas} prevista(s).`);
+  if (!curso.livre && curso.qtd_pi !== null && pis !== curso.qtd_pi) add('info', `${pis} Projeto(s) Integrador(es) de ${curso.qtd_pi} previsto(s).`);
+  if (!curso.livre && curso.qtd_saidas !== null && saidas.length !== curso.qtd_saidas) add('info', `${saidas.length} saída(s) intermediária(s) de ${curso.qtd_saidas} prevista(s).`);
   for (const s of saidas) {
     s.ucs = ucs.filter((x) => x.saida_id === s.id).map((x) => x.numero);
     s.ch_ucs = soma(ucs.filter((x) => x.saida_id === s.id), (x) => x.ch);
     if (s.ch_prevista !== null && s.ucs.length && s.ch_ucs !== Number(s.ch_prevista)) {
       add('warning', `Saída ${s.ordem}: UCs somam ${s.ch_ucs}h; o PC prevê ${s.ch_prevista}h.`);
     }
-    if (!s.ucs.length) add('info', `Saída ${s.ordem} (${s.nome}) ainda não tem UCs associadas.`);
+    if (!curso.livre && !s.ucs.length) add('info', `Saída ${s.ordem} (${s.nome}) ainda não tem UCs associadas.`);
   }
   const semApto = conteudos.filter((k) => k.cobertura === 0).length;
   if (semApto) add('info', `${semApto} conteúdo(s) sem nenhum docente com afinidade (veja Afinidades).`);
@@ -188,6 +189,37 @@ router.post('/cursos/:id/ucs', async (req, res) => {
   const r = await q('INSERT INTO ucs SET ?', [{ ...await prepararUc(req.body, c.id), curso_id: c.id }]);
   await auditar(req, 'incluir', 'ucs', r.insertId);
   res.status(201).json({ id: r.insertId });
+});
+
+// Reaproveitar uma UC de outro curso (ex.: curso livre que usa módulos de um curso técnico): copia a UC, os conteúdos escolhidos e as afinidades dos docentes
+router.post('/cursos/:id/ucs/reaproveitar', async (req, res) => {
+  exigir(req.u, 'ucs', 2);
+  const destino = await cursoDe(req.params.id, req.u);
+  const origem = (await q('SELECT u.*, c.acronimo curso_acronimo FROM ucs u JOIN cursos c ON c.id=u.curso_id WHERE u.id=? AND c.unidade_id=?', [Number(req.body?.uc_id) || 0, req.u.unidade_id]))[0];
+  if (!origem) throw new Erro('UC de origem não encontrada nesta unidade.', 404);
+  const todos = await q('SELECT * FROM conteudos WHERE uc_id=? ORDER BY numero', [origem.id]);
+  const pedidos = Array.isArray(req.body?.conteudo_ids) ? req.body.conteudo_ids.map(Number).filter(Boolean) : [];
+  const escolhidos = pedidos.length ? todos.filter((k) => pedidos.includes(k.id)) : todos;
+  if (pedidos.length && escolhidos.length !== new Set(pedidos).size) throw new Erro('Conteúdo não pertence à UC de origem.');
+  const completa = escolhidos.length === todos.length;
+  const ch = escolhidos.length ? escolhidos.reduce((s, k) => s + dec(k.ch), 0) / 10 : Number(origem.ch);
+  const numero = Number(req.body?.numero) > 0 ? Number(req.body.numero) : ((await um('SELECT COALESCE(MAX(numero),0)+1 n FROM ucs WHERE curso_id=?', [destino.id])).n);
+  const nome = String(req.body?.nome || '').trim().slice(0, 400) || origem.nome;
+  if ((await um('SELECT id FROM ucs WHERE curso_id=? AND numero=?', [destino.id, numero]))) throw new Erro(`O curso já tem a UC ${numero}. Informe outro número.`, 409);
+  const novaId = await transacao(async (tq) => {
+    const r = await tq('INSERT INTO ucs SET ?', [{ curso_id: destino.id, numero, nome, tipo: 'Competência', ch, ch_ead: completa ? origem.ch_ead : 0, correquisito: '', qtd_indicadores: null,
+      controla_frequencia: origem.controla_frequencia, origem_uc_id: origem.id, perfil_docente: origem.perfil_docente, apresentacao: origem.apresentacao, habilidades: origem.habilidades,
+      atitudes: origem.atitudes, bibliografia_basica: origem.bibliografia_basica, bibliografia_complementar: origem.bibliografia_complementar }]);
+    let n = 0, afin = 0;
+    for (const k of escolhidos) {
+      const c = await tq('INSERT INTO conteudos SET ?', [{ uc_id: r.insertId, numero: ++n, nome: k.nome, ch: k.ch, docente_id: k.docente_id, descricao: k.descricao, observacoes: k.observacoes }]);
+      const a = await tq('INSERT INTO afinidades (funcionario_id, conteudo_id, nivel) SELECT funcionario_id, ?, nivel FROM afinidades WHERE conteudo_id=?', [c.insertId, k.id]);
+      afin += a.affectedRows;
+    }
+    return { id: r.insertId, conteudos: n, afinidades: afin };
+  });
+  await auditar(req, 'reaproveitar', 'ucs', novaId.id);
+  res.status(201).json({ ...novaId, ch, origem: `${origem.curso_acronimo}-${origem.numero}` });
 });
 router.put('/ucs/:id', async (req, res) => {
   exigir(req.u, 'ucs', 2);

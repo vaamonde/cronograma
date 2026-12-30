@@ -68,7 +68,7 @@ async function listaCursos() {
 }
 
 const SECOES_CURSO = [
-  ['Identificação', ['nome', 'acronimo', 'versao', 'tipo', 'situacao', 'formato_oferta'], true],
+  ['Identificação', ['nome', 'acronimo', 'versao', 'tipo', 'situacao', 'formato_oferta', 'livre'], true],
   ['Carga horária e estrutura', ['ch_total', 'ch_presencial', 'ch_ead', 'qtd_ucs', 'qtd_pi', 'qtd_saidas'], true],
   ['Regras de cálculo (dias, faltas e arredondamento)', ['horas_dia_diurno', 'horas_dia_noturno', 'frequencia_minima', 'arredondamento', 'tolerancia_excesso'], true],
   ['Dados do Plano de Curso', ['numero_plano', 'ficha_tecnica', 'cbo', 'area_negocio', 'subarea', 'eixo', 'resolucao', 'vigencia_inicio', 'escolaridade_minima', 'estagio', 'curso_experimental'], false],
@@ -131,7 +131,7 @@ function importacao() {
 async function curso(id, aba) {
   const d = await api(`/cursos/${id}/estrutura`);
   const c = d.curso;
-  const abas = [['ucs', 'UCs', 'ucs'], ['saidas', 'Saídas intermediárias', 'cursos'], ['conteudos', 'Conteúdos / competências', 'conteudos'], ['indicadores', 'Indicadores', 'indicadores'], ['projetos', 'Projeto Integrador', 'projetos']].filter((a) => pode(a[2]));
+  const abas = [['ucs', 'UCs', 'ucs'], ['saidas', 'Saídas intermediárias', 'cursos'], ['conteudos', 'Conteúdos / competências', 'conteudos'], ['indicadores', 'Indicadores', 'indicadores'], ['projetos', 'Projeto Integrador', 'projetos']].filter((a) => !(c.livre && ['saidas', 'indicadores', 'projetos'].includes(a[0]))).filter((a) => pode(a[2]));
   const corpo = { ucs: () => abaUcs(d), saidas: () => abaSaidas(d), conteudos: () => abaConteudos(d), indicadores: () => abaIndicadores(d), projetos: () => abaProjetos(d) }[aba] || (() => abaUcs(d));
   const unidades = ctx.eu.usuario.todas_unidades ? await api('/publico/unidades') : [];
   const copiar = () => {
@@ -197,7 +197,7 @@ function calculoAoVivo(form, c) {
 }
 function formUc(d, uc) {
   const c = d.curso;
-  const defs = ent('ucs').campos.map((x) => (x.nome === 'saida_id'
+  const defs = ent('ucs').campos.filter((x) => !(c.livre && ['saida_id', 'correquisito', 'qtd_indicadores', 'habilidades', 'atitudes'].includes(x.nome))).map((x) => (x.nome === 'saida_id'
     ? { ...x, tipo: 'enum', opcoes: [{ valor: '', texto: 'Nenhuma' }, ...d.saidas.map((s) => ({ valor: s.id, texto: `${s.ordem} - ${s.nome}` }))] } : x));
   const proximo = (d.ucs.at(-1)?.numero ?? 0) + 1;
   const form = editor({ titulo: uc ? `Editar UC ${uc.numero}` : 'Nova unidade curricular', defs, valores: uc || { numero: proximo },
@@ -207,19 +207,69 @@ function formUc(d, uc) {
   t.addEventListener('change', () => { form.elements.controla_frequencia.checked = t.value !== 'Projeto Integrador' && t.value !== 'Palestra/Evento'; });
   return form;
 }
+function reaproveitarUc(d) {
+  const corpo = h('div', { class: 'text-muted' }, 'Carregando cursos...');
+  const m = modal('Reaproveitar UC de outro curso', corpo, { largo: true });
+  tentar(async () => {
+    const cursos = (await api('/cursos')).filter((x) => x.id !== d.curso.id);
+    if (!cursos.length) { corpo.textContent = 'Não há outros cursos cadastrados nesta unidade.'; return; }
+    const selCurso = h('select', { class: 'form-select', 'aria-label': 'Curso de origem' }, h('option', { value: '' }, 'Escolha o curso de origem'), cursos.map((x) => h('option', { value: x.id }, `${x.acronimo} - ${x.nome}`)));
+    const area = h('div', { class: 'mt-3' });
+    const erro = h('div', { class: 'alert alert-danger d-none', role: 'alert' });
+    selCurso.addEventListener('change', tentar(async () => {
+      area.replaceChildren();
+      if (!selCurso.value) return;
+      const o = await api(`/cursos/${selCurso.value}/estrutura`);
+      if (!o.ucs.length) { area.textContent = 'Este curso ainda não tem UCs.'; return; }
+      const selUc = h('select', { class: 'form-select', 'aria-label': 'UC de origem' }, h('option', { value: '' }, 'Escolha a UC'), o.ucs.map((u) => h('option', { value: u.id }, `${u.calculo.chave} - ${u.nome.slice(0, 90)} (${fmt(u.ch)}h)`)));
+      const lista = h('div', { class: 'mt-2' });
+      const numero = h('input', { type: 'number', class: 'form-control', min: 0, max: 999, value: (d.ucs.at(-1)?.numero ?? 0) + 1, 'aria-label': 'Nº da UC neste curso' });
+      const nome = h('input', { class: 'form-control', maxlength: 400, placeholder: 'Mesmo nome da UC de origem', 'aria-label': 'Nome neste curso' });
+      selUc.addEventListener('change', () => {
+        lista.replaceChildren();
+        const u = o.ucs.find((x) => x.id === Number(selUc.value));
+        if (!u) return;
+        const ks = o.conteudos.filter((k) => k.uc_id === u.id);
+        lista.append(h('div', { class: 'small text-muted mb-1' }, 'Marque os conteúdos que o curso vai usar (a carga horária da UC nova é a soma deles):'),
+          ...(ks.length ? ks.map((k) => h('div', { class: 'form-check' }, h('input', { type: 'checkbox', class: 'form-check-input', id: `ru${k.id}`, value: k.id, checked: true, 'data-k': '1' }), h('label', { class: 'form-check-label', for: `ru${k.id}` }, `${k.numero}. ${k.nome} (${fmt(k.ch)}h)`)))
+            : [h('div', { class: 'text-muted' }, 'A UC não tem conteúdos: será copiada só com a carga horária.')]));
+      });
+      area.append(h('div', { class: 'row g-2' }, h('div', { class: 'col-md-8' }, selUc), h('div', { class: 'col-md-4' }, h('label', { class: 'small' }, 'Nº da UC neste curso', numero)),
+        h('div', { class: 'col-12' }, h('label', { class: 'small w-100' }, 'Nome neste curso (opcional)', nome))), lista, erro,
+      h('div', { class: 'text-end mt-3' }, h('button', { class: 'btn btn-primary', onclick: async () => {
+        erro.classList.add('d-none');
+        try {
+          if (!selUc.value) throw new Error('Escolha a UC de origem.');
+          const ids = [...lista.querySelectorAll('input[data-k]:checked')].map((i) => Number(i.value));
+          if (lista.querySelector('input[data-k]') && !ids.length) throw new Error('Marque ao menos um conteúdo.');
+          const r = await api(`/cursos/${d.curso.id}/ucs/reaproveitar`, { method: 'POST', body: { uc_id: Number(selUc.value), conteudo_ids: ids, numero: Number(numero.value), nome: nome.value } });
+          aviso(`UC copiada de ${r.origem}: ${r.conteudos} conteúdo(s) e ${r.afinidades} afinidade(s) de docentes.`); m.hide(); recarregar();
+        } catch (e) { erro.textContent = e.message; erro.classList.remove('d-none'); }
+      } }, icone('copy'), ' Copiar UC para este curso')));
+    }));
+    corpo.replaceChildren(h('p', { class: 'small text-muted' }, 'Copia a UC e os conteúdos escolhidos (com as afinidades dos docentes) para este curso. O curso de origem não muda. Ajuste o nº, o nome e a carga horária depois, se precisar.'), selCurso, area);
+  })();
+}
 function abaUcs(d) {
-  const cab = ['Chave', 'UC', 'CH', 'Dias (manhã-tarde / noite)', 'Pode faltar', 'Correquisito', 'Saída', 'Indic.', 'Conteúdos'];
+  const livre = Boolean(d.curso.livre);
+  const cab = livre ? ['Chave', livre ? 'Módulo / UC' : 'UC', 'CH', 'Dias (manhã-tarde / noite)', 'Pode faltar', 'Conteúdos'] : ['Chave', 'UC', 'CH', 'Dias (manhã-tarde / noite)', 'Pode faltar', 'Correquisito', 'Saída', 'Indic.', 'Conteúdos'];
   const saida = (id) => d.saidas.find((s) => s.id === id)?.ordem ?? '';
   return h('div', {},
-    pode('ucs', 2) ? h('button', { class: 'btn btn-primary mb-3', onclick: () => formUc(d, null) }, icone('plus-lg'), ' Nova UC') : null,
-    h('p', { class: 'small text-muted' }, `Dias = carga horária ÷ horas por dia, arredondado para cima. "Pode faltar" usa ${100 - d.curso.frequencia_minima}% da carga (MEC): acima disso o aluno reprova por falta na UC.`),
-    tabela(cab, d.ucs.map((u) => linha(cab, [u.calculo.chave,
-      h('div', {}, u.nome, u.tipo !== 'Competência' ? h('div', { class: 'small text-muted' }, u.tipo) : null),
-      `${fmt(u.ch)}h${u.ch_ead ? ` (${fmt(u.ch_ead)}h EAD)` : ''}`,
-      `${u.calculo.dias_diurno} / ${u.calculo.dias_noturno}`,
-      u.calculo.limite_falta_h === null ? 'Só menção' : `${fmt(u.calculo.limite_falta_h)}h (${u.calculo.limite_falta_dias_diurno} / ${u.calculo.limite_falta_dias_noturno} dias)`,
-      u.correquisito_texto, saida(u.saida_id), `${u.indicadores_cadastrados}${u.qtd_indicadores === null ? '' : `/${u.qtd_indicadores}`}`,
-      selo(u.calculo.situacao, COR[u.calculo.situacao])], () => formUc(d, u))), 'Nenhuma UC cadastrada.'));
+    h('div', { class: 'd-flex flex-wrap gap-2 mb-3' },
+      pode('ucs', 2) ? h('button', { class: 'btn btn-primary', onclick: () => formUc(d, null) }, icone('plus-lg'), livre ? ' Novo módulo / UC' : ' Nova UC') : null,
+      pode('ucs', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: () => reaproveitarUc(d) }, icone('copy'), ' Reaproveitar UC de outro curso') : null),
+    h('p', { class: 'small text-muted' }, d.curso.arredondamento === 'Por conteúdo'
+      ? `Dias = cada conteúdo ÷ horas por dia, arredondado para cima. "Pode faltar" usa ${100 - d.curso.frequencia_minima}% da carga (MEC): acima disso o aluno reprova por falta na UC.`
+      : `Dias = carga horária da UC ÷ horas por dia, arredondado para cima; as horas correm de um conteúdo para o outro e só o último dia fica parcial. "Pode faltar" usa ${100 - d.curso.frequencia_minima}% da carga (MEC): acima disso o aluno reprova por falta na UC.`),
+    tabela(cab, d.ucs.map((u) => {
+      const comuns = [u.calculo.chave,
+        h('div', {}, u.nome, u.tipo !== 'Competência' ? h('div', { class: 'small text-muted' }, u.tipo) : null, u.origem_chave ? h('div', { class: 'small text-muted' }, `Reaproveitada de ${u.origem_chave}`) : null),
+        `${fmt(u.ch)}h${u.ch_ead ? ` (${fmt(u.ch_ead)}h EAD)` : ''}`,
+        `${u.calculo.dias_diurno} / ${u.calculo.dias_noturno}`,
+        u.calculo.limite_falta_h === null ? 'Só menção' : `${fmt(u.calculo.limite_falta_h)}h (${u.calculo.limite_falta_dias_diurno} / ${u.calculo.limite_falta_dias_noturno} dias)`];
+      const fim = selo(u.calculo.situacao, COR[u.calculo.situacao]);
+      return linha(cab, livre ? [...comuns, fim] : [...comuns, u.correquisito_texto, saida(u.saida_id), `${u.indicadores_cadastrados}${u.qtd_indicadores === null ? '' : `/${u.qtd_indicadores}`}`, fim], () => formUc(d, u));
+    }), 'Nenhuma UC cadastrada.'));
 }
 
 // ---------- Conteúdos / competências ----------

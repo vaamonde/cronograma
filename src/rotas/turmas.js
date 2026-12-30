@@ -4,6 +4,8 @@ const { q, um, transacao } = require('../db');
 const { exigir, auditar } = require('../auth');
 const { Erro, validar, dataValida } = require('../lib/validacao');
 const { diasPara } = require('../lib/carga');
+const { distribuicaoDaTurma } = require('../lib/plano-turma');
+const { horasGravar, distribuirUc } = require('../lib/distribuicao');
 const { previsaoTermino } = require('../lib/calendario');
 const E = require('../entidades');
 const { resolver } = require('../lib/listas');
@@ -34,19 +36,20 @@ async function prepararTurma(corpo, u) {
   d.horas_dia ??= Number(d.periodo === 'Noite' ? curso.horas_dia_noturno : curso.horas_dia_diurno);
   return d;
 }
-// Dias de aula que o curso pede para a turma (mesma regra do Plano Coletivo: conteúdo ÷ horas por dia, para cima)
+// Dias de aula que o curso pede para a turma (mesma regra do Plano Coletivo: respeita Por UC / Por conteúdo)
 async function diasPrevistos(turmas) {
   const cursos = [...new Set(turmas.map((t) => t.curso_id))];
   if (!cursos.length) return new Map();
-  const ucs = await q('SELECT id, curso_id, ch, ch_ead FROM ucs WHERE curso_id IN (?)', [cursos]);
-  const conts = await q('SELECT uc_id, ch FROM conteudos WHERE uc_id IN (SELECT id FROM ucs WHERE curso_id IN (?))', [cursos]);
+  const modos = new Map((await q('SELECT id, arredondamento FROM cursos WHERE id IN (?)', [cursos])).map((c) => [c.id, c.arredondamento === 'Por conteúdo' ? 'Por conteúdo' : 'Por UC']));
+  const ucs = await q('SELECT id, curso_id, numero, ch, ch_ead FROM ucs WHERE curso_id IN (?)', [cursos]);
+  const conts = await q('SELECT id, uc_id, numero, ch FROM conteudos WHERE uc_id IN (SELECT id FROM ucs WHERE curso_id IN (?))', [cursos]);
   return new Map(turmas.map((t) => {
     const h = Number(t.horas_dia);
     const meus = ucs.filter((u) => u.curso_id === t.curso_id);
     let total = 0;
     for (const u of meus) {
       const ks = conts.filter((k) => k.uc_id === u.id);
-      total += ks.length ? ks.reduce((x, k) => x + diasPara(k.ch, h), 0) : diasPara(Math.max(0, Number(u.ch) - Number(u.ch_ead || 0)), h);
+      total += ks.length ? distribuirUc(ks.sort((x, y) => x.numero - y.numero), h, modos.get(t.curso_id)).dias : diasPara(Math.max(0, Number(u.ch) - Number(u.ch_ead || 0)), h);
     }
     if (!total && t.ch_presencial) total = diasPara(Number(t.ch_presencial), h);
     return [t.id, total];
@@ -117,6 +120,7 @@ async function plano(turma, run = q) {
     JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=?`, [curso.id])).map((a) => [`${a.funcionario_id}-${a.conteudo_id}`, a.nivel]));
   const nomeDoc = new Map(docentes.map((d) => [d.id, d.nome]));
   const h = Number(turma.horas_dia);
+  const dist = await distribuicaoDaTurma(turma, run);
   const avisos = [];
   const vazias = [];
   for (const uc of ucs) {
@@ -125,7 +129,8 @@ async function plano(turma, run = q) {
     let total = 0;
     for (const k of uc.conteudos) {
       k.chave = `${uc.chave}-${k.numero}`;
-      k.previstas = diasPara(k.ch, h);
+      k.fatias = dist.fatias.get(k.id) || [];
+      k.previstas = k.fatias.length;
       k.aulas = aulas.filter((a) => a.conteudo_id === k.id);
       total += k.aulas.length;
       k.docentes = [...new Set(k.aulas.map((a) => a.docente_id).filter(Boolean))];
@@ -134,15 +139,16 @@ async function plano(turma, run = q) {
       k.executadas = k.aulas.filter((a) => a.executada).length;
       k.afinidades = k.docentes.map((d) => ({ docente_id: d, nome: nomeDoc.get(d) || '?', nivel: afin.get(`${d}-${k.id}`) || 0 }));
       for (const f of k.afinidades.filter((x) => x.nivel === 0)) avisos.push({ nivel: 'warning', texto: `${k.chave}: ${f.nome} não tem afinidade registrada com este conteúdo.` });
-      if (k.aulas.length && k.aulas.length !== k.previstas) avisos.push({ nivel: 'danger', texto: `${k.chave}: ${k.aulas.length} aula(s) lançada(s); a carga de ${k.ch}h pede ${k.previstas} aula(s) de ${h}h.` });
+      if (k.aulas.length && k.aulas.length !== k.previstas) avisos.push({ nivel: 'danger', texto: `${k.chave}: ${k.aulas.length} aula(s) lançada(s); a carga de ${k.ch}h pede ${k.previstas} aula(s) (${dist.modo === 'Por UC' ? 'horas corridas na UC, aulas de ' : 'aulas de '}${h}h). Use \"Conferir carga horária\" para corrigir.` });
       if (k.sem_docente) avisos.push({ nivel: 'info', texto: `${k.chave}: ${k.sem_docente} aula(s) sem docente.` });
     }
-    uc.aulas_total = total; uc.horas_total = total * h;
+    uc.aulas_total = total;
+    uc.horas_total = uc.conteudos.reduce((z, k) => z + k.aulas.reduce((y, a) => y + Number(a.horas ?? h), 0), 0);
     if (total && uc.horas_total < uc.ch) avisos.push({ nivel: 'danger', texto: `${uc.chave}: as aulas somam ${uc.horas_total}h, abaixo das ${uc.ch}h da UC.` });
     if (!uc.conteudos.length && uc.tipo === 'Competência') vazias.push(uc.chave);
   }
   if (vazias.length) avisos.push({ nivel: 'info', texto: `Sem conteúdos cadastrados (nada a planejar): ${vazias.join(', ')}.` });
-  return { turma, curso, ucs, docentes, avisos };
+  return { turma, curso, ucs, docentes, avisos, modo: dist.modo };
 }
 router.get('/turmas/:id/plano', async (req, res) => {
   exigir(req.u, 'planos');
@@ -153,12 +159,12 @@ router.get('/turmas/:id/plano', async (req, res) => {
 async function gerarPlano(t, lista, tx = null) {
   let criadas = 0;
   const trabalho = async (tq) => {
+    const dist = await distribuicaoDaTurma(t, tq); // respeita a regra do curso (Por UC / Por conteúdo) e as horas da turma
     for (const k of lista) {
-      const n = diasPara(k.ch, Number(t.horas_dia));
       const ja = new Set((await tq('SELECT numero FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [t.id, k.id])).map((x) => x.numero));
-      for (let i = 1; i <= n; i++) {
-        if (ja.has(i)) continue;
-        await tq('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, docente_id) VALUES (?,?,?,?)', [t.id, k.id, i, k.docente_id]);
+      for (const f of dist.fatias.get(k.id) || []) {
+        if (ja.has(f.numero)) continue;
+        await tq('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, horas, dia_uc, docente_id) VALUES (?,?,?,?,?,?)', [t.id, k.id, f.numero, horasGravar(f, t.horas_dia), f.dia, k.docente_id]);
         criadas++;
       }
     }

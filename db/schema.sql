@@ -182,6 +182,7 @@ CREATE TABLE IF NOT EXISTS cursos (
   frequencia_minima INT NOT NULL DEFAULT 75,
   arredondamento VARCHAR(20) NOT NULL DEFAULT 'Por conteúdo',
   tolerancia_excesso DECIMAL(4,1) NOT NULL DEFAULT 3.5,
+  livre TINYINT(1) NOT NULL DEFAULT 0,          -- curso livre: sem saídas intermediárias, Projeto Integrador e indicadores
   escolaridade_minima VARCHAR(160), estagio VARCHAR(20),
   requisitos_acesso TEXT, perfil_profissional TEXT, perfil_docente TEXT, instalacoes TEXT, observacoes TEXT,
   UNIQUE (unidade_id, acronimo, versao),
@@ -213,6 +214,7 @@ CREATE TABLE IF NOT EXISTS ucs (
   correquisito VARCHAR(100) NOT NULL DEFAULT '',
   qtd_indicadores INT,
   controla_frequencia TINYINT(1) NOT NULL DEFAULT 1,
+  origem_uc_id INT NULL,                        -- UC reaproveitada de outro curso (referência, sem vínculo de exclusão)
   perfil_docente TEXT, apresentacao TEXT, habilidades TEXT, atitudes TEXT,
   bibliografia_basica TEXT, bibliografia_complementar TEXT, observacoes TEXT,
   UNIQUE (curso_id, numero),
@@ -273,6 +275,8 @@ CREATE TABLE IF NOT EXISTS plano_aulas (
   turma_id INT NOT NULL,
   conteudo_id INT NOT NULL,
   numero INT NOT NULL,
+  horas DECIMAL(3,1) NULL,                      -- aula parcial (dia compartilhado ou último dia da UC); NULL = aula inteira da turma
+  dia_uc INT NULL,                              -- dia dentro da UC: aulas com o mesmo número caem na mesma data
   docente_id INT NULL,
   planejada TEXT, executada TEXT,
   recursos VARCHAR(500), observacoes VARCHAR(1000),
