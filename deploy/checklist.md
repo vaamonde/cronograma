@@ -65,6 +65,7 @@
 
 ### ENSINO
 
+**BSERVAÇÃO:** TODAS AS TURMAS, PLANO COLETIVO, AULAS, AGENDA, ALUNOS FORAM EXCLUIDOS PARA TESTAR NOVAMENTE, ANALISAR O BACKUP DO SQL ANTES.
 11) Cursos e UCs;
 - OBSERVAÇÃO: Importação PO/PC (JSON) funcinou utilizando o Claude para gerar o JSON, foi importando o PO/PC do Técnico em Informática.
 - BUG: Depois de importar o PO/PC via JSON a tela ainda fica, melhor fechar após a importação.
