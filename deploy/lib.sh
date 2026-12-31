@@ -133,14 +133,27 @@ saude() {
   done
 }
 
+# Chave que cifra a senha do SMTP. O serviço não grava na pasta do código, então ela precisa estar no .env
+# (que entra cifrado no backup). Se já existir um .chave-segredos, o conteúdo é aproveitado e nada muda.
+garantir_chave_segredos() {
+  [ -f "$ARQ_ENV" ] && [ -z "$(env_ler CHAVE_SEGREDOS)" ] || return 0
+  local chave=""
+  [ ! -s "$RAIZ/.chave-segredos" ] || chave="$(tr -d '[:space:]' < "$RAIZ/.chave-segredos")"
+  [ "${#chave}" -ge 32 ] || chave="$("$NODE" -p 'require("crypto").randomBytes(32).toString("hex")')"
+  [ -z "$(tail -c 1 "$ARQ_ENV")" ] || echo >> "$ARQ_ENV"
+  printf 'CHAVE_SEGREDOS=%s\n' "$chave" >> "$ARQ_ENV"
+}
+
 # Código pertence ao root (o serviço só lê); .env legível pelo serviço; uploads gravável por ele
 ajustar_permissoes() {
   local up; up="$(pasta_uploads)"; validar_pasta_uploads "$up"
   id cronograma >/dev/null 2>&1 || useradd --system --home /opt/cronograma --shell /usr/sbin/nologin cronograma
   mkdir -p "$up"
+  garantir_chave_segredos
   find "$RAIZ" -path "$up" -prune -o -exec chown -h root:root {} +
   find "$RAIZ" \( -path "$up" -o -path "$RAIZ/.env*" -o -path "$RAIZ/.git" \) -prune -o ! -type l -exec chmod u=rwX,go=rX {} +
   if [ -f "$RAIZ/.env" ]; then chown root:cronograma "$RAIZ/.env"; chmod 640 "$RAIZ/.env"; fi
+  if [ -f "$RAIZ/.chave-segredos" ]; then chown root:cronograma "$RAIZ/.chave-segredos"; chmod 640 "$RAIZ/.chave-segredos"; fi
   chown -R cronograma:cronograma "$up"; chmod 750 "$up"
 }
 

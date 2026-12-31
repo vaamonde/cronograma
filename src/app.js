@@ -6,6 +6,9 @@ const acesso = require('./rotas/acesso');
 
 const app = express();
 app.disable('x-powered-by');
+// Nginx no mesmo servidor: usa o IP real do visitante (X-Forwarded-For) no bloqueio de tentativas e nos logs.
+// Só vale quando a conexão vem do próprio servidor; acesso direto pela rede não consegue forjar o IP.
+app.set('trust proxy', 'loopback');
 app.use((req, res, next) => {
   res.set({
     'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",

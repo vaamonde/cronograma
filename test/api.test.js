@@ -2294,6 +2294,15 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const lin = rel.d.secoes[0].linhas.find((l) => l[0] === 'Parafuso E27');
       assert.ok(lin && lin[5].includes('5,00'));
     });
+    await t.test('atrás do proxy local: o bloqueio de tentativas vale por visitante, não para todos', async () => {
+      const tentar = (ip) => cliente()('POST', '/api/publico/entrar', { usuario: 'alguem', senha: 'errada', unidade_id: 0 }, { 'X-Forwarded-For': ip });
+      for (let i = 0; i < 5; i++) assert.strictEqual((await tentar('198.51.100.7')).s, 401);
+      assert.strictEqual((await tentar('198.51.100.7')).s, 429);
+      assert.strictEqual((await tentar('203.0.113.9')).s, 401); // outro visitante continua podendo tentar
+    });
+    await t.test('assistente de turma sem código: sugere o próximo em vez de dar erro interno', async () => {
+      assert.notStrictEqual((await admin('POST', '/api/turmas/assistente?simular=1', { curso_id: (await admin('GET', '/api/cursos')).d[0]?.id, periodo: 'Manhã', data_inicio: '2031-02-03', dias_semana: 'Segunda,Terça,Quarta,Quinta,Sexta' })).s, 500);
+    });
   } finally {
     srv.close();
     await pool.end();

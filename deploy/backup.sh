@@ -79,7 +79,7 @@ set -e
 ler "$TMP/uploads.tar.gz" | tar -tz >/dev/null
 
 gravar "$TMP/config.env" < "$ARQ_ENV"
-EXCLUIR=(--exclude=./node_modules --exclude='./.env*' --exclude=./uploads --exclude=./.git)
+EXCLUIR=(--exclude=./node_modules --exclude='./.env*' --exclude=./.chave-segredos --exclude=./uploads --exclude=./.git)
 case "$UPLOADS/" in "$RAIZ"/*) EXCLUIR+=(--exclude="./${UPLOADS#"$RAIZ"/}") ;; esac
 tar -czf "$TMP/codigo.tar.gz" "${EXCLUIR[@]}" -C "$RAIZ" .
 

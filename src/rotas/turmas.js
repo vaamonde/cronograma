@@ -367,7 +367,7 @@ router.get('/turmas/assistente/sugestao', async (req, res) => {
 });
 router.post('/turmas/assistente', async (req, res) => {
   exigir(req.u, 'turmas', 2);
-  const o = req.body || {};
+  let o = req.body || {};
   await exigirMontagem(req, o);
   const simular = req.query.simular === '1';
   const curso = (await q('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [Number(o.curso_id) || 0, req.u.unidade_id]))[0];
