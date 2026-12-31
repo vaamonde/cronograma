@@ -254,8 +254,27 @@ async function candidatosReservas(un) {
   return out;
 }
 
+// Projetos: etapas atrasadas (para o orientador/líder), serviços do Lab Maker a analisar ou com entrega próxima (coordenação)
+async function candidatosProjetos(un) {
+  const out = [];
+  const add = (c) => out.push({ rota: 'projetos', docente_id: null, ...c });
+  const hoje = hojeLocal();
+  const atr = await q(`SELECT p.id, p.titulo, COALESCE(p.orientador_id, p.lider_id) resp, COUNT(*) n, MIN(e.fim) desde FROM projeto_etapas e JOIN projetos p ON p.id=e.projeto_id
+    WHERE p.unidade_id=? AND p.status IN ('Aprovado','Em andamento') AND e.status<>'Concluída' AND e.fim IS NOT NULL AND e.fim<? GROUP BY p.id, p.titulo, p.orientador_id, p.lider_id`, [un, hoje]);
+  atr.forEach((x) => add({ chave: `projeto-etapa:${x.id}`, modulo: x.resp ? 'projetos-resp' : 'projetos', docente_id: x.resp, tipo: 'projeto', nivel: 'warning',
+    titulo: 'Projeto com etapa atrasada', texto: `${x.titulo}: ${plural(Number(x.n), 'etapa passou', 'etapas passaram')} do prazo (a mais antiga venceu em ${br(x.desde)}).` }));
+  const ana = await um("SELECT COUNT(*) n FROM projetos WHERE unidade_id=? AND tipo='Serviço Lab Maker' AND status='Proposta' AND COALESCE(viabilidade,'A analisar')='A analisar'", [un]);
+  if (Number(ana.n)) add({ chave: 'projeto-viabilidade', modulo: 'projetos', tipo: 'projeto', nivel: 'info', titulo: 'Serviços do Lab Maker para analisar',
+    texto: `${plural(Number(ana.n), 'solicitação aguarda', 'solicitações aguardam')} a análise de viabilidade.` });
+  const ent = await q(`SELECT id, titulo, entrega_prevista FROM projetos WHERE unidade_id=? AND tipo='Serviço Lab Maker' AND status IN ('Aprovado','Em andamento') AND entrega_prevista IS NOT NULL
+    AND entrega_prevista<=DATE_ADD(?, INTERVAL 7 DAY)`, [un, hoje]);
+  ent.forEach((x) => add({ chave: `projeto-entrega:${x.id}`, modulo: 'projetos', tipo: 'projeto', nivel: x.entrega_prevista < hoje ? 'danger' : 'warning',
+    titulo: x.entrega_prevista < hoje ? 'Serviço do Lab Maker com entrega atrasada' : 'Serviço do Lab Maker com entrega próxima', texto: `${x.titulo}: entrega prevista para ${br(x.entrega_prevista)}.` }));
+  return out;
+}
+
 async function gerar(unidadeId, conflitos) {
-  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId)];
+  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId), ...await candidatosProjetos(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
   for (const c of lista) {
     const ex = atuais.get(c.chave);

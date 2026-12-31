@@ -889,3 +889,125 @@ CREATE TABLE IF NOT EXISTS aluno_ocorrencias (
   FOREIGN KEY (aluno_id) REFERENCES alunos(id) ON DELETE CASCADE,
   FOREIGN KEY (registrado_por) REFERENCES funcionarios(id) ON DELETE SET NULL
 );
+
+-- Projetos: Projeto Integrador por turma, serviços/projetos externos do Lab Maker e projetos internos (entidade única)
+CREATE TABLE IF NOT EXISTS projeto_ideias (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  docente_id INT NULL,
+  titulo VARCHAR(200) NOT NULL,
+  descricao TEXT,
+  tecnologias VARCHAR(300),
+  curso_id INT NULL,
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (unidade_id, ativo),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE SET NULL,
+  FOREIGN KEY (curso_id) REFERENCES cursos(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS projetos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  tipo VARCHAR(30) NOT NULL,                       -- Projeto Integrador | Serviço Lab Maker | Interno
+  titulo VARCHAR(200) NOT NULL,
+  resumo TEXT, tecnologias VARCHAR(300),
+  status VARCHAR(20) NOT NULL DEFAULT 'Proposta',  -- Proposta | Aprovado | Em andamento | Pausado | Concluído | Cancelado
+  turma_id INT NULL, uc_id INT NULL, ideia_id INT NULL,
+  modalidade VARCHAR(12) NULL,                     -- Individual | Grupo (PI)
+  orientador_id INT NULL, lider_id INT NULL,
+  data_inicio DATE NULL, data_fim DATE NULL,
+  percentual TINYINT NOT NULL DEFAULT 0,
+  solicitante VARCHAR(160), solicitante_contato VARCHAR(160), parceiro_id INT NULL,
+  escopo TEXT, viabilidade VARCHAR(20) NULL,       -- A analisar | Viável | Inviável
+  viabilidade_obs VARCHAR(500),
+  entrega_prevista DATE NULL, entregue_em DATE NULL,
+  aceite_nome VARCHAR(160), aceite_em DATE NULL, aceite_obs VARCHAR(500),
+  outros_custos DECIMAL(12,2) NOT NULL DEFAULT 0,
+  reserva_id INT NULL,
+  criado_por INT NULL,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX (unidade_id, tipo, status), INDEX (turma_id),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE SET NULL,
+  FOREIGN KEY (uc_id) REFERENCES ucs(id) ON DELETE SET NULL,
+  FOREIGN KEY (ideia_id) REFERENCES projeto_ideias(id) ON DELETE SET NULL,
+  FOREIGN KEY (orientador_id) REFERENCES funcionarios(id) ON DELETE SET NULL,
+  FOREIGN KEY (lider_id) REFERENCES funcionarios(id) ON DELETE SET NULL,
+  FOREIGN KEY (parceiro_id) REFERENCES parceiros(id) ON DELETE SET NULL,
+  FOREIGN KEY (reserva_id) REFERENCES reservas(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS projeto_etapas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  projeto_id INT NOT NULL,
+  ordem INT NOT NULL DEFAULT 1,
+  nome VARCHAR(160) NOT NULL,
+  inicio DATE NULL, fim DATE NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'Pendente',  -- Pendente | Em andamento | Concluída
+  percentual TINYINT NOT NULL DEFAULT 0,
+  responsavel_id INT NULL,
+  observacoes VARCHAR(500),
+  INDEX (projeto_id, ordem),
+  FOREIGN KEY (projeto_id) REFERENCES projetos(id) ON DELETE CASCADE,
+  FOREIGN KEY (responsavel_id) REFERENCES funcionarios(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS projeto_membros (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  projeto_id INT NOT NULL,
+  aluno_id INT NULL, funcionario_id INT NULL,
+  papel VARCHAR(30) NOT NULL DEFAULT 'Membro',     -- Líder | Membro | Orientador | Professor | Apoio
+  horas_alocadas DECIMAL(6,1) NULL,
+  UNIQUE (projeto_id, aluno_id), UNIQUE (projeto_id, funcionario_id),
+  FOREIGN KEY (projeto_id) REFERENCES projetos(id) ON DELETE CASCADE,
+  FOREIGN KEY (aluno_id) REFERENCES alunos(id) ON DELETE CASCADE,
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS projeto_orientacoes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  projeto_id INT NOT NULL,
+  data DATE NOT NULL,
+  descricao TEXT NOT NULL,
+  percentual TINYINT NULL,
+  registrado_por INT NULL,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (projeto_id, data),
+  FOREIGN KEY (projeto_id) REFERENCES projetos(id) ON DELETE CASCADE,
+  FOREIGN KEY (registrado_por) REFERENCES funcionarios(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS projeto_horas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  projeto_id INT NOT NULL,
+  funcionario_id INT NOT NULL,
+  data DATE NOT NULL,
+  horas DECIMAL(4,1) NOT NULL,
+  descricao VARCHAR(200),
+  registrado_por INT NULL,
+  INDEX (projeto_id), INDEX (funcionario_id, data),
+  FOREIGN KEY (projeto_id) REFERENCES projetos(id) ON DELETE CASCADE,
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS projeto_materiais (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  projeto_id INT NOT NULL,
+  material_id INT NOT NULL, local_id INT NOT NULL,
+  quantidade DECIMAL(12,2) NOT NULL,
+  mov_id BIGINT NULL, estornado TINYINT(1) NOT NULL DEFAULT 0,
+  registrado_por INT NULL,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (projeto_id),
+  FOREIGN KEY (projeto_id) REFERENCES projetos(id) ON DELETE CASCADE,
+  FOREIGN KEY (material_id) REFERENCES materiais(id) ON DELETE CASCADE,
+  FOREIGN KEY (local_id) REFERENCES locais_estoque(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS projeto_arquivos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  projeto_id INT NOT NULL,
+  arquivo VARCHAR(80) NOT NULL,
+  nome_original VARCHAR(160) NOT NULL,
+  tamanho INT NOT NULL,
+  enviado_por INT NULL,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (projeto_id),
+  FOREIGN KEY (projeto_id) REFERENCES projetos(id) ON DELETE CASCADE
+);

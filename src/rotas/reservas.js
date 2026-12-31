@@ -174,20 +174,25 @@ router.get('/reservas/:id', async (req, res) => {
 });
 
 // ---------- pedido ----------
-router.post('/reservas', async (req, res) => {
-  exigir(req.u, 'reservas', 2);
-  const { d, sala, equip } = await dadosReserva(req.body || {}, req.u);
+// Cria o pedido (usado pela tela de Reservas e pela apresentação de projetos)
+async function criarReserva(u, corpo, extra = {}) {
+  const { d, sala, equip } = await dadosReserva(corpo || {}, u);
   if (d.data < hojeLocal()) throw new Erro('Não é possível pedir uma data que já passou.');
   const status = sala.responsavel_id ? 'Solicitada' : 'Aguardando visto';
   const id = await transacao(async (tq) => {
-    const r = await tq('INSERT INTO reservas SET ?', [{ ...d, unidade_id: req.u.unidade_id, solicitante_id: req.u.id, status }]);
+    const r = await tq('INSERT INTO reservas SET ?', [{ ...d, ...extra, unidade_id: u.unidade_id, solicitante_id: u.id, status }]);
     if (equip.length) await tq('INSERT INTO reserva_equipamentos VALUES ?', [equip.map((e) => [r.insertId, e])]);
-    await hist(tq, r.insertId, 'solicitar', req.u.id, status === 'Solicitada' ? null : 'Espaço sem responsável: segue direto para o visto da coordenação');
+    await hist(tq, r.insertId, 'solicitar', u.id, status === 'Solicitada' ? null : 'Espaço sem responsável: segue direto para o visto da coordenação');
     return r.insertId;
   });
-  await auditar(req, 'incluir', 'reservas', id);
-  const r = await reservaDe(id, req.u);
-  res.status(201).json({ id, status, avisos: await conflitosReserva(req.u.unidade_id, r, sala, equip) });
+  const r = await reservaDe(id, u);
+  return { id, status, avisos: await conflitosReserva(u.unidade_id, r, sala, equip) };
+}
+router.post('/reservas', async (req, res) => {
+  exigir(req.u, 'reservas', 2);
+  const r = await criarReserva(req.u, req.body);
+  await auditar(req, 'incluir', 'reservas', r.id);
+  res.status(201).json(r);
 });
 
 router.put('/reservas/:id', async (req, res) => {
@@ -251,4 +256,4 @@ router.post('/reservas/:id/decisao', async (req, res) => {
   res.json({ ok: true, status: (await reservaDe(r.id, req.u)).status });
 });
 
-module.exports = { router, conflitosReserva, STATUS };
+module.exports = { router, conflitosReserva, criarReserva, STATUS };

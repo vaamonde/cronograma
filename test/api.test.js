@@ -1780,6 +1780,109 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       await admin('POST', '/api/sessao/ativa', {});
       assert.strictEqual((await qq("SELECT COUNT(*) n FROM logs WHERE rota='/api/sessao/ativa'"))[0].n, 0);
     });
+    await t.test('etapa 20: projetos (PI, Lab Maker), Gantt, materiais, horas no 70/30 e acervo', async () => {
+      await um('UPDATE funcionarios SET ativo=1, bloqueado=0 WHERE id IN (?, ?)', [docenteId, coordId]);
+      assert.strictEqual((await doc('GET', '/api/gestao-projetos')).s, 200);
+      const curso = { nome: 'Curso Projeto', acronimo: 'cpj', tipo: 'Curso Livre', versao: '1', situacao: 'Ativo', formato_oferta: 'Presencial', livre: true, ch_total: 8, ch_presencial: 8, ch_ead: 0, carga_estagio: 0,
+        horas_dia_diurno: 4, horas_dia_noturno: 3.5, frequencia_minima: 75, arredondamento: 'Por UC', tolerancia_excesso: 3.5 };
+      const cr = await admin('POST', '/api/cursos', curso); assert.strictEqual(cr.s, 201, JSON.stringify(cr.d));
+      const tr = await admin('POST', '/api/turmas', { codigo: 'CPJ01', codigo_oferta: 'CPJ01', curso_id: cr.d.id, periodo: 'Manhã', data_inicio: '2032-03-01', situacao: 'Em andamento',
+        dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'], hora_entrada: '08:00', hora_saida: '12:00' });
+      assert.strictEqual(tr.s, 201, JSON.stringify(tr.d)); const T = tr.d.id;
+      await qq("INSERT INTO alunos (unidade_id, turma_id, nome, situacao) VALUES (?,?,'Aluno PJ1','Ativo'), (?,?,'Aluno PJ2','Ativo')", [tit, T, tit, T]);
+      const [A1, A2] = (await qq("SELECT id FROM alunos WHERE turma_id=? ORDER BY nome", [T])).map((x) => x.id);
+      // banco de ideias
+      const ide = await doc('POST', '/api/gestao-projetos/ideias', { titulo: 'Estação meteorológica', tecnologias: 'Arduino, MQTT' }); assert.strictEqual(ide.s, 201, JSON.stringify(ide.d));
+      assert.strictEqual((await doc('POST', '/api/gestao-projetos/ideias', { titulo: '' })).s, 400);
+      assert.strictEqual((await coord('GET', '/api/gestao-projetos/ideias')).d.length, 1);
+      // PI individual: precisa de turma; escolhe ideia; etapas padrão
+      assert.strictEqual((await doc('POST', '/api/gestao-projetos', { tipo: 'Projeto Integrador', titulo: 'Sem turma' })).s, 400);
+      assert.strictEqual((await doc('POST', '/api/gestao-projetos', { tipo: 'Inventado', titulo: 'X' })).s, 400);
+      const pi = await doc('POST', '/api/gestao-projetos', { tipo: 'Projeto Integrador', titulo: 'Estação do PI', turma_id: T, ideia_id: ide.d.id, modalidade: 'Individual', orientador_id: docenteId, tecnologias: 'Arduino', resumo: 'Resumo do PI', data_inicio: '2032-03-01', data_fim: '2032-06-30' });
+      assert.strictEqual(pi.s, 201, JSON.stringify(pi.d)); const P = pi.d.id;
+      let det = (await doc('GET', `/api/gestao-projetos/${P}`)).d;
+      assert.deepStrictEqual(det.etapas.map((e) => e.nome), ['Proposta', 'Planejamento', 'Execução', 'Apresentação']);
+      assert.strictEqual(det.ideia.id, ide.d.id); assert.ok(det.pode_editar);
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${P}/membros`, { aluno_id: A1, papel: 'Líder' })).s, 201);
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${P}/membros`, { aluno_id: A2 })).s, 409); // individual
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${P}/membros`, { aluno_id: A1 })).s, 409); // duplicado
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${P}/membros`, {})).s, 400);
+      assert.strictEqual((await doc('PUT', `/api/gestao-projetos/${P}`, { titulo: 'Estação do PI', turma_id: T, modalidade: 'Grupo', data_inicio: '2032-07-01', data_fim: '2032-06-30' })).s, 400);
+      { const r = await doc('PUT', `/api/gestao-projetos/${P}`, { titulo: 'Estação do PI', turma_id: T, modalidade: 'Grupo', orientador_id: docenteId, status: 'Em andamento' }); assert.strictEqual(r.s, 200, JSON.stringify(r.d)); }
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${P}/membros`, { aluno_id: A2 })).s, 201);
+      // etapas: datas, status e % do projeto
+      const et = det.etapas;
+      const e1 = await doc('PUT', `/api/gestao-projetos/${P}/etapas/${et[0].id}`, { nome: 'Proposta', inicio: '2032-03-01', fim: '2032-03-15', status: 'Concluída' }); assert.strictEqual(e1.s, 200, JSON.stringify(e1.d));
+      assert.strictEqual((await doc('PUT', `/api/gestao-projetos/${P}/etapas/${et[1].id}`, { nome: 'Planejamento', inicio: '2032-03-20', fim: '2032-03-10' })).s, 400);
+      assert.strictEqual((await doc('PUT', `/api/gestao-projetos/${P}/etapas/${et[1].id}`, { nome: 'Planejamento', inicio: '2032-03-16', fim: '2032-03-31', status: 'Em andamento', percentual: 50 })).s, 200);
+      det = (await doc('GET', `/api/gestao-projetos/${P}`)).d; assert.strictEqual(det.percentual, Math.round((100 + 50 + 0 + 0) / 4));
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${P}/etapas/${et[1].id}/mover`, { direcao: 'subir' })).s, 200);
+      assert.strictEqual((await doc('GET', `/api/gestao-projetos/${P}`)).d.etapas[0].nome, 'Planejamento');
+      // orientação com evolução
+      const or = await doc('POST', `/api/gestao-projetos/${P}/orientacoes`, { descricao: 'Definimos o sensor', percentual: 40, data: '2032-03-20' }); assert.strictEqual(or.s, 201);
+      assert.strictEqual((await doc('GET', `/api/gestao-projetos/${P}`)).d.percentual, 40);
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${P}/orientacoes`, { descricao: '' })).s, 400);
+      // anexo: só PDF/imagem
+      const pdf = Buffer.from('%PDF-1.4\n% teste de anexo do projeto\n%%EOF\n');
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${P}/arquivos?nome=Relatorio.pdf`, pdf, { 'Content-Type': 'application/pdf' })).s, 201);
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${P}/arquivos?nome=Falso.pdf`, Buffer.from('MZ nao e pdf nem imagem....'), { 'Content-Type': 'application/pdf' })).s, 400);
+      assert.strictEqual((await doc('GET', `/api/gestao-projetos/${P}`)).d.arquivos.length, 1);
+      // acervo só lista concluídos e só o resumo
+      assert.strictEqual((await doc('GET', '/api/gestao-projetos/acervo')).d.length, 0);
+      assert.strictEqual((await doc('PUT', `/api/gestao-projetos/${P}`, { titulo: 'Estação do PI', turma_id: T, modalidade: 'Grupo', orientador_id: docenteId, status: 'Concluído', resumo: 'Resumo final do PI', tecnologias: 'Arduino' })).s, 200);
+      const ac = (await coord('GET', '/api/gestao-projetos/acervo?q=arduino')).d; assert.strictEqual(ac.length, 1); assert.strictEqual(ac[0].curso, 'Curso Projeto');
+      assert.ok(!('escopo' in ac[0]) && !('solicitante' in ac[0]));
+      assert.strictEqual((await coord('GET', `/api/gestao-projetos/acervo?curso_id=${cr.d.id}&ano=2031`)).d.length, 0);
+      // serviço do Lab Maker
+      assert.strictEqual((await doc('POST', '/api/gestao-projetos', { tipo: 'Serviço Lab Maker', titulo: 'Peça para a Empresa X' })).s, 400); // sem solicitante
+      const sv = await coord('POST', '/api/gestao-projetos', { tipo: 'Serviço Lab Maker', titulo: 'Peça para a Empresa X', solicitante: 'Empresa X', escopo: '10 peças em PLA', lider_id: docenteId, data_inicio: '2032-04-01', data_fim: '2032-04-30', entrega_prevista: '2032-04-28' });
+      assert.strictEqual(sv.s, 201, JSON.stringify(sv.d)); const S = sv.d.id;
+      assert.strictEqual((await coord('GET', `/api/gestao-projetos/${S}`)).d.viabilidade, 'A analisar');
+      assert.strictEqual((await coord('PUT', `/api/gestao-projetos/${S}`, { titulo: 'Peça para a Empresa X', solicitante: 'Empresa X', viabilidade: 'Inviável', status: 'Aprovado' })).s, 409);
+      assert.strictEqual((await coord('PUT', `/api/gestao-projetos/${S}`, { titulo: 'Peça para a Empresa X', solicitante: 'Empresa X', viabilidade: 'Viável', status: 'Em andamento', lider_id: docenteId, data_inicio: '2032-04-01', data_fim: '2032-04-30', entrega_prevista: '2032-04-28', outros_custos: '50,50' })).s, 200);
+      assert.strictEqual((await coord('PUT', `/api/gestao-projetos/${S}`, { titulo: 'Peça para a Empresa X', solicitante: 'Empresa X', status: 'Concluído' })).s, 409); // sem aceite
+      // material baixado do estoque (e devolução)
+      await qq("INSERT INTO materiais (unidade_id, nome, categoria, unidade_medida) VALUES (?,'Filamento PLA','Impressão 3D','kg')", [tit]);
+      await qq("INSERT INTO locais_estoque (unidade_id, nome, tipo, acesso) VALUES (?,'Lab Maker teste','Laboratório','Livre')", [tit]);
+      const mat = (await qq("SELECT id FROM materiais WHERE unidade_id=? AND nome='Filamento PLA'", [tit]))[0].id, loc = (await qq("SELECT id FROM locais_estoque WHERE unidade_id=? AND nome='Lab Maker teste'", [tit]))[0].id;
+      assert.strictEqual((await admin('POST', '/api/estoque/movimentos', { tipo: 'Entrada', material_id: mat, local_id: loc, quantidade: 5 })).s, 201);
+      assert.strictEqual((await coord('POST', `/api/gestao-projetos/${S}/materiais`, { material_id: mat, local_id: loc, quantidade: 9 })).s, 409); // saldo insuficiente
+      const mb = await coord('POST', `/api/gestao-projetos/${S}/materiais`, { material_id: mat, local_id: loc, quantidade: 2 }); assert.strictEqual(mb.s, 201, JSON.stringify(mb.d));
+      const saldo = async () => Number((await qq('SELECT quantidade FROM estoque_saldo WHERE material_id=? AND local_id=?', [mat, loc]))[0].quantidade);
+      assert.strictEqual(await saldo(), 3);
+      assert.strictEqual((await coord('DELETE', `/api/gestao-projetos/${S}`)).s, 409); // material baixado: devolver antes
+      assert.strictEqual((await coord('POST', `/api/gestao-projetos/${S}/materiais/${mb.d.id}/devolver`)).s, 200);
+      assert.strictEqual(await saldo(), 5);
+      assert.strictEqual((await coord('POST', `/api/gestao-projetos/${S}/materiais/${mb.d.id}/devolver`)).s, 409);
+      await coord('POST', `/api/gestao-projetos/${S}/materiais`, { material_id: mat, local_id: loc, quantidade: 1 });
+      // horas dos professores entram no 70/30 (aviso de sobrecarga)
+      assert.strictEqual((await doc('POST', `/api/gestao-projetos/${S}/horas`, { horas: 0 })).s, 400);
+      const hr = await coord('POST', `/api/gestao-projetos/${S}/horas`, { funcionario_id: docenteId, horas: 3.5, data: '2032-04-05', descricao: 'Modelagem' }); assert.strictEqual(hr.s, 201, JSON.stringify(hr.d));
+      const { carga } = require('../src/lib/carga-docente');
+      const c = (await carga(tit, { semanas: 1, docenteId, desde: '2032-04-05' }))[0];
+      assert.strictEqual(c.semanas[0].proj_h, 3.5); assert.ok(c.semanas[0].aulas_h >= 3.5);
+      await qq('UPDATE funcionarios SET ch_semanal=4 WHERE id=?', [docenteId]);
+      const hr2 = await coord('POST', `/api/gestao-projetos/${S}/horas`, { funcionario_id: docenteId, horas: 3, data: '2032-04-06' }); assert.ok(/100%/.test(hr2.d.aviso || ''), JSON.stringify(hr2.d));
+      // termo de aceite, conclusão e relatório de horas e custo
+      assert.strictEqual((await coord('POST', `/api/gestao-projetos/${S}/aceite`, {})).s, 400);
+      assert.strictEqual((await coord('POST', `/api/gestao-projetos/${S}/aceite`, { aceite_nome: 'Fulano da Empresa X', aceite_em: '2032-04-28' })).s, 200);
+      assert.strictEqual((await coord('PUT', `/api/gestao-projetos/${S}`, { titulo: 'Peça para a Empresa X', solicitante: 'Empresa X', status: 'Concluído', outros_custos: '50,50' })).s, 200);
+      await qq("INSERT INTO parametros (unidade_id, chave, valor) VALUES (?,'projeto_valor_hora','40') ON DUPLICATE KEY UPDATE valor='40'", [tit]);
+      const rel = (await coord('GET', `/api/gestao-projetos/${S}/relatorio`)).d;
+      assert.strictEqual(rel.total_horas, 6.5); assert.strictEqual(rel.custo_horas, 260); assert.strictEqual(rel.custo_total, 310.5);
+      assert.strictEqual(rel.materiais[0].quantidade, 1);
+      // permissões: docente só altera os seus
+      const alheio = await coord('POST', '/api/gestao-projetos', { tipo: 'Interno', titulo: 'Projeto da coordenação' }); assert.strictEqual(alheio.s, 201);
+      assert.strictEqual((await doc('PUT', `/api/gestao-projetos/${alheio.d.id}`, { titulo: 'X' })).s, 403);
+      assert.strictEqual((await doc('DELETE', `/api/gestao-projetos/${S}`)).s, 403);
+      // alerta: etapa atrasada vai para o orientador
+      await qq("UPDATE projetos SET status='Em andamento' WHERE id=?", [P]);
+      await qq("UPDATE projeto_etapas SET status='Pendente', fim='2020-01-01' WHERE projeto_id=? AND nome='Execução'", [P]);
+      await admin('POST', '/api/alertas/verificar', {});
+      assert.ok((await doc('GET', '/api/alertas')).d.some((a) => a.tipo === 'projeto'));
+      // excluir projeto sem material
+      assert.strictEqual((await coord('DELETE', `/api/gestao-projetos/${P}`)).s, 200);
+    });
   } finally {
     srv.close();
     await pool.end();

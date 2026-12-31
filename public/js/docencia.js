@@ -1,5 +1,5 @@
 // Turmas, Plano Coletivo (PCTD), Afinidades e Modelos de Feedback
-import { h, icone, api, tentar, aviso, modal, dataBR } from './base.js';
+import { h, icone, api, tentar, aviso, modal, dataBR, copiarTexto } from './base.js';
 import { campos, ler } from './form.js';
 import { lista } from './lista.js';
 import { cartaoUc, barraRecolher } from './recolher.js';
@@ -199,7 +199,7 @@ export async function feedbacks() {
       h('div', { class: 'd-flex gap-2 align-items-center mb-2' }, h('strong', { class: 'me-auto' }, f.titulo), selo(f.tipo, 'primary'), f.unidade_id === null ? selo('Geral', 'secondary') : null, f.ativo ? null : selo('Inativo', 'dark')),
       h('p', { class: 'mb-3' }, marcar(f.descricao)),
       h('div', { class: 'mt-auto d-flex gap-2' },
-        h('button', { class: 'btn btn-sm btn-primary', onclick: tentar(async () => { await navigator.clipboard.writeText(f.descricao); aviso('Texto copiado. Complete os trechos entre [colchetes].'); }) }, icone('clipboard'), ' Copiar'),
+        h('button', { class: 'btn btn-sm btn-primary', onclick: tentar(async () => { await copiarTexto(f.descricao, 'Texto copiado. Complete os trechos entre [colchetes].'); }) }, icone('clipboard'), ' Copiar'),
         h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => editar('feedbacks', f) }, pode('feedbacks', 2) ? 'Editar' : 'Ver')))))));
   desenhar();
   return h('section', {}, h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3' }, h('h1', { class: 'h4 mb-0 me-auto' }, 'Modelos de Feedback'), sel,

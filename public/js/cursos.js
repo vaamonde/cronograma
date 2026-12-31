@@ -1,5 +1,5 @@
 // Cursos, saídas intermediárias, UCs, conteúdos/competências e indicadores
-import { h, icone, api, tentar, aviso, modal } from './base.js';
+import { h, icone, api, tentar, aviso, modal, copiarTexto } from './base.js';
 import { blocoPdf } from './curso-pdf.js';
 import { campos, ler, texto } from './form.js';
 import { lista } from './lista.js';
@@ -110,8 +110,7 @@ function importacao() {
   });
   const copiarPrompt = tentar(async () => {
     const r = await fetch('/modelos/prompt-ia.txt');
-    await navigator.clipboard.writeText(await r.text());
-    aviso('Prompt copiado. Cole na IA junto com o texto do PO/PC.');
+    await copiarTexto(await r.text(), 'Prompt copiado. Cole na IA junto com o texto do PO/PC.');
   });
   const m = modal('Importar PO/PC (JSON)', h('div', {},
     h('p', { class: 'small text-muted' }, 'Use uma IA para converter o texto do PO/PC neste formato, confira a prévia e importe. Importar de novo o mesmo curso/versão atualiza os dados, sem apagar nada. Descrições e textos entram exatamente como estiverem no arquivo.'),

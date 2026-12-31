@@ -437,6 +437,18 @@ Itens "Novo" do checklist.
 - **Coordenador direto e Apoios** na ficha do docente (`coordenador_id`, `funcionario_apoios`); lista e ficha mostram coordenador, apoios, cursos e a equipe.
 - **Configurações** (`GET/PUT /api/parametros`, tabela `parametros`): horas por período, padrões de curso novo e janelas de alerta, por unidade, com padrão do sistema. Para criar um parâmetro novo, acrescente uma linha em `CATALOGO` (`src/lib/parametros.js`).
 
+## Versão 2.6.0 - Projetos (Projeto Integrador, Gantt e serviço do Lab Maker)
+
+- **Projetos** (módulo `gprojetos`, rotas `/api/gestao-projetos`, tela `public/js/projetos.js`): entidade única com três usos: Projeto Integrador por turma, Serviço Lab Maker (externo) e Interno. As rotas antigas `/api/projetos` continuam sendo o registro curricular do PI da UC (`projetos_integradores`).
+- **Etapas com datas e Gantt em SVG** (sem biblioteca), equipe (alunos e professores), orientações com % de evolução, anexos PDF/imagem, banco de ideias do docente.
+- **Acervo de PI** (concluídos) pesquisável por curso, ano e tecnologia: só resumo e anexos.
+- **Apresentação no Átrio** pelo fluxo de Reservas (`criarReserva` exportada de `src/rotas/reservas.js`).
+- **Serviço Lab Maker**: viabilidade, líder, horas alocadas, materiais baixados do Estoque (com devolução), termo de aceite obrigatório para concluir e relatório final de horas e custo (parâmetro `projeto_valor_hora`).
+- **Horas de projeto no 70/30** (`src/lib/carga-docente.js`: `proj_h` por semana) e aviso de sobrecarga ao lançar horas; alertas de etapa atrasada, viabilidade a analisar e entrega próxima.
+- Correção: o botão "Copiar prompt para a IA" (e outros que copiam texto) falhava com `navigator.clipboard is undefined` ao abrir o sistema por HTTP; agora há cópia alternativa (`copiarTexto` em `base.js`). Com HTTPS a cópia direta também volta a funcionar.
+- Janelas abertas sobre outra janela agora ficam por cima corretamente.
+- Migração automática da permissão nos grupos padrão; 4 manuais novos.
+
 ## Versão 2.5.0 - Faltas seguidas, ocorrências e resultado dos cursos livres
 
 - **Faltas seguidas** (`src/lib/frequencia.js`, `faltasSeguidas`): coluna Seguidas na matriz de faltas e alerta por aluno (parâmetro `alerta_faltas_seguidas`, padrão 3).

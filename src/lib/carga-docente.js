@@ -22,6 +22,15 @@ async function carga(unidadeId, { semanas = 4, docenteId = null, desde = null } 
   if (!docs.length) return [];
   const ids = docs.map((d) => d.id);
   const aulas = await q(`SELECT docente_id, YEARWEEK(data, 1) sem, SUM(horas) h FROM aulas WHERE unidade_id=? AND docente_id IN (?) AND data BETWEEN ? AND ? AND status<>'Cancelada' GROUP BY docente_id, YEARWEEK(data, 1)`, [unidadeId, ids, inicio, fim]);
+  // Projetos (PI e Lab Maker): horas registradas valem na semana em que ocorreram; as horas alocadas ainda não
+  // registradas são distribuídas nas semanas que faltam até o fim do projeto (entram no 70/30 e no aviso de sobrecarga)
+  const projLog = await q(`SELECT h.funcionario_id, YEARWEEK(h.data, 1) sem, SUM(h.horas) h FROM projeto_horas h JOIN projetos p ON p.id=h.projeto_id
+    WHERE p.unidade_id=? AND h.funcionario_id IN (?) AND h.data BETWEEN ? AND ? AND p.status<>'Cancelado' GROUP BY h.funcionario_id, YEARWEEK(h.data, 1)`, [unidadeId, ids, inicio, fim]);
+  const projPlan = await q(`SELECT m.funcionario_id, m.horas_alocadas, p.data_inicio, p.data_fim,
+      COALESCE((SELECT SUM(h.horas) FROM projeto_horas h WHERE h.projeto_id=p.id AND h.funcionario_id=m.funcionario_id),0) feitas
+    FROM projeto_membros m JOIN projetos p ON p.id=m.projeto_id
+    WHERE p.unidade_id=? AND m.funcionario_id IN (?) AND m.horas_alocadas>0 AND p.status IN ('Aprovado','Em andamento') AND p.data_fim IS NOT NULL AND p.data_fim>=?`, [unidadeId, ids, hojeLocal()]);
+  const semanaAtual = segundaDaSemana(hojeLocal());
   const bloqueios = await q(`SELECT DISTINCT data FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso')`, [inicio, fim, unidadeId]);
   const dia = new Set(bloqueios.map((b) => b.data));
   const ferias = await q(`SELECT funcionario_id, inicio, fim FROM ferias WHERE funcionario_id IN (?) AND situacao='Aprovada' AND fim>=? AND inicio<=?`, [ids, inicio, fim]);
@@ -38,10 +47,21 @@ async function carga(unidadeId, { semanas = 4, docenteId = null, desde = null } 
         if (dia.has(x) || ferias.some((f) => f.funcionario_id === d.id && f.inicio <= x && f.fim >= x)) continue;
         uteis++;
       }
-      const h = Number(aulas.find((a) => a.docente_id === d.id && Number(a.sem) === Number(chaves[i]))?.h || 0);
+      let ph = Number(projLog.find((a) => a.funcionario_id === d.id && Number(a.sem) === Number(chaves[i]))?.h || 0);
+      if (seg >= semanaAtual) {
+        for (const pl of projPlan.filter((x) => x.funcionario_id === d.id)) {
+          const ini = segundaDaSemana(pl.data_inicio && pl.data_inicio > semanaAtual ? pl.data_inicio : semanaAtual);
+          const fimP = segundaDaSemana(pl.data_fim);
+          if (seg < ini || seg > fimP) continue;
+          const n = Math.round((new Date(`${fimP}T12:00:00Z`) - new Date(`${ini}T12:00:00Z`)) / (7 * 86400000)) + 1;
+          ph += Math.max(0, Number(pl.horas_alocadas) - Number(pl.feitas)) / n;
+        }
+      }
+      ph = Math.round(ph * 10) / 10;
+      const h = Number(aulas.find((a) => a.docente_id === d.id && Number(a.sem) === Number(chaves[i]))?.h || 0) + ph;
       const esperada = ch === null ? null : Math.round(ch * uteis / 5 * 10) / 10;
       const pct = esperada ? Math.round(h / esperada * 1000) / 10 : null;
-      return { inicio: seg, aulas_h: h, esperada_h: esperada, dias_uteis: uteis, pct, plan_h: esperada === null ? null : Math.round((esperada - h) * 10) / 10, situacao: uteis === 0 ? 'Sem dias úteis' : situacao(pct, meta) };
+      return { inicio: seg, aulas_h: h, proj_h: ph, esperada_h: esperada, dias_uteis: uteis, pct, plan_h: esperada === null ? null : Math.round((esperada - h) * 10) / 10, situacao: uteis === 0 ? 'Sem dias úteis' : situacao(pct, meta) };
     });
     const validas = sem.filter((s) => s.pct !== null && s.dias_uteis > 0);
     const media = validas.length ? Math.round(validas.reduce((s, x) => s + x.pct, 0) / validas.length * 10) / 10 : null;

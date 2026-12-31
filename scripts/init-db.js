@@ -100,6 +100,15 @@ async function main() {
     }
     await q("INSERT INTO migracoes (nome) VALUES ('perm-reservas-2.4')");
   }
+  // v2.6: projetos (PI e Lab Maker) nos grupos padrão (uma única vez)
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-gprojetos-2.6'")) {
+    const NIV = { Administrador: 3, 'Coordenação': 3, Docente: 2, 'Secretaria e Apoio': 1 };
+    for (const [grupo, n] of Object.entries(NIV)) {
+      const g = await um('SELECT id FROM grupos WHERE nome=?', [grupo]);
+      if (g) await q('INSERT IGNORE INTO grupo_permissoes VALUES ?', [[[g.id, 'gprojetos', n]]]);
+    }
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-gprojetos-2.6')");
+  }
   if (!await um('SELECT id FROM documentos LIMIT 1')) {
     await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES ?', [DOCS]);
   }
@@ -258,6 +267,12 @@ async function main() {
     ['Aulas', 'Atividade externa (visita, feira, evento)', 'Em Aulas, escolha o tipo do dia "Atividade externa" e preencha o bloco que aparece: parceiro (cadastro em Parceiros), local, transporte, custo, docentes acompanhantes e como contam as horas: Conteúdo (conta como aula do conteúdo escolhido), Curso (carga própria do curso, sem conteúdo) ou Complementar (não conta dia nem horas). Use a sala do tipo Externa: conflito de sala não se aplica, mas conflito de docente e de turma continua valendo, e o acompanhante com aula no mesmo dia e período gera aviso.'],
     ['Aulas', 'Autorização de menores na atividade externa', 'Ao abrir uma atividade externa já salva, o bloco lista os alunos da turma menores de 18 anos na data (pela data de nascimento do cadastro do aluno). Registre Autorizado, Não autorizado ou Pendente e salve. Atividades dos próximos 14 dias com menores sem autorização geram alerta. Só nome e idade aparecem nessa lista.'],
     ['Cadastros', 'Parceiros (empresas e instituições)', 'Em Parceiros cadastre empresas e instituições usadas em visitas, feiras e projetos: nome, tipo, documento, contato, telefone, e-mail e endereço. A permissão é própria (Parceiros) e a coordenação edita; docentes consultam.'],
+  );
+  NOVOS_DOCS.push(
+    ['Projetos', 'Projeto Integrador por turma', 'Em Projetos clique em Novo projeto e escolha Projeto Integrador. Informe a turma, a modalidade (Individual ou Grupo), o orientador e, se quiser, uma ideia do Banco de ideias do docente (o aluno também pode propor uma ideia própria). O sistema cria as etapas padrão (Proposta, Planejamento, Execução e Apresentação): preencha as datas de cada uma e acompanhe no Gantt. Na aba Equipe adicione os alunos da turma (projeto individual aceita um aluno só). Em Orientações registre cada encontro e, se quiser, o percentual de evolução, que atualiza a barra do projeto. O Projeto Integrador curricular da UC (problematização, desenvolvimento e síntese) continua em Cursos e UCs; esta tela cuida da execução.'],
+    ['Projetos', 'Apresentação no Átrio e acervo de projetos', 'Na aba Apresentação use Reservar o Átrio: o pedido segue o fluxo normal de Reservas (aprovação do responsável pelo espaço e visto da coordenação) e a turma já vai preenchida. Quando o projeto for marcado como Concluído ele entra no Acervo de PI, pesquisável por curso, ano ou tecnologia. O acervo guarda só o resumo e os anexos (PDF ou imagem de até 15 MB): não há campo de autorização de uso de imagem ou autoria. Escreva o resumo com cuidado, pois é o que as turmas futuras vão ler.'],
+    ['Projetos', 'Serviço do Lab Maker (projeto externo)', 'Escolha o tipo Serviço Lab Maker e informe o solicitante e o escopo. A solicitação nasce como Proposta com viabilidade A analisar (a coordenação recebe um alerta): marque Viável ou Inviável e, se viável, aprove. Monte as etapas no Gantt, defina o líder e os professores com as horas alocadas, baixe os materiais do Estoque (a saída fica registrada no Estoque e pode ser devolvida) e lance as horas feitas. Na entrega registre o termo de aceite (nome de quem aceitou e data): sem ele o serviço não pode ser concluído. A aba Entrega e custo gera o relatório final de horas por professor, materiais e custo (valor da hora em Configurações, grupo Projetos, mais outros custos).'],
+    ['Projetos', 'Horas de projeto e a regra 70/30', 'As horas dos professores em projetos entram na carga semanal: as horas lançadas contam na semana em que ocorreram e as horas alocadas ainda não lançadas são distribuídas nas semanas que faltam até o fim do projeto. Elas somam com as aulas no painel 70/30 e no alerta de carga, e ao lançar horas o sistema avisa quando a semana do professor passa de 100% da carga semanal. Lance as horas na aba Horas do projeto; a coordenação pode lançar por outro professor.'],
   );
   NOVOS_DOCS.push(
     ['Alunos', 'Faltas seguidas e alerta', 'Na aba "Faltas por UC" da turma a coluna Seguidas mostra quantos dias de aula, contados do mais recente para trás, o aluno faltou sem comparecer em nenhum. Só entram dias com chamada feita; falta abonada não conta nem interrompe a sequência. A partir do número definido em Configurações (padrão 3 dias) nasce um alerta para a coordenação e para o docente da turma; em vermelho quando chega ao dobro. O alerta some quando o aluno volta a frequentar. Aproveite para registrar a ocorrência do contato.'],

@@ -1,6 +1,6 @@
 // Relatórios da Etapa 08: Programação do Dia (e painéis de TV), Faltas por aluno e UC,
 // Carga docente 70/30 e Certificações / formação MEC.
-import { h, icone, api, tentar, aviso, modal, dataBR, exportarCSV } from './base.js';
+import { h, icone, api, tentar, aviso, modal, dataBR, exportarCSV, copiarTexto } from './base.js';
 import { ctx, pode } from './telas.js';
 
 export const RELATORIOS_NOVOS = [
@@ -81,7 +81,7 @@ async function painelTV(destino) {
       h('tbody', {}, itens.map((p) => h('tr', {}, h('td', {}, p.nome), h('td', {}, p.modo === 'Manual' ? `Manual (${p.periodo_fixo})` : p.modo), h('td', {}, p.periodos), h('td', {}, `${p.rotacao_seg}s / ${p.linhas}`), h('td', {}, selo(p.ativo ? 'Ativo' : 'Desativado', p.ativo ? 'success' : 'secondary')),
         h('td', { class: 'text-end text-nowrap' }, p.token ? [
           h('a', { class: 'btn btn-outline-primary btn-sm me-1', href: `/tv/${p.token}`, target: '_blank', rel: 'noopener' }, icone('box-arrow-up-right'), ' Abrir'),
-          h('button', { class: 'btn btn-outline-secondary btn-sm me-1', onclick: tentar(async () => { try { await navigator.clipboard.writeText(link(p)); aviso('Link copiado.'); } catch { window.prompt('Copie o link:', link(p)); } }) }, icone('clipboard'), ' Link'),
+          h('button', { class: 'btn btn-outline-secondary btn-sm me-1', onclick: tentar(async () => { await copiarTexto(link(p), 'Link copiado.'); }) }, icone('clipboard'), ' Link'),
           h('button', { class: 'btn btn-outline-secondary btn-sm me-1', onclick: () => editarPainel(p, redesenhar) }, icone('pencil-square')),
           h('button', { class: 'btn btn-outline-warning btn-sm me-1', title: 'Gera outro link e invalida o anterior', onclick: tentar(async () => { if (!window.confirm('Gerar novo link? O link atual deixará de funcionar nas TVs.')) return; await api(`/tv/paineis/${p.id}/novo-link`, { method: 'POST' }); aviso('Novo link gerado.'); await redesenhar(); }) }, icone('arrow-repeat'), ' Novo link'),
           h('button', { class: 'btn btn-outline-danger btn-sm', 'aria-label': 'Excluir painel', onclick: tentar(async () => { if (!window.confirm(`Excluir o painel "${p.nome}"?`)) return; await api(`/tv/paineis/${p.id}`, { method: 'DELETE' }); aviso('Painel excluído.'); await redesenhar(); }) }, icone('trash'))] : null))))))

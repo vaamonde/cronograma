@@ -379,3 +379,4 @@ router.post('/solicitacoes/:id/acao', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.mover = mover; module.exports.materialDe = materialDe; module.exports.localDe = localDe; module.exports.nivelLocal = nivelLocal;

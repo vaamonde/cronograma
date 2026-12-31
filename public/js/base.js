@@ -74,6 +74,12 @@ export function modal(titulo, corpo, { largo } = {}) {
   document.body.append(el);
   const m = new window.bootstrap.Modal(el);
   el.addEventListener('hidden.bs.modal', () => { m.dispose(); el.remove(); });
+  // janela aberta sobre outra: fica por cima (o Bootstrap não empilha sozinho)
+  const aberta = document.querySelectorAll('.modal.show').length;
+  if (aberta) {
+    el.style.zIndex = String(1055 + aberta * 20);
+    el.addEventListener('shown.bs.modal', () => { const f = [...document.querySelectorAll('.modal-backdrop')].pop(); if (f) f.style.zIndex = String(1050 + aberta * 20); });
+  }
   m.show();
   return m;
 }
@@ -83,4 +89,25 @@ export function ajuda(texto, titulo = 'Ajuda') {
   const b = h('button', { type: 'button', class: 'btn btn-link btn-sm p-0 ms-1 align-baseline ajuda', 'aria-label': `Ajuda sobre ${titulo}`, title: 'Ajuda' }, icone('question-circle'));
   try { new window.bootstrap.Popover(b, { title: titulo, content: texto, trigger: 'focus', placement: 'auto', container: 'body' }); } catch { /* sem bootstrap: só o title */ }
   return b;
+}
+
+// Copia para a área de transferência. Em HTTP (fora de localhost) o navegador não oferece navigator.clipboard:
+// tenta o método antigo e, se também falhar, mostra o texto numa janela para copiar com Ctrl+C.
+export async function copiarTexto(texto, mensagem = 'Texto copiado.') {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(texto); aviso(mensagem); return true; }
+  } catch { /* cai para o método antigo */ }
+  const alvo = document.querySelector('.modal.show') || document.body;
+  const ta = h('textarea', { 'aria-hidden': 'true', style: 'position:fixed;top:0;left:0;opacity:0;pointer-events:none' });
+  ta.value = texto;
+  alvo.append(ta); ta.focus(); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  if (ok) { aviso(mensagem); return true; }
+  const caixa = h('textarea', { class: 'form-control font-monospace', rows: 10, readonly: true, 'aria-label': 'Texto para copiar' });
+  caixa.value = texto;
+  modal('Copie o texto', h('div', {}, h('p', { class: 'small text-muted' }, 'Seu navegador bloqueou a cópia automática (acesso por HTTP). Selecione tudo e copie com Ctrl+C.'), caixa));
+  setTimeout(() => { caixa.focus(); caixa.select(); }, 300);
+  return false;
 }
