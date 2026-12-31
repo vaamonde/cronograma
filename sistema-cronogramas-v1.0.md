@@ -1,6 +1,6 @@
-# Sistema de Cronogramas - versão 2.8.0 (31/12/2026)
+# Sistema de Cronogramas - versão 2.9.0 (31/12/2026)
 
-Histórico consolidado das versões 1.0 a 2.8.0. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
+Histórico consolidado das versões 1.0 a 2.9.0. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
 
 ## Ambiente validado em produção (SENAC Lapa Tito)
 Ubuntu Server 26.04.1 LTS, Node.js 26.15.1, MySQL 8.4.13, serviço systemd na porta 20000, Chrome e Firefox funcionando. Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz backup do banco antes). Alternativa em Docker: `docker compose up -d --build` (ainda não executada de fato). `npm audit`: 0 vulnerabilidades.
@@ -46,6 +46,8 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 - **2.7.0** (Etapa 21): **retenção dos logs** em Configurações (mínimo 5 anos, LGPD, contada por ano; CSV antes de limpar; limpeza manual com confirmação ou automática; a limpeza fica registrada); **e-mail SMTP e alertas por e-mail** (senha cifrada AES-256-GCM, chave em `CHAVE_SEGREDOS` ou `.chave-segredos`, teste de envio, resumo por usuário que marcar "Alertas por e-mail" em Meu perfil); **Painel do coordenador**; **aviso de aulas e turmas afetadas** ao cadastrar feriado; **atividade externa** sempre na carga horária e conta dia de aula, computando Conteúdo, UC ou Projeto Integrador, com docente acompanhante obrigatório. Dependência nova: `nodemailer`. 37 testes automáticos passando.
 
 - **2.8.0** (Etapa 22, checklist de 31/12): **Quadro de Avisos** (módulo `avisos`; coordenação e apoio publicam texto e imagem com entrada e saída programadas, alerta para a equipe, "li e estou ciente", leituras para quem publicou, encerrados ficam só como registro); **afinidades em lote**; **exportar curso em JSON**; exclusão de curso e turma volta para a lista e explica o bloqueio; listas personalizadas novas (tipo de parceiro, condições do aluno, tipo de feedback, tipo de local de estoque); anos de feriado 2024-2040; filtro de alunos sem duplicidade; Reservas com seletor de equipamentos filtrável; Projetos com telas reorganizadas. 38 testes automáticos passando.
+
+- **2.9.0** (Etapa 23): **10 relatórios de gestão** (grupo "Gestão da unidade" em Relatórios; `GET /api/relatorios-g/:chave`): carga horária planejada/lançada/executada, frequência e risco de reprovação, ocupação de salas, uso de equipamentos, projetos (horas e custo Lab Maker), atividades externas, evasão e conclusão, cobertura de afinidades, leituras dos avisos e agenda semanal do docente 70/30; impressão/PDF e CSV; permissões por módulo. **Quadro de Avisos no Painel** com "li e estou ciente". 39 testes automáticos passando. Ficam aguardando o usuário: unificação FCP-FO 4H/3.5H e erros de carga horária/dias de aula.
 
 ## Decisões
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).

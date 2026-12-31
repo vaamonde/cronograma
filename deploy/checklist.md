@@ -1,4 +1,4 @@
-## Checklsit de validação do ambiente - atualizado: 31/12/2026 - 14:30hs
+## Checklsit de validação do ambiente - atualizado: 31/12/2026 - 15:30hs
 
 **SEGURANÇA:** Segurança geral da aplicação:<br>
 - Sempre sugerir e aplicar as seguranças básicas necessárias para o projeto.
@@ -15,7 +15,6 @@
 ---
 
 1) Painel (Dashboard);
-- NOVO: Mostrar o quadro de avisos;
 - OK
 ---
 
@@ -46,7 +45,7 @@
 7) Docentes e Equipe;
 - OK
 ---
-
+NOVO
 8) Alunos;
 - OK
 ---
@@ -98,7 +97,7 @@
 ### ACOMPANHAMENTO
 
 19) Relatórios;
-- NOVO: Foram criados vários recursos no sistema, falta a criação de mais relatórios, sugerir os relatórios para serem criados, não fazer agora apenas sugerir, será feito na proxima estapa.
+- OBSERVAÇÃO: Criar novos relatórios conforme o sistema vai evoluindo para facilitar a gestão.
 - OK
 ---
 

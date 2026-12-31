@@ -15,7 +15,7 @@ import { logs } from './logs.js';
 import { listas } from './listas.js';
 import { configuracoes } from './configuracoes.js';
 import { relatorios, blocoDashboard } from './relatorios.js';
-import { avisos } from './avisos.js';
+import { avisos, blocoAvisos } from './avisos.js';
 import { sino, atalhosTopo, alertas, mensagens, chat, limparTela } from './comunicacao.js';
 import { aplicarTema, aplicarMenu, botaoMenu, menuUsuario, temaDoUsuario, salvarPreferencia } from './preferencias.js';
 import { calendario } from './calendario.js';
@@ -88,9 +88,11 @@ function localStorageSeguro(k) { try { return window.localStorage.getItem(k); } 
 // ---------- Painel ----------
 async function painel() {
   const d = await api('/painel');
+  const quadro = await blocoAvisos().catch((e) => { console.error(e); return null; });
   const grafico = pode('relatorios') ? await blocoDashboard().catch((e) => { console.error(e); return null; }) : null;
   return h('section', {},
     h('h1', { class: 'h4' }, `Olá, ${ctx.eu.usuario.nome.split(' ')[0]}`),
+    quadro,
     grafico,
     h('div', { class: 'row g-3 mb-3' }, Object.entries(d.totais).map(([k, v]) => h('div', { class: 'col-6 col-lg-3' }, h('div', { class: 'card card-body h-100' }, h('div', { class: 'numero' }, v), h('div', { class: 'text-muted' }, k))))),
     d.blocos?.length ? h('div', { class: 'row g-3 mb-3' }, d.blocos.map((b) => h('div', { class: 'col-lg-6' }, h('div', { class: 'card card-body h-100' }, h('h2', { class: 'h6' }, icone(b.icone), ` ${b.titulo}`),

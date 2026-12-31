@@ -472,6 +472,12 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.9.0 - Relatórios de gestão e avisos no Painel
+
+- **10 relatórios novos** (`src/rotas/relatorios-gestao.js`, `GET /api/relatorios-g/:chave`; telas em `public/js/relatorios3.js`): carga horária planejada/lançada/executada, frequência e risco de reprovação, ocupação de salas, uso de equipamentos, projetos (horas e custo Lab Maker), atividades externas, evasão e conclusão, cobertura de afinidades, leituras dos avisos e agenda semanal do docente (70/30). Impressão/PDF e CSV por tabela; permissões por módulo.
+- **Quadro de Avisos no Painel** (`blocoAvisos` em `public/js/avisos.js`) com "Li e estou ciente".
+- 2 manuais novos. Fica para a próxima etapa: unificação FCP-FO 4H/3.5H e erros de carga horária/dias de aula.
+
 ## Versão 2.8.0 - Checklist de 31/12 e Quadro de Avisos
 
 - **Quadro de Avisos** (módulo `avisos`, `src/rotas/avisos.js`, `public/js/avisos.js`, tabelas `avisos` e `aviso_leitura`): coordenação e apoio publicam texto e imagem com data/hora de entrada e saída; cada aviso no ar vira alerta; "Li e estou ciente" e relatório de leituras para quem publicou; encerrados ficam só como registro (nada é apagado). Permissões padrão: coordenação 3, apoio 2, demais 1.

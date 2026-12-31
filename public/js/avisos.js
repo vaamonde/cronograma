@@ -100,3 +100,23 @@ export async function avisos(sub) {
     abas('avisos', ITENS, visao),
     h('div', { class: 'row g-3' }, ...(d.avisos.length ? d.avisos.map(cartao) : [h('p', { class: 'text-muted' }, vazio)])));
 }
+
+// Bloco do Painel: avisos no ar (os não lidos e importantes primeiro). Aparece só se houver aviso.
+export async function blocoAvisos() {
+  if (!pode('avisos')) return null;
+  const d = await api('/avisos?visao=ativos');
+  if (!d.avisos.length) return null;
+  const ordem = [...d.avisos].sort((a, b) => Number(a.lido) - Number(b.lido) || Number(b.importante) - Number(a.importante));
+  const itens = ordem.slice(0, 3);
+  const caixa = h('div', { class: 'card card-body mb-3 border-primary' });
+  const desenhar = () => caixa.replaceChildren(
+    h('div', { class: 'd-flex align-items-center mb-2' }, h('h2', { class: 'h6 mb-0 me-auto' }, icone('megaphone'), ` Quadro de Avisos (${d.avisos.length})`), h('a', { href: '#/avisos', class: 'small' }, 'Ver todos')),
+    ...itens.map((a) => h('div', { class: `border-start border-4 ps-3 mb-2 ${a.importante ? 'border-warning' : 'border-primary'} ${a.lido ? 'opacity-75' : ''}` },
+      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center' }, h('strong', {}, a.titulo), a.importante ? selo('Importante', 'warning') : null,
+        h('small', { class: 'text-muted ms-auto' }, `${a.autor || ''} · ${quando(a.publicar_em)}`)),
+      h('div', { class: 'small', style: 'white-space:pre-wrap;max-height:4.5em;overflow:hidden' }, a.texto),
+      a.tem_imagem ? h('small', { class: 'text-muted' }, icone('image'), ' com imagem ') : null,
+      a.lido ? h('small', { class: 'text-success' }, icone('check2-circle'), ' lido') : h('button', { class: 'btn btn-sm btn-link p-0', onclick: tentar(async () => { await api(`/avisos/${a.id}/lido`, { method: 'POST' }); a.lido = true; desenhar(); }) }, 'Li e estou ciente'))));
+  desenhar();
+  return caixa;
+}
