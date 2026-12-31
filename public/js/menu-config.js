@@ -5,6 +5,7 @@ import { salvarPreferencia } from './preferencias.js';
 
 export const LAYOUT_PADRAO = [
   { i: 'painel' },
+  { i: 'coordenador' },
   { g: 'Planejamento', id: 'plan', aberto: true, itens: ['anos', 'feriados', 'calendario', 'unidades'] },
   { g: 'Pessoas', id: 'pess', aberto: true, itens: ['funcionarios', 'alunos', 'afinidades', 'feedbacks'] },
   { g: 'Ensino', id: 'ens', aberto: true, itens: ['cursos', 'turmas', 'aulas', 'salas', 'reservas', 'projetos', 'parceiros'] },

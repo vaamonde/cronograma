@@ -24,7 +24,7 @@ export function aviso(texto, tipo = 'success') {
   const t = h('div', { class: `toast text-bg-${tipo} border-0`, role: 'status' }, h('div', { class: 'toast-body' }, texto));
   document.getElementById('avisos').append(t);
   t.addEventListener('hidden.bs.toast', () => t.remove());
-  new window.bootstrap.Toast(t, { delay: tipo === 'danger' ? 7000 : 3500 }).show();
+  new window.bootstrap.Toast(t, { delay: tipo === 'danger' ? 7000 : (tipo === 'warning' ? 10000 : 3500) }).show();
 }
 
 export let aoExpirar = () => {};

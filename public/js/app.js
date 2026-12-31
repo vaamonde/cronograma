@@ -8,6 +8,7 @@ import { alunos } from './alunos.js';
 import { aulas } from './aulas.js';
 import { reservas } from './reservas.js';
 import { projetos } from './projetos.js';
+import { painelCoordenador } from './painel-coordenador.js';
 import { inventario } from './inventario.js';
 import { estoque } from './estoque.js';
 import { logs } from './logs.js';
@@ -15,7 +16,7 @@ import { listas } from './listas.js';
 import { configuracoes } from './configuracoes.js';
 import { relatorios, blocoDashboard } from './relatorios.js';
 import { sino, atalhosTopo, alertas, mensagens, chat, limparTela } from './comunicacao.js';
-import { aplicarTema, aplicarMenu, botaoMenu, menuUsuario, temaDoUsuario } from './preferencias.js';
+import { aplicarTema, aplicarMenu, botaoMenu, menuUsuario, temaDoUsuario, salvarPreferencia } from './preferencias.js';
 import { calendario } from './calendario.js';
 import { resolver, itensDoMenu, abrirGrupoDe, organizarMenu } from './menu-config.js';
 import { equipe, funcionario, grupos, tabelaFerias, formFerias, envioFoto } from './equipe.js';
@@ -140,11 +141,15 @@ async function perfil() {
   }) }, h('h2', { class: 'h6' }, 'Meus contatos'),
   h('div', { class: 'row g-2' }, defs.map((c) => h('label', { class: 'col-md-4' }, c.rotulo, h('input', { name: c.nome, class: 'form-control', value: p[c.nome] || '' })))),
   h('div', {}, h('button', { class: 'btn btn-primary mt-3' }, 'Salvar')));
+  const emailAlertas = pode('alertas') ? h('div', { class: 'card card-body mb-3' }, h('h2', { class: 'h6' }, 'Alertas por e-mail'),
+    h('div', { class: 'form-check form-switch' },
+      h('input', { class: 'form-check-input', type: 'checkbox', id: 'alerta_email', checked: Boolean(ctx.eu.preferencias?.alerta_email), onchange: tentar(async (ev) => { await salvarPreferencia({ alerta_email: ev.target.checked }); aviso(ev.target.checked ? 'Você receberá o resumo dos alertas por e-mail.' : 'Você não receberá mais alertas por e-mail.'); }) }),
+      h('label', { class: 'form-check-label', for: 'alerta_email' }, ' Receber por e-mail o resumo dos alertas importantes'), h('div', { class: 'form-text' }, `Enviado para o seu e-mail institucional${p.email ? ` (${p.email})` : ''}, só se a unidade tiver o envio de e-mail ativado.`))) : null;
   return h('section', {},
     h('h1', { class: 'h4' }, 'Meu perfil'),
     h('p', {}, `${p.nome} - ${p.perfil}${p.ch_semanal ? ` - ${p.ch_semanal}h semanais` : ''}`),
     h('label', { class: 'mb-3 d-block', style: 'max-width:22rem' }, 'Minha foto', envioFoto(ctx.eu.usuario.id, () => aviso('Foto salva.'))),
-    contato,
+    contato, emailAlertas,
     h('div', { class: 'card card-body mb-3' }, h('h2', { class: 'h6' }, 'Minhas férias (sujeitas à aprovação da coordenação)'),
       tabelaFerias(p.ferias, { excluir: (f) => f.situacao === 'Solicitada' }), formFerias(ctx.eu.usuario.id)),
     formSenha(false));
@@ -202,6 +207,7 @@ const quandoAtualizou = (v) => (v.atualizado ? `${dataBR(v.atualizado.data)} ${v
 // ---------- Navegação ----------
 const MENU = [
   ['painel', 'Painel', 'speedometer2', null, painel],
+  ['coordenador', 'Painel do coordenador', 'clipboard2-pulse', 'aulas', () => painelCoordenador(), 3],
   ['anos', 'Ano Letivo', 'calendar3', 'anos', anos],
   ['feriados', 'Feriados e Emendas', 'calendar-x', 'feriados', feriados],
   ['calendario', 'Calendário anual', 'calendar-range', 'anos', (x, y, z) => calendario(x, y, z)],
@@ -240,7 +246,7 @@ function marcarAtivo() {
 async function rota() {
   if (!ctx.eu || !conteudo) return;
   const [nome = 'painel', param, extra, extra2] = window.location.hash.replace(/^#\/?/, '').split('/');
-  const item = MENU.find((m) => m[0] === nome && (!m[3] || pode(m[3]))) || MENU[0];
+  const item = MENU.find((m) => m[0] === nome && (!m[3] || pode(m[3], m[5] || 1))) || MENU[0];
   ativa = item[0];
   marcarAtivo();
   window.bootstrap.Offcanvas.getInstance(menu.parentElement)?.hide();
@@ -277,7 +283,7 @@ async function iniciar() {
   menu = h('nav', { class: 'nav flex-column p-2 w-100' });
   const ver = await api('/publico/versao').catch(() => null);
   pintarMenu = () => {
-    const visiveis = MENU.filter((m) => !m[3] || pode(m[3]));
+    const visiveis = MENU.filter((m) => !m[3] || pode(m[3], m[5] || 1));
     const info = new Map(MENU.map((m) => [m[0], [m[1], m[2]]]));
     const entradas = resolver(ctx.eu.preferencias?.menu_layout, visiveis.map((m) => m[0]));
     menu.replaceChildren(...itensDoMenu(entradas, info),

@@ -112,4 +112,4 @@ const auditar = async (req, acao, entidade, id) => {
   }
 };
 
-module.exports = { MODULOS, gerarHash, conferirSenha, validarSenha, abrirSessao, fecharSessao, exigirLogin, exigirAdministrador, pode, exigir, auditar };
+module.exports = { permissoesDe, MODULOS, gerarHash, conferirSenha, validarSenha, abrirSessao, fecharSessao, exigirLogin, exigirAdministrador, pode, exigir, auditar };

@@ -282,4 +282,4 @@ router.delete('/chat/mensagens/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-module.exports = { router, enviarMensagem, usuarios, texto, inteiros };
+module.exports = { listarAlertas, router, enviarMensagem, usuarios, texto, inteiros };

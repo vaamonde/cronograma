@@ -415,6 +415,7 @@ CREATE TABLE IF NOT EXISTS aulas (
   tipo VARCHAR(60) NOT NULL DEFAULT 'Aula',
   titulo VARCHAR(160),                          -- dias sem conteúdo (palestra, evento, reunião)
   conteudo_id INT NULL,
+  uc_id INT NULL,                               -- atividade externa que conta na UC (ou no Projeto Integrador) sem conteúdo específico
   plano_aula_id INT NULL,                       -- aula correspondente no Plano Coletivo
   numero_manual INT NULL,                       -- troca a contagem automática "aula 5 de 10"
   conta_dia TINYINT(1) NOT NULL DEFAULT 1,      -- conta como dia efetivo do curso
@@ -854,7 +855,7 @@ CREATE TABLE IF NOT EXISTS atividades_externas (
   aula_id INT NOT NULL PRIMARY KEY,
   parceiro_id INT NULL,
   local VARCHAR(160), transporte VARCHAR(120), custo DECIMAL(10,2) NULL,
-  computa VARCHAR(12) NOT NULL DEFAULT 'Conteúdo',   -- Conteúdo | Curso | Complementar
+  computa VARCHAR(20) NOT NULL DEFAULT 'Conteúdo',   -- Conteúdo | UC | Projeto Integrador (Curso e Complementar: registros antigos)
   observacoes VARCHAR(500),
   FOREIGN KEY (aula_id) REFERENCES aulas(id) ON DELETE CASCADE,
   FOREIGN KEY (parceiro_id) REFERENCES parceiros(id) ON DELETE SET NULL
@@ -1010,4 +1011,27 @@ CREATE TABLE IF NOT EXISTS projeto_arquivos (
   criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX (projeto_id),
   FOREIGN KEY (projeto_id) REFERENCES projetos(id) ON DELETE CASCADE
+);
+
+-- E-mail (SMTP/MTA) da unidade e controle dos resumos de alertas enviados
+CREATE TABLE IF NOT EXISTS smtp_config (
+  unidade_id INT NOT NULL PRIMARY KEY,
+  host VARCHAR(253) NOT NULL,
+  porta INT NOT NULL DEFAULT 587,
+  seguranca VARCHAR(10) NOT NULL DEFAULT 'STARTTLS',   -- Nenhuma | STARTTLS | SSL/TLS
+  usuario VARCHAR(160) NULL,
+  senha_cifrada TEXT NULL,                              -- AES-256-GCM; a chave fica fora do banco (CHAVE_SEGREDOS ou .chave-segredos)
+  remetente_nome VARCHAR(120) NULL,
+  remetente_email VARCHAR(160) NOT NULL,
+  ativo TINYINT(1) NOT NULL DEFAULT 0,
+  ultimo_resumo_em DATETIME NULL,
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS alerta_email_envio (
+  alerta_id INT NOT NULL, usuario_id INT NOT NULL,
+  enviado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (alerta_id, usuario_id),
+  FOREIGN KEY (alerta_id) REFERENCES alertas(id) ON DELETE CASCADE,
+  FOREIGN KEY (usuario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
 );

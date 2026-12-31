@@ -82,8 +82,8 @@ async function candidatosAulas(un, conflitos) {
     }
     return cursos.get(cursoId);
   };
-  const agg = await q(`SELECT a.turma_id, k.uc_id, COUNT(DISTINCT a.data) lanc, COUNT(DISTINCT CASE WHEN a.status='Executada' THEN a.data END) exec, MAX(a.data) fim
-    FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id WHERE a.unidade_id=? AND a.turma_id IN (?) AND a.status<>'Cancelada' AND a.conta_dia=1 GROUP BY a.turma_id, k.uc_id`, [un, ids]);
+  const agg = await q(`SELECT a.turma_id, COALESCE(k.uc_id, a.uc_id) uc_id, COUNT(DISTINCT a.data) lanc, COUNT(DISTINCT CASE WHEN a.status='Executada' THEN a.data END) exec, MAX(a.data) fim
+    FROM aulas a LEFT JOIN conteudos k ON k.id=a.conteudo_id WHERE a.unidade_id=? AND a.turma_id IN (?) AND a.status<>'Cancelada' AND a.conta_dia=1 AND COALESCE(k.uc_id, a.uc_id) IS NOT NULL GROUP BY a.turma_id, COALESCE(k.uc_id, a.uc_id)`, [un, ids]);
   for (const t of turmas) {
     const e = await estrutura(t.curso_id);
     for (const x of agg.filter((y) => y.turma_id === t.id)) {

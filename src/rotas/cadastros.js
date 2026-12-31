@@ -73,6 +73,19 @@ router.get('/anos/:ano/mes/:mes', async (req, res) => {
 });
 
 // Lançamento de um intervalo (férias, recesso...). Ignora datas que já têm o período lançado.
+// Quantas aulas já lançadas (ainda planejadas) caem nos dias/períodos de feriados que acabaram de ser cadastrados
+async function impactoFeriados(unidadeId, linhas) {
+  const bloqueia = linhas.filter((l) => ['Feriado', 'Emenda', 'Recesso'].includes(l.tipo));
+  if (!bloqueia.length) return { aulas: 0, turmas: [], codigos: [] };
+  const datas = [...new Set(bloqueia.map((l) => l.data))];
+  const aulas = await q(`SELECT a.id, a.data, a.periodo, a.turma_id, t.codigo FROM aulas a JOIN turmas t ON t.id=a.turma_id
+    WHERE a.unidade_id=? AND a.data IN (?) AND a.status='Planejada' AND a.excecao_calendario=0`, [unidadeId, datas]);
+  const afetadas = aulas.filter((a) => bloqueia.some((l) => l.data === a.data && (!l.turma_id || l.turma_id === a.turma_id)
+    && (String(l.periodos || '').split(',').includes(a.periodo) || (new Date(`${a.data}T12:00:00Z`).getUTCDay() === 6 && String(l.periodos || '').split(',').includes('Sábado')))));
+  const codigos = [...new Set(afetadas.map((a) => a.codigo))].sort();
+  return { aulas: afetadas.length, turmas: codigos.length, codigos: codigos.slice(0, 12) };
+}
+
 router.post('/feriados/lote', async (req, res) => {
   exigir(req.u, 'feriados', 2);
   const b = req.body || {};
@@ -84,6 +97,7 @@ router.post('/feriados/lote', async (req, res) => {
   const dias = [1, 2, 3, 4, 5];
   if (periodos.includes('Sábado')) dias.push(6);
   let criados = 0, ignorados = 0;
+  const novos = [];
   await transacao(async (tq) => {
     for (const data of intervalo(b.inicio, b.fim, dias)) {
       const sabado = new Date(data).getUTCDay() === 6;
@@ -92,11 +106,12 @@ router.post('/feriados/lote', async (req, res) => {
       livres = livres.filter((p) => !existentes.some((e) => e.periodos.split(',').includes(p)));
       if (!livres.length) { ignorados++; continue; }
       await tq('INSERT INTO feriados SET ?', [{ ...dados, periodos: livres.join(','), data, unidade_id: unidade }]);
+      novos.push({ data, tipo: dados.tipo, periodos: livres.join(','), turma_id: dados.turma_id });
       criados++;
     }
   });
   await auditar(req, 'lote', 'feriados', null);
-  res.json({ criados, ignorados });
+  res.json({ criados, ignorados, afetadas: await impactoFeriados(req.u.unidade_id, novos) });
 });
 
 // Sugestão de feriados do ano (nacionais, móveis, estadual e municipal de SP): a unidade escolhe o que cadastrar
@@ -123,17 +138,19 @@ router.post('/feriados/sugestoes', async (req, res) => {
   if (!ids.size) throw new Erro('Marque ao menos um feriado.');
   const escolhidos = (await sugestoesDoAno(ano, req.u.unidade_id)).filter((s) => ids.has(s.id));
   let criados = 0, ignorados = 0;
+  const novos = [];
   await transacao(async (tq) => {
     for (const s of escolhidos) {
       if (s.existente) { ignorados++; continue; }
       // Feriados nacionais podem valer para todas as unidades (somente administrador geral)
       const unidade = req.body.geral && req.u.todas_unidades && s.grupo === GRUPO_NACIONAL ? null : req.u.unidade_id;
       await tq('INSERT INTO feriados SET ?', [{ data: s.data, tipo: s.tipo, descricao: s.descricao, periodos: s.periodos, unidade_id: unidade }]);
+      novos.push({ data: s.data, tipo: s.tipo, periodos: s.periodos, turma_id: null });
       criados++;
     }
   });
   await auditar(req, 'lote', 'feriados', null);
-  res.json({ criados, ignorados });
+  res.json({ criados, ignorados, afetadas: await impactoFeriados(req.u.unidade_id, novos) });
 });
 
 router.param('cadastro', (req, res, next, nome) => (GENERICOS.includes(nome) ? next() : next('router')));
@@ -173,14 +190,15 @@ router.post('/:cadastro', async (req, res) => {
   const nome = req.params.cadastro;
   exigir(req.u, nome, 2);
   if (nome === 'unidades' && !req.u.todas_unidades) throw new Erro('Somente o administrador geral cria unidades.', 403);
-  const r = await q(`INSERT INTO ${entidades[nome].tabela} SET ?`, [await preparar(nome, req)]);
+  const dadosNovos = await preparar(nome, req);
+  const r = await q(`INSERT INTO ${entidades[nome].tabela} SET ?`, [dadosNovos]);
   // Primeira unidade: a sessão do administrador passa a usá-la
   if (nome === 'unidades' && !req.u.unidade_id) {
     await q('UPDATE sessoes SET unidade_id=? WHERE token_hash=?', [r.insertId, req.u.token_hash]);
     req.u.unidade_id = r.insertId;
   }
   await auditar(req, 'incluir', nome, r.insertId);
-  res.status(201).json({ id: r.insertId });
+  res.status(201).json({ id: r.insertId, ...(nome === 'feriados' ? { afetadas: await impactoFeriados(req.u.unidade_id, [dadosNovos]) } : {}) });
 });
 
 router.put('/:cadastro/:id', async (req, res) => {
@@ -188,9 +206,10 @@ router.put('/:cadastro/:id', async (req, res) => {
   exigir(req.u, nome, 2);
   const atual = await buscar(nome, req.params.id, req.u);
   protegerGlobal(nome, atual, req.u);
-  await q(`UPDATE ${entidades[nome].tabela} SET ? WHERE id=?`, [await preparar(nome, req, atual), atual.id]);
+  const dadosAlt = await preparar(nome, req, atual);
+  await q(`UPDATE ${entidades[nome].tabela} SET ? WHERE id=?`, [dadosAlt, atual.id]);
   await auditar(req, 'alterar', nome, atual.id);
-  res.json({ id: atual.id });
+  res.json({ id: atual.id, ...(nome === 'feriados' ? { afetadas: await impactoFeriados(req.u.unidade_id, [dadosAlt]) } : {}) });
 });
 
 router.delete('/:cadastro/:id', async (req, res) => {

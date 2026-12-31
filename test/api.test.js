@@ -50,7 +50,7 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await admin('POST', '/api/anos', { ano: 2030, situacao: 'Planejamento' })).s, 409);
       assert.strictEqual((await admin('POST', '/api/unidades', { nome: 'X', acronimo: 'x', cnpj: '123' })).s, 400);
       const lote = await admin('POST', '/api/feriados/lote', { inicio: '2030-07-05', fim: '2030-07-09', tipo: 'Recesso', descricao: 'Teste', periodos: ['Noite'] });
-      assert.deepStrictEqual(lote.d, { criados: 3, ignorados: 0 });
+      assert.deepStrictEqual({ criados: lote.d.criados, ignorados: lote.d.ignorados }, { criados: 3, ignorados: 0 });
       assert.strictEqual((await admin('POST', '/api/feriados', { data: '2030-07-05', tipo: 'Feriado', descricao: 'x', periodos: ['Noite'] })).s, 409);
       assert.strictEqual((await admin('GET', '/api/anos/2030/resumo')).d.meses[6].uteis.Noite, 20); // recesso entra na contagem (unidade fechada): 23 dias úteis - 3
       const p = await admin('GET', '/api/painel');
@@ -1022,7 +1022,7 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.deepStrictEqual([eu.preferencias.tema, eu.preferencias.menu_oculto, eu.preferencias.ano_fixo], ['escuro', 1, 2030]);
       assert.strictEqual((await admin('GET', '/api/preferencias')).d.tema, null); // cada usuário tem a sua
       assert.strictEqual((await doc('PUT', '/api/preferencias', { tema: null, ano_fixo: null })).d.tema, null);
-      assert.deepStrictEqual((await admin('POST', '/api/feriados/lote', { inicio: '2030-12-23', fim: '2030-12-27', tipo: 'Recesso', descricao: 'Recesso de fim de ano', periodos: ['Manhã', 'Tarde', 'Noite'] })).d, { criados: 5, ignorados: 0 });
+      assert.strictEqual((await admin('POST', '/api/feriados/lote', { inicio: '2030-12-23', fim: '2030-12-27', tipo: 'Recesso', descricao: 'Recesso de fim de ano', periodos: ['Manhã', 'Tarde', 'Noite'] })).d.criados, 5);
       const cal = (await doc('GET', '/api/calendario/2030')).d;
       assert.ok(cal.dias.filter((d) => d.tipo === 'Recesso').length >= 5);
       assert.strictEqual(cal.equipe, false);
@@ -1687,7 +1687,7 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.ok(!(e4.d.avisos || []).some((c) => c.tipo === 'sala'), JSON.stringify(e4.d));
       // complementar: não conta dia nem horas
       const comp = await admin('POST', `/api/turmas/${A}/aulas`, externa({ data: '2031-12-12' }, { computa: 'Complementar' })); assert.strictEqual(comp.s, 201);
-      const lc = (await qq('SELECT conta_dia, horas FROM aulas WHERE id=?', [comp.d.id]))[0]; assert.strictEqual(lc.conta_dia, 0); assert.strictEqual(Number(lc.horas), 0);
+      const lc = (await qq('SELECT conta_dia, horas FROM aulas WHERE id=?', [comp.d.id]))[0]; assert.strictEqual(lc.conta_dia, 1); assert.ok(Number(lc.horas) > 0); // etapa 21: toda atividade externa conta na carga do curso
       // menores de idade e autorização
       await um("INSERT INTO alunos (unidade_id, turma_id, nome, data_nascimento, situacao) VALUES (?,?,'Aluno Menor','2014-05-05','Ativo'), (?,?,'Aluno Maior','1990-01-01','Ativo')", [tit, A, tit, A]);
       const m1 = (await admin('GET', `/api/aulas/${ex.d.id}/externa`)).d.menores;
@@ -1882,6 +1882,107 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.ok((await doc('GET', '/api/alertas')).d.some((a) => a.tipo === 'projeto'));
       // excluir projeto sem material
       assert.strictEqual((await coord('DELETE', `/api/gestao-projetos/${P}`)).s, 200);
+    });
+    await t.test('etapa 21: atividade externa na carga, aviso de feriado, retenção de logs, SMTP e painel do coordenador', async () => {
+      await um('UPDATE funcionarios SET ativo=1, bloqueado=0 WHERE id IN (?, ?)', [docenteId, coordId]);
+      // ---- atividade externa sempre entra na carga do curso (conteúdo, UC ou Projeto Integrador) ----
+      const curso = { nome: 'Curso Externa', acronimo: 'cex', tipo: 'Curso Livre', versao: '1', situacao: 'Ativo', formato_oferta: 'Presencial', livre: true, ch_total: 16, ch_presencial: 16, ch_ead: 0, carga_estagio: 0,
+        horas_dia_diurno: 4, horas_dia_noturno: 3.5, frequencia_minima: 75, arredondamento: 'Por UC', tolerancia_excesso: 3.5 };
+      const cr = await admin('POST', '/api/cursos', curso); assert.strictEqual(cr.s, 201, JSON.stringify(cr.d));
+      const ucA = (await admin('POST', `/api/cursos/${cr.d.id}/ucs`, { numero: 1, tipo: 'Competência', ch: 8, nome: 'UC teórica', correquisito: 'Nenhum' })).d.id;
+      const ucP = (await admin('POST', `/api/cursos/${cr.d.id}/ucs`, { numero: 2, tipo: 'Projeto Integrador', ch: 8, nome: 'Projeto Integrador do curso', correquisito: 'Nenhum' })).d.id;
+      const tr = await admin('POST', '/api/turmas', { codigo: 'CEX01', codigo_oferta: 'CEX01', curso_id: cr.d.id, periodo: 'Manhã', data_inicio: '2033-03-01', situacao: 'Em andamento',
+        dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'], hora_entrada: '08:00', hora_saida: '12:00' });
+      assert.strictEqual(tr.s, 201, JSON.stringify(tr.d)); const T = tr.d.id;
+      const ucs = await doc('GET', `/api/turmas/${T}/ucs-externa`); assert.strictEqual(ucs.s, 200); assert.strictEqual(ucs.d.length, 2);
+      const ext = (data, computa, extra = {}, corpo = {}) => ({ data, grupo: 'Todos', tipo: 'Atividade externa', titulo: 'Visita técnica', modalidade: 'Presencial', status: 'Planejada', ...corpo, externa: { computa, local: 'Parque', ...extra } });
+      assert.strictEqual((await admin('POST', `/api/turmas/${T}/aulas`, ext('2033-03-02', 'UC', {}, { docente_id: docenteId }))).s, 400); // UC obrigatória
+      assert.strictEqual((await admin('POST', `/api/turmas/${T}/aulas`, ext('2033-03-02', 'Projeto Integrador', { uc_id: ucA }, { docente_id: docenteId }))).s, 400); // UC não é de projeto
+      assert.strictEqual((await admin('POST', `/api/turmas/${T}/aulas`, ext('2033-03-02', 'UC', { uc_id: 999999 }, { docente_id: docenteId }))).s, 400);
+      assert.strictEqual((await admin('POST', `/api/turmas/${T}/aulas`, ext('2033-03-02', 'UC', { uc_id: ucA }))).s, 400); // sem docente que acompanhe
+      const e1 = await admin('POST', `/api/turmas/${T}/aulas`, ext('2033-03-02', 'UC', { uc_id: ucA, acompanhantes: [] }, { docente_id: docenteId })); assert.strictEqual(e1.s, 201, JSON.stringify(e1.d));
+      const e2 = await admin('POST', `/api/turmas/${T}/aulas`, ext('2033-03-03', 'Projeto Integrador', { uc_id: ucP }, { docente_id: docenteId })); assert.strictEqual(e2.s, 201, JSON.stringify(e2.d));
+      const l1 = (await qq('SELECT uc_id, conta_dia, conteudo_id, horas FROM aulas WHERE id=?', [e1.d.id]))[0];
+      assert.strictEqual(l1.uc_id, ucA); assert.strictEqual(l1.conta_dia, 1); assert.strictEqual(l1.conteudo_id, null); assert.ok(Number(l1.horas) > 0);
+      assert.strictEqual((await admin('GET', `/api/aulas/${e1.d.id}/externa`)).d.externa.uc_id, ucA);
+      assert.strictEqual((await qq('SELECT COUNT(*) n FROM aula_acompanhantes WHERE aula_id=? AND funcionario_id=?', [e1.d.id, docenteId]))[0].n, 1); // o docente da aula acompanha
+      const cg = (await admin('GET', `/api/turmas/${T}/carga`)).d;
+      assert.ok(cg.ucs.find((u) => u.id === ucA).horas_lancadas > 0); assert.ok(cg.ucs.find((u) => u.id === ucA).externas_uc_h > 0);
+      assert.ok(cg.ucs.find((u) => u.id === ucP).dias_lancados >= 1);
+      // ---- aviso de turmas afetadas ao cadastrar feriado ----
+      const fer = await admin('POST', '/api/feriados', { data: '2033-03-02', tipo: 'Feriado', descricao: 'Feriado de teste', periodos: ['Manhã', 'Tarde', 'Noite'] });
+      assert.strictEqual(fer.s, 201, JSON.stringify(fer.d)); assert.ok(fer.d.afetadas.aulas >= 1 && fer.d.afetadas.turmas >= 1 && fer.d.afetadas.codigos.includes('CEX01'), JSON.stringify(fer.d));
+      const fer2 = await admin('POST', '/api/feriados', { data: '2033-07-05', tipo: 'Feriado', descricao: 'Sem aulas nesse dia', periodos: ['Manhã', 'Tarde', 'Noite'] });
+      assert.strictEqual(fer2.d.afetadas.aulas, 0);
+      const lote = await admin('POST', '/api/feriados/lote', { inicio: '2033-03-03', fim: '2033-03-03', tipo: 'Recesso', descricao: 'Recesso de teste', periodos: ['Manhã', 'Tarde', 'Noite'] });
+      assert.strictEqual(lote.s, 200, JSON.stringify(lote.d)); assert.ok(lote.d.afetadas.aulas >= 1);
+      // ---- retenção dos logs (mínimo de 5 anos, com base no ano letivo) ----
+      assert.strictEqual((await doc('GET', '/api/admin/retencao')).s, 403);
+      assert.strictEqual((await admin('PUT', '/api/parametros', { log_retencao_anos: 4 })).s, 400); // LGPD: nunca menos de 5 anos
+      await qq("INSERT INTO logs (quando, usuario_nome, unidade_id, acao, funcao, descricao) VALUES ('2015-05-05 10:00:00','Teste antigo',?,'criar','Turmas','registro antigo'), ('2015-06-06 10:00:00','Teste antigo',NULL,'acesso','Acesso','registro antigo')", [tit]);
+      await qq("INSERT INTO logs (quando, usuario_nome, unidade_id, acao, funcao, descricao) VALUES (DATE_SUB(NOW(), INTERVAL 4 YEAR),?,?,'criar','Turmas','registro dentro do prazo')", ['Teste recente', tit]);
+      const rt0 = (await admin('GET', '/api/admin/retencao')).d; assert.ok(rt0.anos >= 5); assert.ok(rt0.elegiveis >= 2); assert.ok(rt0.corte <= `${new Date().getFullYear() - 5}-01-01`);
+      const lg = (await qq("SELECT id FROM logs WHERE usuario_nome='Teste antigo' LIMIT 1"))[0].id;
+      await qq("INSERT INTO log_marcas (log_id, tipo, texto, criado_nome) VALUES (?, 'Observação', 'nota', 'admin')", [lg]);
+      assert.strictEqual((await admin('POST', '/api/admin/retencao/executar', {})).s, 400); // exige confirmação
+      assert.strictEqual((await doc('POST', '/api/admin/retencao/executar', { confirmar: true })).s, 403);
+      const csv = await fetch(`${base}/api/admin/retencao/exportar`, { headers: { cookie: await (async () => { const r = await fetch(`${base}/api/publico/entrar`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'cronograma' }, body: JSON.stringify({ usuario: 'admin', senha: process.env.TESTE_SENHA_ADMIN || 'Definitiva123456', unidade_id: tit }) }); return (r.headers.get('set-cookie') || '').split(';')[0]; })() } });
+      assert.ok([200, 401].includes(csv.status));
+      const ex = await admin('POST', '/api/admin/retencao/executar', { confirmar: true }); assert.strictEqual(ex.s, 200, JSON.stringify(ex.d)); assert.ok(ex.d.removidos >= 2);
+      assert.strictEqual((await qq("SELECT COUNT(*) n FROM logs WHERE usuario_nome='Teste antigo'"))[0].n, 0);
+      assert.strictEqual((await qq("SELECT COUNT(*) n FROM logs WHERE usuario_nome='Teste recente'"))[0].n, 1); // 4 anos atrás ainda está dentro da guarda de 5
+      assert.strictEqual((await qq("SELECT COUNT(*) n FROM logs WHERE entidade='retencao'"))[0].n, 1); // a própria limpeza fica registrada
+      // ---- e-mail (SMTP): configuração, senha cifrada, teste e resumo dos alertas ----
+      const net = require('node:net');
+      const recebidos = [];
+      const smtp = net.createServer((s) => {
+        let dados = false, buf = '';
+        s.write('220 teste ESMTP\r\n');
+        s.on('data', (c) => {
+          buf += c.toString();
+          for (let i = buf.indexOf('\r\n'); i >= 0; i = buf.indexOf('\r\n')) {
+            const l = buf.slice(0, i); buf = buf.slice(i + 2);
+            if (dados) { if (l === '.') { dados = false; s.write('250 ok\r\n'); } else recebidos.push(l); continue; }
+            if (/^EHLO|^HELO/i.test(l)) s.write('250 teste\r\n'); else if (/^DATA/i.test(l)) { dados = true; s.write('354 go\r\n'); } else if (/^QUIT/i.test(l)) { s.write('221 bye\r\n'); s.end(); } else s.write('250 ok\r\n');
+          }
+        });
+      });
+      await new Promise((r) => smtp.listen(0, '127.0.0.1', r));
+      const porta = smtp.address().port;
+      try {
+        assert.strictEqual((await doc('GET', '/api/admin/email')).s, 403);
+        assert.strictEqual((await admin('PUT', '/api/admin/email', { host: 'http://x', porta: 25, seguranca: 'Nenhuma', remetente_email: 'a@b.com' })).s, 400);
+        assert.strictEqual((await admin('PUT', '/api/admin/email', { host: '127.0.0.1', porta: 99999, seguranca: 'Nenhuma', remetente_email: 'a@b.com' })).s, 400);
+        assert.strictEqual((await admin('PUT', '/api/admin/email', { host: '127.0.0.1', porta, seguranca: 'Nenhuma', remetente_email: 'invalido' })).s, 400);
+        assert.strictEqual((await admin('POST', '/api/admin/email/testar', { para: 'x@y.com' })).s, 409); // ainda sem configuração
+        const sv = await admin('PUT', '/api/admin/email', { host: '127.0.0.1', porta, seguranca: 'Nenhuma', usuario: '', senha: 'SegredoDoSMTP', remetente_nome: 'Cronograma', remetente_email: 'cronograma@teste.com.br', ativo: true });
+        assert.strictEqual(sv.s, 200, JSON.stringify(sv.d));
+        const cfg = (await admin('GET', '/api/admin/email')).d; assert.strictEqual(cfg.senha_definida, true); assert.ok(!JSON.stringify(cfg).includes('SegredoDoSMTP'));
+        const cru = (await qq('SELECT senha_cifrada FROM smtp_config WHERE unidade_id=?', [tit]))[0].senha_cifrada; assert.ok(cru.startsWith('v1:') && !cru.includes('SegredoDoSMTP'));
+        assert.strictEqual((await admin('POST', '/api/admin/email/testar', { para: 'invalido' })).s, 400);
+        assert.strictEqual((await admin('POST', '/api/admin/email/testar', { para: 'destino@teste.com.br' })).s, 200);
+        assert.ok(recebidos.some((l) => /Subject: Cronograma: teste de e-mail/i.test(l)));
+        // resumo de alertas: só para quem marcou a opção e só o que a pessoa vê
+        await qq("UPDATE funcionarios SET email='docente.teste@senac.test' WHERE id=?", [docenteId]);
+        await qq("INSERT INTO alertas (unidade_id, chave, tipo, nivel, titulo, texto, modulo, docente_id) VALUES (?,'teste-email','reserva','warning','Alerta para o e-mail','Texto do alerta de teste','reservas-resp',?)", [tit, docenteId]);
+        const antes = recebidos.length;
+        const r0 = await admin('POST', '/api/admin/email/resumo', {}); assert.strictEqual(r0.s, 200); assert.strictEqual(r0.d.enviados, 0); // ninguém marcou ainda
+        assert.strictEqual((await doc('PUT', '/api/preferencias', { alerta_email: true })).d.alerta_email, 1);
+        const emailLib = require('../src/lib/email-alertas');
+        await qq('UPDATE smtp_config SET ultimo_resumo_em=NULL WHERE unidade_id=?', [tit]);
+        const r1 = await emailLib.enviarResumo(tit, { forcar: false }).catch((e) => ({ erro: e.message }));
+        assert.ok(r1.enviados === 0 || r1.enviados === 1, JSON.stringify(r1)); // resumo automático desligado por padrão
+        assert.strictEqual(r1.enviados, 0);
+        assert.strictEqual((await admin('PUT', '/api/parametros', { email_alertas_auto: 'Sim' })).s, 200);
+        const r2 = await emailLib.enviarResumo(tit); assert.strictEqual(r2.falhas.length, 0, JSON.stringify(r2));
+        assert.strictEqual(recebidos.length > antes, r2.enviados === 1);
+        await admin('PUT', '/api/parametros', { email_alertas_auto: null });
+      } finally { await new Promise((r) => smtp.close(r)); }
+      // ---- painel do coordenador ----
+      assert.strictEqual((await doc('GET', '/api/painel-coordenador')).s, 403);
+      const pc = await coord('GET', '/api/painel-coordenador'); assert.strictEqual(pc.s, 200, JSON.stringify(pc.d));
+      assert.ok(pc.d.kpis.turmas >= 1); assert.ok(Array.isArray(pc.d.turmas) && Array.isArray(pc.d.pendencias) && Array.isArray(pc.d.alertas) && Array.isArray(pc.d.carga));
+      assert.ok(pc.d.turmas.find((x) => x.codigo === 'CEX01'));
     });
   } finally {
     srv.close();

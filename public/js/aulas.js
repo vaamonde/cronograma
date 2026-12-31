@@ -217,7 +217,7 @@ async function telaTurma(id) {
       m.hide(); await atualizar();
     }) });
     const histor = h('div', { class: 'small' });
-    const externa = coordena ? blocoExterna({ aula: a, docentes: d.docentes, coordena, form }) : null;
+    const externa = coordena ? blocoExterna({ aula: a, docentes: d.docentes, coordena, form, turmaId: novo ? id : a.turma_id }) : null;
     const moverPara = coordena && a ? h('div', { class: 'input-group input-group-sm mb-3' },
       h('span', { class: 'input-group-text' }, 'Mover para'), h('input', { type: 'date', class: 'form-control', id: 'mover-para', value: a.data, 'aria-label': 'Nova data' }),
       h('button', { type: 'button', class: 'btn btn-outline-primary', onclick: tentar(async () => { const nd = document.getElementById('mover-para').value; if (!nd) return; m.hide(); await mover(a, nd); }) }, 'Mover')) : null;

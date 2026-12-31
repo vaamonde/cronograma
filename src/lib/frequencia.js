@@ -57,7 +57,7 @@ async function calcularTurma(turmaId, unidadeId) {
   const conteudos = await q('SELECT k.* FROM conteudos k JOIN ucs x ON x.id=k.uc_id WHERE x.curso_id=?', [turma.curso_id]);
   const alunos = await q(`SELECT id, numero, nome, nome_social, situacao FROM alunos WHERE turma_id=? AND situacao<>'Fila de espera' ORDER BY COALESCE(numero, 9999), nome`, [turma.id]);
   const grupo = gruposDosAlunos(alunos);
-  const aulas = await q(`SELECT a.id, a.data, a.horas, a.grupo, a.docente_id, a.chamada_em, k.uc_id FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id
+  const aulas = await q(`SELECT a.id, a.data, a.horas, a.grupo, a.docente_id, a.chamada_em, COALESCE(k.uc_id, a.uc_id) uc_id FROM aulas a LEFT JOIN conteudos k ON k.id=a.conteudo_id
     WHERE a.turma_id=? AND a.status='Executada' ORDER BY a.data, a.id`, [turma.id]);
   const freq = aulas.length ? await q('SELECT aula_id, aluno_id, situacao FROM frequencia WHERE aula_id IN (?)', [aulas.map((x) => x.id)]) : [];
   const faltaDe = new Map(freq.map((f) => [`${f.aula_id}:${f.aluno_id}`, f.situacao]));

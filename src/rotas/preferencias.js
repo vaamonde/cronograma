@@ -11,7 +11,7 @@ const { dataValida } = require('../lib/validacao');
 const TEMAS = ['claro', 'escuro', 'auto', 'horario'];
 const lerLayout = (txt) => { try { return txt ? JSON.parse(txt) : null; } catch { return null; } };
 const doUsuario = async (id) => {
-  const p = { tema: null, menu_oculto: 0, ano_fixo: null, menu_layout: null, ...(await um('SELECT tema, menu_oculto, ano_fixo, menu_layout FROM preferencias WHERE funcionario_id=?', [id])) };
+  const p = { tema: null, menu_oculto: 0, ano_fixo: null, menu_layout: null, alerta_email: 0, ...(await um('SELECT tema, menu_oculto, ano_fixo, menu_layout, alerta_email FROM preferencias WHERE funcionario_id=?', [id])) };
   return { ...p, menu_layout: lerLayout(p.menu_layout) };
 };
 // Menu lateral organizado pelo usuário: lista de itens soltos {i} e grupos {g, id, aberto, itens}. Só nomes de rota e textos curtos.
@@ -42,6 +42,7 @@ router.put('/preferencias', async (req, res) => {
   const d = { ...atual };
   if ('tema' in b) { if (b.tema && !TEMAS.includes(b.tema)) throw new Erro('Tema inválido.'); d.tema = b.tema || null; }
   if ('menu_oculto' in b) d.menu_oculto = b.menu_oculto ? 1 : 0;
+  if ('alerta_email' in b) d.alerta_email = b.alerta_email ? 1 : 0;
   if ('menu_layout' in b) d.menu_layout = validarLayout(b.menu_layout);
   if ('ano_fixo' in b) {
     const n = b.ano_fixo === null || b.ano_fixo === '' ? null : Number(b.ano_fixo);

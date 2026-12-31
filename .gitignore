@@ -3,3 +3,4 @@ node_modules/
 .env.novo
 uploads/
 .atualizado-em
+.chave-segredos

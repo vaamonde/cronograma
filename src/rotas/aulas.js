@@ -285,9 +285,13 @@ async function dadosAula(body, turma, u, run = q) {
   if (!['Todos', 'A', 'B'].includes(d.grupo)) throw new Erro('Grupo inválido.');
   if (body.conta_dia === undefined) d.conta_dia = d.tipo === 'Aula' || d.conteudo_id ? 1 : 0;
   if (d.tipo === EXT.TIPO) {
-    // as horas da atividade externa contam num conteúdo, na carga própria do curso ou como complementar (sem horas)
-    try { EXT.aplicarComputa(d, EXT.COMPUTA_DE(body.externa)); } catch (e) { throw new Erro(e.message); }
-  }
+    // toda atividade externa entra na carga do curso: num conteúdo, numa UC ou no Projeto Integrador
+    const computa = EXT.COMPUTA_DE(body.externa);
+    try { EXT.aplicarComputa(d, computa, body.externa?.uc_id); } catch (e) { throw new Erro(e.message); }
+    await EXT.conferirUc(d, computa, turma, run);
+    if (!d.docente_id) d.docente_id = await EXT.docenteDe(d, turma, run);
+    if (!d.docente_id && !(Array.isArray(body.externa?.acompanhantes) && body.externa.acompanhantes.length)) throw new Erro('Informe o docente que acompanha a atividade externa (o do conteúdo, da UC ou do Projeto Integrador).');
+  } else d.uc_id = null;
   if (d.tipo === 'Aula' && !d.conteudo_id) throw new Erro('Escolha o conteúdo da aula (ou mude o tipo do dia).');
   if (!d.conteudo_id && !d.titulo) throw new Erro('Informe um título para o dia sem conteúdo.');
   if (d.modalidade === 'EAD') d.sala_id = null;
@@ -309,6 +313,7 @@ router.post('/turmas/:id/aulas', async (req, res) => {
       if (pa) { d.plano_aula_id = pa.id; if (!d.docente_id && pa.docente_id) d.docente_id = pa.docente_id; if (!d.recursos && pa.recursos) d.recursos = pa.recursos; }
     }
     const r = await tq('INSERT INTO aulas SET ?', [{ ...d, unidade_id: req.u.unidade_id, turma_id: turma.id, periodo: turma.periodo }]);
+    if (d.tipo === EXT.TIPO && d.docente_id) EXT.incluirDocente(ext, d.docente_id);
     await EXT.gravar(tq, r.insertId, d.tipo, ext);
     await historico(tq, turma.id, r.insertId, 'criar', null, d.data, d.titulo || null, req.u.id);
     return r.insertId;
@@ -342,6 +347,7 @@ router.put('/aulas/:id', async (req, res) => {
   }
   await transacao(async (tq) => {
     await tq('UPDATE aulas SET ? WHERE id=?', [d, a.id]);
+    if (d.tipo === EXT.TIPO && nivel(req.u) >= 3 && d.docente_id) EXT.incluirDocente(ext, d.docente_id);
     if (d.tipo !== undefined && nivel(req.u) >= 3) await EXT.gravar(tq, a.id, d.tipo, ext);
     if (d.data && d.data !== a.data) await historico(tq, turma.id, a.id, 'mover', a.data, d.data, d.motivo, req.u.id);
     if (d.status !== a.status) await historico(tq, turma.id, a.id, 'situação', null, null, `${a.status} → ${d.status}${d.motivo ? ` (${d.motivo})` : ''}`, req.u.id);

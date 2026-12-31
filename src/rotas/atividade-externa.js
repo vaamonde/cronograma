@@ -6,7 +6,10 @@ const { exigir, auditar, pode } = require('../auth');
 const { Erro } = require('../lib/validacao');
 
 const TIPO = 'Atividade externa';
-const COMPUTA = ['Conteúdo', 'Curso', 'Complementar'];
+// Toda atividade externa entra na carga horária do curso: num conteúdo, numa UC ou no Projeto Integrador.
+// 'Curso' e 'Complementar' só existem em registros antigos (hoje contam como carga do curso, sem UC).
+const COMPUTA = ['Conteúdo', 'UC', 'Projeto Integrador', 'Curso', 'Complementar'];
+const COM_UC = ['UC', 'Projeto Integrador'];
 const SITUACOES = ['Pendente', 'Autorizado', 'Não autorizado'];
 const inteiro = (v) => (Number(v) > 0 ? Math.trunc(Number(v)) : null);
 const txt = (v, max, rotulo) => {
@@ -39,11 +42,45 @@ async function normalizar(externa, u, run = q) {
   return e;
 }
 
-/** Regras de contagem das horas conforme a escolha (conteúdo, carga própria do curso ou complementar). */
-function aplicarComputa(d, computa) {
-  if (computa === 'Conteúdo') { if (!d.conteudo_id) throw new Error('Escolha o conteúdo em que as horas da atividade externa contam.'); d.conta_dia = 1; }
-  else if (computa === 'Curso') { d.conteudo_id = null; d.conta_dia = 1; }
-  else { d.conteudo_id = null; d.conta_dia = 0; d.horas = 0; }
+/** Regras de contagem: as horas sempre contam no curso (conteúdo, UC ou Projeto Integrador). */
+function aplicarComputa(d, computa, uc = null) {
+  d.conta_dia = 1;
+  if (computa === 'Conteúdo') { d.uc_id = null; if (!d.conteudo_id) throw new Error('Escolha o conteúdo em que as horas da atividade externa contam.'); }
+  else if (COM_UC.includes(computa)) {
+    d.conteudo_id = null; d.uc_id = Number(uc) > 0 ? Math.trunc(Number(uc)) : null;
+    if (!d.uc_id) throw new Error(computa === 'UC' ? 'Escolha a UC em que as horas da atividade externa contam.' : 'Escolha a UC do Projeto Integrador em que as horas contam.');
+  } else { d.conteudo_id = null; d.uc_id = null; } // registros antigos: carga do curso
+}
+
+/** A UC precisa ser do curso da turma; no Projeto Integrador, deve ser uma UC de projeto. */
+async function conferirUc(d, computa, turma, run = q) {
+  if (!d.uc_id) return;
+  const uc = (await run('SELECT id, tipo, nome FROM ucs WHERE id=? AND curso_id=?', [d.uc_id, turma.curso_id]))[0];
+  if (!uc) throw new Erro('A UC escolhida não pertence ao curso desta turma.');
+  if (computa === 'Projeto Integrador' && !/projeto/i.test(`${uc.tipo} ${uc.nome}`)) throw new Erro('Escolha a UC do Projeto Integrador (tipo ou nome com "Projeto").');
+}
+
+/** Quem acompanha: o docente da aula; se vazio, o docente do conteúdo/UC no plano da turma. */
+async function docenteDe(d, turma, run = q) {
+  if (d.docente_id) return d.docente_id;
+  if (d.conteudo_id) {
+    const r = (await run(`SELECT COALESCE((SELECT p.docente_id FROM plano_aulas p WHERE p.turma_id=? AND p.conteudo_id=k.id AND p.docente_id IS NOT NULL ORDER BY p.numero LIMIT 1), k.docente_id) docente_id FROM conteudos k WHERE k.id=?`, [turma.id, d.conteudo_id]))[0];
+    if (r?.docente_id) return r.docente_id;
+  }
+  if (d.uc_id) {
+    const r = (await run(`SELECT p.docente_id FROM plano_aulas p JOIN conteudos k ON k.id=p.conteudo_id WHERE p.turma_id=? AND k.uc_id=? AND p.docente_id IS NOT NULL
+      GROUP BY p.docente_id ORDER BY COUNT(*) DESC LIMIT 1`, [turma.id, d.uc_id]))[0];
+    if (r?.docente_id) return r.docente_id;
+    const k = (await run('SELECT docente_id FROM conteudos WHERE uc_id=? AND docente_id IS NOT NULL GROUP BY docente_id ORDER BY COUNT(*) DESC LIMIT 1', [d.uc_id]))[0];
+    if (k?.docente_id) return k.docente_id;
+  }
+  return null;
+}
+
+/** O docente responsável sempre consta entre os que acompanham. */
+function incluirDocente(ext, docenteId) {
+  if (!ext || !docenteId || ext.acompanhantes === undefined) return;
+  if (!ext.acompanhantes.includes(docenteId)) ext.acompanhantes.push(docenteId);
 }
 
 /** Grava (ou remove) os dados extras da aula dentro da transação. */
@@ -85,7 +122,15 @@ router.get('/aulas/:id/externa', async (req, res) => {
       WHERE al.turma_id=? AND al.situacao='Ativo' AND al.data_nascimento IS NOT NULL AND TIMESTAMPDIFF(YEAR, al.data_nascimento, ?) < 18 ORDER BY nome`, [a.data, a.id, a.turma_id, a.data]))
       .map((m) => ({ ...m, idade: Number(m.idade) }));
   }
-  res.json({ externa: { ...e, custo: e.custo === null || e.custo === undefined ? null : Number(e.custo), acompanhantes }, menores });
+  res.json({ externa: { ...e, uc_id: a.uc_id, custo: e.custo === null || e.custo === undefined ? null : Number(e.custo), acompanhantes }, menores });
+});
+
+// UCs do curso da turma, para escolher onde as horas da atividade externa contam
+router.get('/turmas/:id/ucs-externa', async (req, res) => {
+  exigir(req.u, 'aulas');
+  const t = (await q('SELECT id, curso_id FROM turmas WHERE id=? AND unidade_id=?', [inteiro(req.params.id) || 0, req.u.unidade_id]))[0];
+  if (!t) throw new Erro('Turma não encontrada.', 404);
+  res.json(await q('SELECT id, numero, nome, tipo FROM ucs WHERE curso_id=? ORDER BY numero', [t.curso_id]));
 });
 
 router.put('/aulas/:id/autorizacoes', async (req, res) => {
@@ -111,4 +156,4 @@ router.put('/aulas/:id/autorizacoes', async (req, res) => {
 
 const COMPUTA_DE = (externa) => (COMPUTA.includes(externa?.computa) ? externa.computa : 'Conteúdo');
 
-module.exports = { router, normalizar, gravar, aplicarComputa, COMPUTA_DE, TIPO };
+module.exports = { router, normalizar, gravar, aplicarComputa, incluirDocente, conferirUc, docenteDe, COMPUTA_DE, TIPO };

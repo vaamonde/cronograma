@@ -1,6 +1,6 @@
-# Sistema de Cronogramas - versão 2.6.0 (30/12/2026)
+# Sistema de Cronogramas - versão 2.7.0 (31/12/2026)
 
-Histórico consolidado das versões 1.0 a 2.6.0. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
+Histórico consolidado das versões 1.0 a 2.7.0. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
 
 ## Ambiente validado em produção (SENAC Lapa Tito)
 Ubuntu Server 26.04.1 LTS, Node.js 26.15.1, MySQL 8.4.13, serviço systemd na porta 20000, Chrome e Firefox funcionando. Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz backup do banco antes). Alternativa em Docker: `docker compose up -d --build` (ainda não executada de fato). `npm audit`: 0 vulnerabilidades.
@@ -42,6 +42,9 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 - **2.5.0**: alerta de faltas seguidas, ocorrências do aluno (com opção restrita), resultado Concluiu/Não concluiu nos cursos livres pela frequência; correções (texto "null" na aula, log do heartbeat).
 - **2.6.0**: **Projetos** (módulo `gprojetos`): Projeto Integrador por turma (banco de ideias, individual ou grupo, etapas padrão, orientações com % de evolução, apresentação reservada no Átrio, acervo só com resumo e anexos), Serviço Lab Maker (viabilidade, equipe e horas, material baixado do Estoque, termo de aceite, relatório de horas e custo) e projetos internos, com Gantt em SVG. As horas de projeto entram na regra 70/30 e no aviso de sobrecarga. Correção da cópia de texto em HTTP (`navigator.clipboard`). 36 testes automáticos passando.
 
+- **2.6.1**: arquivos estáticos com `Cache-Control: no-cache` (fim do problema de JS antigo após atualização).
+- **2.7.0** (Etapa 21): **retenção dos logs** em Configurações (mínimo 5 anos, LGPD, contada por ano; CSV antes de limpar; limpeza manual com confirmação ou automática; a limpeza fica registrada); **e-mail SMTP e alertas por e-mail** (senha cifrada AES-256-GCM, chave em `CHAVE_SEGREDOS` ou `.chave-segredos`, teste de envio, resumo por usuário que marcar "Alertas por e-mail" em Meu perfil); **Painel do coordenador**; **aviso de aulas e turmas afetadas** ao cadastrar feriado; **atividade externa** sempre na carga horária e conta dia de aula, computando Conteúdo, UC ou Projeto Integrador, com docente acompanhante obrigatório. Dependência nova: `nodemailer`. 37 testes automáticos passando.
+
 ## Decisões
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).
 - CNPJ aceita formato alfanumérico. Usuários podem ser bloqueados ou desativados; o `admin` não pode ser excluído.
@@ -49,4 +52,4 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 - Foco atual: cadastrar e validar cursos reais e ganhar tempo nos lançamentos, reduzindo falhas humanas.
 
 ## Pendências e ideias adiadas (o usuário avaliará depois da validação de vários cursos)
-Backup agendado e off-site, HTTPS atrás de proxy reverso (antes de expor fora da rede; também faz a cópia automática de texto funcionar sem o plano alternativo), unificar os cursos livres duplicados FCP-FO-4H/3.5H (opcional), 2FA/TOTP, política de retenção dos logs, alertas por e-mail, painel do coordenador, avisar no cadastro de feriado quantas turmas foram afetadas, validar a execução real em Docker.
+Backup agendado e off-site, HTTPS atrás de proxy reverso (antes de expor fora da rede; também faz a cópia automática de texto funcionar sem o plano alternativo), unificar os cursos livres duplicados FCP-FO-4H/3.5H (opcional), 2FA/TOTP, validar a execução real em Docker.

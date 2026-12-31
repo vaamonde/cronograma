@@ -18,8 +18,8 @@ function base(l) {
 
 async function conferirCarga(turma, run = q) {
   const ctx = await contextoTurma(turma, run);
-  const aulas = await run(`SELECT a.id, a.data, a.grupo, a.horas, a.status, a.conteudo_id, k.uc_id FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id
-    WHERE a.turma_id=? AND a.status<>'Cancelada' AND a.tipo='Aula' AND a.modalidade='Presencial'`, [turma.id]);
+  const aulas = await run(`SELECT a.id, a.data, a.grupo, a.horas, a.status, a.conteudo_id, COALESCE(k.uc_id, a.uc_id) uc_id FROM aulas a LEFT JOIN conteudos k ON k.id=a.conteudo_id
+    WHERE a.turma_id=? AND a.status<>'Cancelada' AND a.conta_dia=1 AND (a.tipo='Aula' OR a.tipo='Atividade externa') AND COALESCE(k.uc_id, a.uc_id) IS NOT NULL AND a.modalidade='Presencial'`, [turma.id]);
   const planoRows = await run('SELECT conteudo_id, numero, horas FROM plano_aulas WHERE turma_id=? ORDER BY conteudo_id, numero', [turma.id]);
   const H = Number(turma.horas_dia);
   const ucs = ctx.ucs.map((u) => {
@@ -41,10 +41,11 @@ async function conferirCarga(turma, run = q) {
     const executadas = minhas.filter((a) => a.status === 'Executada').length;
     let situacao = 'Sem aulas';
     if (minhas.length) situacao = dif === 0 && lanc === u.dias ? 'Ok' : dif > 0 || lanc > u.dias ? 'Excedente' : 'Incompleta';
+    const naUc = minhas.filter((a) => !a.conteudo_id); // atividade externa lançada na UC ou no Projeto Integrador
     const planoDivergente = conts.some((c) => !c.plano_ok);
     if (situacao === 'Sem aulas' && planoDivergente) situacao = 'Plano diferente da regra';
-    const divergente = (situacao !== 'Ok' && situacao !== 'Sem aulas') || conts.some((c) => c.situacao !== 'Ok' && c.situacao !== 'Sem aulas') || planoDivergente;
-    return { id: u.id, chave: u.chave, nome: u.nome, ch, ch_uc: Number(u.ch), dias_previstos: u.dias, dias_lancados: lanc, horas_lancadas: h, diferenca: dif,
+    const divergente = (situacao !== 'Ok' && situacao !== 'Sem aulas') || (!naUc.length && conts.some((c) => c.situacao !== 'Ok' && c.situacao !== 'Sem aulas')) || planoDivergente;
+    return { id: u.id, chave: u.chave, nome: u.nome, externas_uc_h: soma(naUc), ch, ch_uc: Number(u.ch), dias_previstos: u.dias, dias_lancados: lanc, horas_lancadas: h, diferenca: dif,
       executadas, situacao, divergente, plano_divergente: planoDivergente, plano_aulas: conts.reduce((z, c) => z + c.plano_aulas, 0), plano_horas: conts.reduce((z, c) => z + c.plano_horas, 0), corrigivel: divergente && executadas === 0, conteudos: conts };
   });
   const com = ucs.filter((u) => u.dias_lancados > 0 || u.plano_divergente);

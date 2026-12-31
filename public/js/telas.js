@@ -33,8 +33,8 @@ export function editar(nome, reg) {
   const form = h('form', { onsubmit: tentar(async () => {
     const body = ler(form, e.campos);
     if (geral) body.geral = geral.querySelector('input').checked;
-    await api(`/${nome}${reg ? `/${reg.id}` : ''}`, { method: reg ? 'PUT' : 'POST', body });
-    aviso('Salvo.');
+    const r = await api(`/${nome}${reg ? `/${reg.id}` : ''}`, { method: reg ? 'PUT' : 'POST', body });
+    aviso('Salvo.'); avisoAfetadas(r.afetadas);
     fechar();
   }) }, h('fieldset', { disabled: bloqueado }, corpo, geral,
     h('div', { class: 'd-flex gap-2 justify-content-end mt-4' },
@@ -140,6 +140,12 @@ async function quadroMes(ano, mes) {
   modal(`Quadro-resumo - ${d.nome} de ${d.ano}`, corpo, { largo: true });
 }
 
+// Depois de cadastrar feriado: quantas aulas já lançadas caem nele (a coordenação ajusta pelo calendário em lote)
+const avisoAfetadas = (a) => {
+  if (!a?.aulas) return;
+  aviso(`Atenção: ${a.aulas} aula(s) já lançada(s) em ${a.turmas} turma(s) (${a.codigos.join(', ')}${a.turmas > a.codigos.length ? '...' : ''}) caem neste feriado. Use o ajuste de calendário em Aulas e Agenda para remanejar.`, 'warning');
+};
+
 // ---------- Feriados ----------
 export async function feriados(ano) {
   const atual = Number(ano) || anoPadrao();
@@ -158,7 +164,7 @@ export async function feriados(ano) {
       const body = ler(form, defs);
       if (form.elements.geral) body.geral = form.elements.geral.checked;
       const r = await api('/feriados/lote', { method: 'POST', body });
-      aviso(`${r.criados} dia(s) lançado(s), ${r.ignorados} já existiam.`);
+      aviso(`${r.criados} dia(s) lançado(s), ${r.ignorados} já existiam.`); avisoAfetadas(r.afetadas);
       m.hide(); recarregar();
     }) }, campos(defs, {}, 'l'),
     ctx.eu.usuario.todas_unidades ? h('div', { class: 'form-check form-switch mt-3' }, h('input', { type: 'checkbox', class: 'form-check-input', name: 'geral', id: 'lg' }), h('label', { class: 'form-check-label', for: 'lg' }, 'Vale para todas as unidades')) : null,
@@ -174,7 +180,7 @@ export async function feriados(ano) {
     const corpo = h('form', { onsubmit: tentar(async () => {
       const ids = [...marcas.entries()].filter(([, c]) => c.checked).map(([id]) => id);
       const x = await api('/feriados/sugestoes', { method: 'POST', body: { ano: atual, ids, geral: Boolean(corpo.elements.geral?.checked) } });
-      aviso(`${x.criados} dia(s) cadastrado(s)${x.ignorados ? `, ${x.ignorados} já existiam` : ''}.`);
+      aviso(`${x.criados} dia(s) cadastrado(s)${x.ignorados ? `, ${x.ignorados} já existiam` : ''}.`); avisoAfetadas(x.afetadas);
       m.hide(); recarregar();
     }) },
     h('p', { class: 'small text-muted' }, `Feriados nacionais, móveis (Carnaval, Sexta-feira Santa, Corpus Christi), estadual e municipal de São Paulo para ${atual}. Confira e marque o que a unidade adota: pontos facultativos e emendas são decisão local. Datas já cadastradas ficam bloqueadas.`),

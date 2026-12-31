@@ -1,6 +1,7 @@
 // Configurações: parâmetros e regras de negócio da unidade, com padrão do sistema e botão para restaurar
 import { h, icone, api, tentar, aviso } from './base.js';
 import { pode } from './telas.js';
+import { blocosAdmin } from './admin-config.js';
 
 const recarregar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
@@ -37,5 +38,5 @@ export async function configuracoes() {
       h('button', { class: 'btn btn-primary' }, 'Salvar'))));
   return h('section', {}, h('h1', { class: 'h4' }, 'Configurações'),
     h('p', { class: 'text-muted' }, 'Regras e parâmetros desta unidade. Cada item tem um padrão do sistema; altere só o que for diferente na sua realidade. Mudanças valem para os próximos cálculos, alertas e cadastros — o que já foi salvo em cursos e turmas não é alterado.'),
-    form);
+    form, await blocosAdmin());
 }

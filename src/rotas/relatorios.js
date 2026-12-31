@@ -122,7 +122,7 @@ router.get('/relatorios/previsoes', async (req, res) => {
   const fake = { dias_semana: diasSemana, periodo };
   const lancadas = new Map();
   if (turma) {
-    const aulas = await q(`SELECT a.data, a.status, a.conteudo_id, k.uc_id FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id WHERE a.turma_id=? AND a.status<>'Cancelada' AND a.conta_dia=1`, [turma.id]);
+    const aulas = await q(`SELECT a.data, a.status, a.conteudo_id, COALESCE(k.uc_id, a.uc_id) uc_id FROM aulas a LEFT JOIN conteudos k ON k.id=a.conteudo_id WHERE a.turma_id=? AND a.status<>'Cancelada' AND a.conta_dia=1 AND COALESCE(k.uc_id, a.uc_id) IS NOT NULL`, [turma.id]);
     for (const a of aulas) {
       const e = lancadas.get(a.uc_id) || { datas: [], exec: new Set() };
       e.datas.push(a.data); if (a.status === 'Executada') e.exec.add(a.data);

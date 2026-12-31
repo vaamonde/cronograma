@@ -437,6 +437,29 @@ Itens "Novo" do checklist.
 - **Coordenador direto e Apoios** na ficha do docente (`coordenador_id`, `funcionario_apoios`); lista e ficha mostram coordenador, apoios, cursos e a equipe.
 - **Configurações** (`GET/PUT /api/parametros`, tabela `parametros`): horas por período, padrões de curso novo e janelas de alerta, por unidade, com padrão do sistema. Para criar um parâmetro novo, acrescente uma linha em `CATALOGO` (`src/lib/parametros.js`).
 
+## Versão 2.3.0 - Carga horária por horas, conferência da turma e cursos livres
+
+- **Distribuição por horas** (`src/lib/distribuicao.js`): com "Por UC" o plano e o lançamento deixam de arredondar cada conteúdo; as horas correm na UC, conteúdos dividem o dia e só o último dia fica parcial (100 h em 3,5 h = 29 dias). "Por conteúdo" continua como antes. `plano_aulas.horas` e `plano_aulas.dia_uc` guardam a fatia; aulas do mesmo dia da UC caem na mesma data.
+- **Conflitos**: duas aulas da mesma turma no dia só são conflito quando somam mais que as horas do dia.
+- **Conferir carga** (`GET /api/turmas/:id/carga`) e **corrigir** (`POST /api/turmas/:id/carga/corrigir`, `?simular=1`): refaz as aulas planejadas pela regra do curso; não mexe em UC com aula executada nem em turma A/B.
+- **Curso livre** (`cursos.livre`) e **reaproveitar UC** de outro curso (`POST /api/cursos/:id/ucs/reaproveitar`, copia conteúdos escolhidos e afinidades; `ucs.origem_uc_id`).
+- Novo padrão de arredondamento para cursos novos: Por UC (Configurações).
+
+## Versão 2.4.0 - Reservas de espaços, parceiros e atividade externa
+
+- **Salas**: `modo_uso` (Aula fixa, Mediante solicitação, Aula e solicitação) e `responsavel_id`.
+- **Reservas** (`/api/reservas`, módulo `reservas`): Solicitada → aprovada pelo responsável (Aguardando visto) → visto da coordenação (Aprovada) → Realizada; recusa com motivo; cancelamento; histórico. Conflitos com aulas, outras reservas e equipamentos do Inventário; alertas de pendências.
+- **Parceiros** (módulo `parceiros`): empresas e instituições.
+- **Atividade externa**: novo tipo de dia com parceiro, local, transporte, custo, acompanhantes e escolha de como contam as horas (Conteúdo, Curso ou Complementar); sala Externa sem conflito de sala; autorização de menores (`PUT /api/aulas/:id/autorizacoes`) com alerta.
+- Migração automática das permissões novas nos grupos padrão; 5 manuais novos.
+
+## Versão 2.5.0 - Faltas seguidas, ocorrências e resultado dos cursos livres
+
+- **Faltas seguidas** (`src/lib/frequencia.js`, `faltasSeguidas`): coluna Seguidas na matriz de faltas e alerta por aluno (parâmetro `alerta_faltas_seguidas`, padrão 3).
+- **Ocorrências do aluno** (`aluno_ocorrencias`, `GET/POST /api/alunos/:id/ocorrencias`, `PUT/DELETE /api/ocorrencias/:id`), com tipo personalizável e opção restrita.
+- **Curso livre**: resultado Concluiu / Não concluiu / Em andamento pela frequência do curso todo (`resultadoLivre`).
+- Correções: texto "null" no topo do formulário da aula (e "undefined" em telas com bloco opcional) resolvido na base (`append`/`replaceChildren` ignoram vazios); coluna UCs dos cursos livres; o batimento `/api/sessao/ativa` deixou de ser gravado nos logs.
+
 ## Versão 2.6.0 - Projetos (Projeto Integrador, Gantt e serviço do Lab Maker)
 
 - **Projetos** (módulo `gprojetos`, rotas `/api/gestao-projetos`, tela `public/js/projetos.js`): entidade única com três usos: Projeto Integrador por turma, Serviço Lab Maker (externo) e Interno. As rotas antigas `/api/projetos` continuam sendo o registro curricular do PI da UC (`projetos_integradores`).
@@ -449,26 +472,10 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
-## Versão 2.5.0 - Faltas seguidas, ocorrências e resultado dos cursos livres
+## Versão 2.7.0 - Retenção de logs, e-mail, Painel do coordenador e atividade externa
 
-- **Faltas seguidas** (`src/lib/frequencia.js`, `faltasSeguidas`): coluna Seguidas na matriz de faltas e alerta por aluno (parâmetro `alerta_faltas_seguidas`, padrão 3).
-- **Ocorrências do aluno** (`aluno_ocorrencias`, `GET/POST /api/alunos/:id/ocorrencias`, `PUT/DELETE /api/ocorrencias/:id`), com tipo personalizável e opção restrita.
-- **Curso livre**: resultado Concluiu / Não concluiu / Em andamento pela frequência do curso todo (`resultadoLivre`).
-- Correções: texto "null" no topo do formulário da aula (e "undefined" em telas com bloco opcional) resolvido na base (`append`/`replaceChildren` ignoram vazios); coluna UCs dos cursos livres; o batimento `/api/sessao/ativa` deixou de ser gravado nos logs.
-
-## Versão 2.4.0 - Reservas de espaços, parceiros e atividade externa
-
-- **Salas**: `modo_uso` (Aula fixa, Mediante solicitação, Aula e solicitação) e `responsavel_id`.
-- **Reservas** (`/api/reservas`, módulo `reservas`): Solicitada → aprovada pelo responsável (Aguardando visto) → visto da coordenação (Aprovada) → Realizada; recusa com motivo; cancelamento; histórico. Conflitos com aulas, outras reservas e equipamentos do Inventário; alertas de pendências.
-- **Parceiros** (módulo `parceiros`): empresas e instituições.
-- **Atividade externa**: novo tipo de dia com parceiro, local, transporte, custo, acompanhantes e escolha de como contam as horas (Conteúdo, Curso ou Complementar); sala Externa sem conflito de sala; autorização de menores (`PUT /api/aulas/:id/autorizacoes`) com alerta.
-- Migração automática das permissões novas nos grupos padrão; 5 manuais novos.
-
-## Versão 2.3.0 - Carga horária por horas, conferência da turma e cursos livres
-
-- **Distribuição por horas** (`src/lib/distribuicao.js`): com "Por UC" o plano e o lançamento deixam de arredondar cada conteúdo; as horas correm na UC, conteúdos dividem o dia e só o último dia fica parcial (100 h em 3,5 h = 29 dias). "Por conteúdo" continua como antes. `plano_aulas.horas` e `plano_aulas.dia_uc` guardam a fatia; aulas do mesmo dia da UC caem na mesma data.
-- **Conflitos**: duas aulas da mesma turma no dia só são conflito quando somam mais que as horas do dia.
-- **Conferir carga** (`GET /api/turmas/:id/carga`) e **corrigir** (`POST /api/turmas/:id/carga/corrigir`, `?simular=1`): refaz as aulas planejadas pela regra do curso; não mexe em UC com aula executada nem em turma A/B.
-- **Curso livre** (`cursos.livre`) e **reaproveitar UC** de outro curso (`POST /api/cursos/:id/ucs/reaproveitar`, copia conteúdos escolhidos e afinidades; `ucs.origem_uc_id`).
-- Novo padrão de arredondamento para cursos novos: Por UC (Configurações).
-
+- **Retenção dos logs** (Configurações; `src/lib/retencao.js`, `/api/admin/retencao`): guarda mínima de 5 anos (LGPD), contada por ano; CSV antes de limpar; execução manual com confirmação ou automática (`log_retencao_auto`); a limpeza fica registrada.
+- **E-mail SMTP e alertas por e-mail** (`src/lib/email.js`, `email-alertas.js`, `agendador.js`; dependência nova `nodemailer`, instalada por `npm ci` no instalar.sh). A senha SMTP é cifrada (AES-256-GCM) com a chave de `CHAVE_SEGREDOS` ou do arquivo `.chave-segredos` (fora do Git): faça backup junto com o `.env`. Cada pessoa liga "Alertas por e-mail" em Meu perfil.
+- **Painel do coordenador** (`/api/painel-coordenador`, `public/js/painel-coordenador.js`).
+- **Aviso no feriado** com o número de aulas e turmas afetadas.
+- **Atividade externa na carga horária**: computa Conteúdo, UC ou Projeto Integrador (`aulas.uc_id`), sempre conta dia de aula e tem docente acompanhante.
