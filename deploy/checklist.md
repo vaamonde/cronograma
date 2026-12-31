@@ -1,4 +1,4 @@
-## Checklsit de validação do ambiente - atualizado: 31/12/2026 - 16:20hs
+## Checklsit de validação do ambiente - atualizado: 31/12/2026 - 17:20hs
 
 **SEGURANÇA:** Segurança geral da aplicação:<br>
 - Sempre sugerir e aplicar as seguranças básicas necessárias para o projeto.
@@ -6,6 +6,10 @@
 
 **SCRIPT:** Scripts de automatização da aplicação:<br>
 - OK
+---
+
+**UX (User Experience,):** Usabilidade e Experiência do Usuário:<br>
+- Sempre sugerir e aplicar as principais usabilidade e experiências do usuaŕio para facilitar o ambiente
 ---
 
 ### LOGIN E DASHBOARD
@@ -90,10 +94,14 @@ NOVO
 ### RECURSOS
 
 18) Inventário;
+- BUG: Em chamados, melhorr o design da tela, par facilitar a padronizar conforme o ambiente, ficando mais fácil a solicitação.
 - OK
 ---
 
 19) Estoque de Materiais
+- NOVO: Em materiais, criar um campo do Preço Médio, apenas para ter uma noção do valor/custo de material em estoque ou utilizado em projetos ou nas aulas
+- BUG: Em solicitações melhorar o design da tela, está encavalando mesmo que aumentando ou diminuindo o zoom para ficar com o padrão das demais tela, facilitando quem vai solicitar o material.
+- BUG: Em locais melhorar o design da tela, temos alguns locais como Almoxarifado, Apoio Técnico, dentro de laboratórios, etc... no Almoxarigado que temos no Segunda Andar, ele precisa pergar a chave no Apoio para usar os materiais que são livres, geralmente o docente não anota o quanto uso, fazermos uma contagem depois geral e damos baixo no estoque.
 - OK
 ---
 
