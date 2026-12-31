@@ -3,7 +3,7 @@
 // trocas, coberturas, emendas e compensações). Os dias vêm da Justificativa de Ponto (colada) ou são digitados.
 const router = require('express').Router();
 const { q, um } = require('../db');
-const { exigir, auditar } = require('../auth');
+const { exigir, pode, auditar } = require('../auth');
 const { Erro, dataValida } = require('../lib/validacao');
 const { hojeLocal } = require('../lib/data');
 const B = require('../lib/banco-horas');
@@ -24,11 +24,21 @@ const duracao = (v, rot, obrig = false) => {
 };
 const dtBR = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 
-async function pessoa(req, nivel = 1) {
-  exigir(req.u, 'bancohoras', nivel);
-  const f = (await D.controlados(req.u.unidade_id, Number(req.params.fid) || 0))[0];
+// Permissão 'bancohoras': nível 1 = o próprio docente (vê, lança e configura só o seu); nível 3 = coordenação e administração (todos).
+const todos = (u) => pode(u, 'bancohoras', 3);
+async function pessoa(req, soCoord = false) {
+  exigir(req.u, 'bancohoras');
+  if (soCoord) exigir(req.u, 'bancohoras', 3);
+  const id = Number(req.params.fid) || 0;
+  if (!todos(req.u) && id !== req.u.id) throw new Erro('Você só acessa o seu próprio banco de horas.', 403);
+  const f = (await D.controlados(req.u.unidade_id, id))[0];
   if (!f) throw new Erro('Esta pessoa não está no controle de banco de horas desta unidade.', 404);
   return f;
+}
+/** Se o docente mexeu num mês já conferido, a conferência da coordenação é reaberta. */
+async function reabrir(req, f, data) {
+  if (todos(req.u)) return;
+  await q('DELETE FROM bh_conferencias WHERE funcionario_id=? AND competencia=?', [f.id, String(data).slice(0, 7)]);
 }
 const normDia = (d) => ({ ...d, data: String(d.data).slice(0, 10), e1: D.hora5(d.e1), s1: D.hora5(d.s1), e2: D.hora5(d.e2), s2: D.hora5(d.s2), par_data: d.par_data ? String(d.par_data).slice(0, 10) : null });
 
@@ -48,6 +58,7 @@ router.get('/banco-horas/meta', async (req, res) => {
 // ================= Panorama =================
 router.get('/banco-horas', async (req, res) => {
   exigir(req.u, 'bancohoras');
+  if (!todos(req.u)) return res.json({ proprio: req.u.id });
   const un = req.u.unidade_id, hoje = hojeLocal(), ym = hoje.slice(0, 7);
   const r = await D.regras(un);
   const lista = await D.controlados(un);
@@ -66,7 +77,9 @@ router.get('/banco-horas', async (req, res) => {
     const comp = await um("SELECT COUNT(*) n, SUM(situacao='Solicitada') pedidos FROM bh_compensacoes WHERE funcionario_id=? AND situacao IN ('Solicitada','Autorizada') AND data>=?", [f.id, hoje]);
     const sem_escala = !Object.keys(escala).length;
     const nivel = e.estimado_min <= -r.alertaNeg ? 'danger' : e.estimado_min >= r.alertaPos ? 'warning' : e.estimado_min < 0 ? 'info' : 'success';
-    docentes.push({ id: f.id, nome: f.nome, matricula: f.matricula, ch_semanal: f.ch_semanal, ...e, mes_min: mes, pendentes: pend, revisar, compensacoes: Number(comp?.n || 0), pedidos: Number(comp?.pedidos || 0), sem_escala, nivel });
+    const mesAnt = D.iso(Date.parse(`${ym}-01T00:00:00Z`) - 86400000).slice(0, 7);
+    const confAnt = await um('SELECT 1 x FROM bh_conferencias WHERE funcionario_id=? AND competencia=?', [f.id, mesAnt]);
+    docentes.push({ conferido_anterior: Boolean(confAnt), mes_anterior: mesAnt, id: f.id, nome: f.nome, matricula: f.matricula, ch_semanal: f.ch_semanal, ...e, mes_min: mes, pendentes: pend, revisar, compensacoes: Number(comp?.n || 0), pedidos: Number(comp?.pedidos || 0), sem_escala, nivel });
   }
   res.json({
     hoje, docentes, regras: r,
@@ -78,7 +91,7 @@ router.get('/banco-horas', async (req, res) => {
 
 // ================= Compensações (todas) =================
 router.get('/banco-horas/compensacoes', async (req, res) => {
-  exigir(req.u, 'bancohoras');
+  exigir(req.u, 'bancohoras', 3);
   const un = req.u.unidade_id;
   const abertas = req.query.situacao !== 'todas';
   const r = await q(`SELECT c.*, f.nome FROM bh_compensacoes c JOIN funcionarios f ON f.id=c.funcionario_id
@@ -87,7 +100,7 @@ router.get('/banco-horas/compensacoes', async (req, res) => {
   res.json(r);
 });
 router.put('/banco-horas/compensacoes/:id', async (req, res) => {
-  exigir(req.u, 'bancohoras', 2);
+  exigir(req.u, 'bancohoras', 3);
   const c = await um('SELECT * FROM bh_compensacoes WHERE id=? AND unidade_id=?', [Number(req.params.id) || 0, req.u.unidade_id]);
   if (!c) throw new Erro('Pedido não encontrado.', 404);
   const sit = String(req.body?.situacao || '');
@@ -120,7 +133,7 @@ router.get('/banco-horas/:fid', async (req, res) => {
   });
 });
 router.put('/banco-horas/:fid/config', async (req, res) => {
-  const f = await pessoa(req, 3);
+  const f = await pessoa(req, true);
   await q('INSERT INTO bh_config (funcionario_id, ativo, observacao) VALUES (?,?,?) ON DUPLICATE KEY UPDATE ativo=VALUES(ativo), observacao=VALUES(observacao)', [f.id, req.body?.ativo === false ? 0 : 1, String(req.body?.observacao ?? '').slice(0, 255) || null]);
   await auditar(req, 'alterar', 'bh_config', f.id);
   res.json({ ok: true });
@@ -138,7 +151,7 @@ router.post('/banco-horas/:fid/ativar', async (req, res) => {
 
 // ----- Escala de referência -----
 router.put('/banco-horas/:fid/escala', async (req, res) => {
-  const f = await pessoa(req, 2);
+  const f = await pessoa(req);
   const dias = Array.isArray(req.body?.dias) ? req.body.dias : [];
   for (const d of dias) {
     const dia = Number(d.dia);
@@ -179,7 +192,7 @@ router.get('/banco-horas/:fid/saldos-rh', async (req, res) => {
   res.json(lista);
 });
 router.put('/banco-horas/:fid/saldos-rh/:comp', async (req, res) => {
-  const f = await pessoa(req, 2);
+  const f = await pessoa(req);
   if (!D.ehMes(req.params.comp)) throw new Erro('Competência inválida (use AAAA-MM).');
   const saldo = duracao(req.body?.saldo, 'o saldo oficial do RH', true);
   await q(`INSERT INTO bh_saldos_rh (unidade_id, funcionario_id, competencia, saldo_min, observacao, registrado_por) VALUES (?,?,?,?,?,?)
@@ -189,7 +202,7 @@ router.put('/banco-horas/:fid/saldos-rh/:comp', async (req, res) => {
   res.json({ ok: true });
 });
 router.delete('/banco-horas/:fid/saldos-rh/:comp', async (req, res) => {
-  const f = await pessoa(req, 3);
+  const f = await pessoa(req);
   await q('DELETE FROM bh_saldos_rh WHERE funcionario_id=? AND competencia=?', [f.id, req.params.comp]);
   await auditar(req, 'excluir', 'bh_saldos_rh', f.id);
   res.json({ ok: true });
@@ -242,7 +255,7 @@ router.get('/banco-horas/:fid/mes/:ym', async (req, res) => {
   res_.semanas = res_.semanas.size;
   const a_trabalhar = res_.contrato_min - res_.feriados.min - res_.ferias.min - res_.emendas.min;
   res.json({
-    pessoa: f, mes: ym, hoje, fechado, regras: r, dias, saldo_inicial_min: inicio,
+    pessoa: f, mes: ym, hoje, fechado, conferencia: (await um('SELECT c.conferido_em, c.observacao, p.nome por FROM bh_conferencias c LEFT JOIN funcionarios p ON p.id=c.conferido_por WHERE c.funcionario_id=? AND c.competencia=?', [f.id, ym])) || null, regras: r, dias, saldo_inicial_min: inicio,
     resumo: { ...res_, a_trabalhar_min: a_trabalhar, trocas, troca_liquida_min: trocaLiquida, saldo_final_min: acum, escala_vazia: !Object.keys(escala).length },
   });
 });
@@ -279,16 +292,18 @@ async function salvarDia(req, f, data, d, origem = 'Manual') {
   return c;
 }
 router.put('/banco-horas/:fid/dia/:data', async (req, res) => {
-  const f = await pessoa(req, 2);
+  const f = await pessoa(req);
   if (!dataValida(req.params.data)) throw new Erro('Data inválida.');
   const c = await salvarDia(req, f, req.params.data, dadosDia(req.body));
+  await reabrir(req, f, req.params.data);
   await auditar(req, 'alterar', 'bh_dias', f.id);
   res.json({ ok: true, saldo_min: c.saldo, previsto_min: c.previsto, trabalhado_min: c.trabalhado, ajustadas: c.ajustadas });
 });
 router.delete('/banco-horas/:fid/dia/:data', async (req, res) => {
-  const f = await pessoa(req, 3);
+  const f = await pessoa(req);
   if (!dataValida(req.params.data)) throw new Erro('Data inválida.');
   await q('DELETE FROM bh_dias WHERE funcionario_id=? AND data=?', [f.id, req.params.data]);
+  await reabrir(req, f, req.params.data);
   await auditar(req, 'excluir', 'bh_dias', f.id);
   res.json({ ok: true });
 });
@@ -311,7 +326,7 @@ router.post('/banco-horas/:fid/calcular/:data', async (req, res) => {
 
 // ----- Ocorrência em período (atestado de vários dias, greve, enchente...) -----
 router.post('/banco-horas/:fid/periodo', async (req, res) => {
-  const f = await pessoa(req, 2);
+  const f = await pessoa(req);
   const { de, ate } = req.body || {};
   if (!dataValida(de) || !dataValida(ate) || ate < de) throw new Erro('Informe o período (data inicial e final).');
   if (Date.parse(ate) - Date.parse(de) > 120 * 86400000) throw new Erro('O período passa de 120 dias.');
@@ -327,13 +342,14 @@ router.post('/banco-horas/:fid/periodo', async (req, res) => {
     await salvarDia(req, f, d, { tipo, abonado: req.body?.abonado === undefined || req.body?.abonado === null ? undefined : (req.body.abonado ? 1 : 0), motivo, ajuste_min: 0, saldo_manual_min: null, revisar: 0 });
     criados++;
   }
+  await reabrir(req, f, de); if (ate.slice(0, 7) !== de.slice(0, 7)) await reabrir(req, f, ate);
   await auditar(req, 'criar', 'bh_dias', f.id);
   res.json({ criados, ignorados });
 });
 
 // ----- Importar a Justificativa de Ponto (texto copiado do PDF) -----
 router.post('/banco-horas/:fid/importar', async (req, res) => {
-  const f = await pessoa(req, 2);
+  const f = await pessoa(req);
   const texto = String(req.body?.texto || '');
   if (texto.length > 200000) throw new Erro('O texto passa de 200 mil caracteres.');
   const lidos = B.lerJustificativa(texto);
@@ -363,8 +379,25 @@ router.post('/banco-horas/:fid/importar', async (req, res) => {
       await D.gravarDia(un, f.id, l.data, { tipo: l.tipo, e1: l.e1, s1: l.s1, e2: l.e2, s2: l.s2, marcas_txt: l.marcas_txt.slice(0, 120) || null, previsto_min: c.previsto, trabalhado_min: c.trabalhado, ajuste_min: 0, saldo_rh_min: l.saldo_rh_min, saldo_manual_min: manual, saldo_min: c.saldo, abonado: c.abonado ? 1 : 0, revisar, motivo: l.motivo || null, origem: 'Justificativa' }, req.u.id);
     }
   }
-  if (gravar) await auditar(req, 'importar', 'bh_dias', f.id);
+  if (gravar) { for (const m of new Set(itens.map((x) => x.data.slice(0, 7)))) await reabrir(req, f, m); await auditar(req, 'importar', 'bh_dias', f.id); }
   res.json({ gravado: gravar, total: itens.length, novos: itens.filter((x) => x.acao === 'Novo').length, atualizados: itens.filter((x) => x.acao === 'Atualiza').length, mantidos: itens.filter((x) => x.acao.startsWith('Mantido')).length, revisar: itens.filter((x) => x.revisar).length, itens });
+});
+
+
+// ----- Conferência do mês pela coordenação (se o docente mexer depois, a conferência é reaberta) -----
+router.put('/banco-horas/:fid/conferencia/:ym', async (req, res) => {
+  const f = await pessoa(req, true);
+  if (!D.ehMes(req.params.ym)) throw new Erro('Mês inválido.');
+  await q(`INSERT INTO bh_conferencias (unidade_id, funcionario_id, competencia, conferido_por, observacao) VALUES (?,?,?,?,?)
+    ON DUPLICATE KEY UPDATE conferido_por=VALUES(conferido_por), conferido_em=NOW(), observacao=VALUES(observacao)`, [req.u.unidade_id, f.id, req.params.ym, req.u.id, String(req.body?.observacao ?? '').trim().slice(0, 255) || null]);
+  await auditar(req, 'conferir', 'bh_conferencias', f.id);
+  res.json({ ok: true });
+});
+router.delete('/banco-horas/:fid/conferencia/:ym', async (req, res) => {
+  const f = await pessoa(req, true);
+  await q('DELETE FROM bh_conferencias WHERE funcionario_id=? AND competencia=?', [f.id, req.params.ym]);
+  await auditar(req, 'excluir', 'bh_conferencias', f.id);
+  res.json({ ok: true });
 });
 
 // ----- Cartas (crédito, débito e compensação) -----
@@ -393,7 +426,7 @@ router.get('/banco-horas/:fid/carta', async (req, res) => {
 
 // ----- Compensações da pessoa -----
 router.post('/banco-horas/:fid/compensacoes', async (req, res) => {
-  const f = await pessoa(req, 2);
+  const f = await pessoa(req);
   const data = req.body?.data;
   if (!dataValida(data)) throw new Erro('Informe a data da compensação.');
   const minutos = Math.abs(duracao(req.body?.horas, 'as horas', true));

@@ -1,6 +1,6 @@
-# Sistema de Cronogramas - versão 2.10.0 (31/12/2026)
+# Sistema de Cronogramas - versão 2.10.1 (31/12/2026)
 
-Histórico consolidado das versões 1.0 a 2.10.0. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
+Histórico consolidado das versões 1.0 a 2.10.1. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
 
 ## Ambiente validado em produção (SENAC Lapa Tito)
 Ubuntu Server 26.04.1 LTS, Node.js 26.15.1, MySQL 8.4.13, serviço systemd na porta 20000, Chrome e Firefox funcionando. Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz backup do banco antes). Alternativa em Docker: `docker compose up -d --build` (ainda não executada de fato). `npm audit`: 0 vulnerabilidades.
@@ -50,6 +50,8 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 - **2.9.0** (Etapa 23): **10 relatórios de gestão** (grupo "Gestão da unidade" em Relatórios; `GET /api/relatorios-g/:chave`): carga horária planejada/lançada/executada, frequência e risco de reprovação, ocupação de salas, uso de equipamentos, projetos (horas e custo Lab Maker), atividades externas, evasão e conclusão, cobertura de afinidades, leituras dos avisos e agenda semanal do docente 70/30; impressão/PDF e CSV; permissões por módulo. **Quadro de Avisos no Painel** com "li e estou ciente". 39 testes automáticos passando. Ficam aguardando o usuário: unificação FCP-FO 4H/3.5H e erros de carga horária/dias de aula.
 
 - **2.10.0** (Etapa 24): **Banco de Horas dos Docentes** (módulo `bancohoras`, só Administração e Coordenação; menu Pessoas). Saldo estimado = último saldo oficial do RH (Intranet, defasado) + lançamentos depois do fechamento. Escala de referência do RH por dia (dia completo 13:30-17:30 e 18:30-22:26 = 7h56; noite 18:30-22:26 = 3h56; o RH usa 22:26 e não 22:30). Regras conferidas contra a Justificativa de Ponto real (50 de 50 dias iguais): tolerância de 5 min por marcação (soma máx. 10 min/dia), crédito > 30 min e débito > 15 min exigem justificativa. Tipos de dia: trabalho, hora extra acordada, necessidade da unidade, troca de horário, compensação autorizada, falta, falta justificada, atestado, ocorrência natural, férias, feriado, emenda (débito). Importação do texto da Justificativa de Ponto (prévia; ímpares para revisão), cartas de crédito/débito/compensação no modelo do RH, pedidos de compensação com impacto nas aulas do dia, alertas só para a coordenação. Limites configuráveis (grupo Banco de horas). 47 testes automáticos passando. Dados do banco de horas são sensíveis (LGPD): acesso restrito e auditado no log.
+
+- **2.10.1**: permissões do Banco de Horas: o docente acessa e lança só o próprio (nível 1, grupo Docente) e a Coordenação/Administração veem todos, conferem e corrigem (nível 3). Conferência do mês pela coordenação, reaberta se o docente alterar depois. Decisão de compensações e alertas só da coordenação.
 
 ## Decisões
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).

@@ -1134,3 +1134,11 @@ CREATE TABLE IF NOT EXISTS bh_compensacoes (
   FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
   FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Conferência do mês pela coordenação (o docente lança, a coordenação confere; se o docente mexer depois, reabre)
+CREATE TABLE IF NOT EXISTS bh_conferencias (
+  funcionario_id INT NOT NULL, competencia CHAR(7) NOT NULL,
+  unidade_id INT NOT NULL, conferido_por INT NULL, conferido_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, observacao VARCHAR(255) NULL,
+  PRIMARY KEY (funcionario_id, competencia),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

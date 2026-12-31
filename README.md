@@ -472,6 +472,12 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.1 - Permissões do Banco de Horas
+
+- O **docente acessa só o próprio banco de horas** e faz tudo nele (escala do RH, saldos, lançamentos, importação, cartas e pedidos de compensação); **Coordenação e Administração** veem todos, conferem e corrigem. Permissão `bancohoras`: nível 1 = só o próprio, nível 3 = todos (grupo Docente recebe o nível 1 na atualização).
+- **Conferência do mês** pela coordenação (`bh_conferencias`): reaberta automaticamente se o docente alterar o mês depois; o painel mostra "conferido" ou "a conferir" do mês anterior.
+- Decisão das compensações, ligar/desligar o controle de uma pessoa e os alertas do banco de horas continuam só da coordenação.
+
 ## Versão 2.10.0 - Banco de Horas dos docentes
 
 - **Módulo Banco de Horas** (`bancohoras`, só Administração e Coordenação; `src/rotas/banco-horas.js`, `src/lib/banco-horas.js` e `banco-horas-db.js`, `public/js/banco-horas.js`; tabelas `bh_escala`, `bh_config`, `bh_dias`, `bh_saldos_rh`, `bh_compensacoes`). Panorama da unidade com saldo estimado de cada docente, ficha por docente (mês, saldos do RH, escala do RH, compensações, cartas e importação do ponto).

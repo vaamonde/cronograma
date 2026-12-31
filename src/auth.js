@@ -12,7 +12,7 @@ const MODULOS = {
   turmas: 'Turmas', planos: 'Plano Coletivo (PCTD)', projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades dos Docentes',
   listas: 'Listas Personalizadas', alunos: 'Alunos', alunos_restrito: 'Alunos - informações restritas', aulas: 'Aulas e Agenda',
   relatorios: 'Relatórios e Painel', alertas: 'Alertas', mensagens: 'Mensagens internas', chat: 'Chat interno',
-  reservas: 'Reservas de Espaços', parceiros: 'Parceiros (empresas e instituições)', gprojetos: 'Projetos (PI e Lab Maker)', inventario: 'Inventário de Equipamentos', estoque: 'Estoque de Materiais', avisos: 'Quadro de Avisos', bancohoras: 'Banco de Horas dos Docentes (só coordenação)', logs: 'Logs de auditoria',
+  reservas: 'Reservas de Espaços', parceiros: 'Parceiros (empresas e instituições)', gprojetos: 'Projetos (PI e Lab Maker)', inventario: 'Inventário de Equipamentos', estoque: 'Estoque de Materiais', avisos: 'Quadro de Avisos', bancohoras: 'Banco de Horas (1 = só o próprio, 3 = todos)', logs: 'Logs de auditoria',
 };
 
 async function gerarHash(senha) {

@@ -25,7 +25,13 @@ const cartao = (rot, valor, ajuda, cor = '') => h('div', { class: 'col-6 col-lg-
 
 // ---------- entrada ----------
 export async function bancoHoras(param, aba, extra) {
-  if (!pode('bancohoras')) return h('div', { class: 'alert alert-warning' }, 'Somente a coordenação acessa o banco de horas.');
+  if (!pode('bancohoras')) return h('div', { class: 'alert alert-warning' }, 'Você não tem acesso ao banco de horas.');
+  const todos = pode('bancohoras', 3);
+  if (!todos) { // o docente acessa só o próprio banco de horas
+    const d = await api('/banco-horas');
+    const a2 = !param || param === 'compensacoes' || Number(param) !== d.proprio ? (param === 'compensacoes' ? 'compensacoes' : 'mes') : (aba || 'mes');
+    return ficha(d.proprio, a2, Number(param) === d.proprio ? extra : undefined);
+  }
   if (!param) return panorama();
   if (param === 'compensacoes') return compensacoes();
   return ficha(Number(param), aba || 'mes', extra);
@@ -51,7 +57,7 @@ async function panorama() {
       cartao('Pedidos de compensação', d.totais.pedidos, 'aguardando decisão', d.totais.pedidos ? 'text-warning' : '')),
     h('p', { class: 'small text-muted' }, 'O saldo estimado parte do último saldo oficial do RH (Intranet, sempre de meses atrás) e soma o que foi lançado depois. Informação restrita à coordenação.'),
     linhas.length ? h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle table-hover' },
-      h('thead', {}, h('tr', {}, ['Docente', 'CH sem.', 'Saldo do RH', 'Estimado hoje', 'Mês atual', 'A justificar', 'Compensações', ''].map((t, i) => h('th', { class: i > 0 && i < 7 ? 'text-end' : '' }, t)))),
+      h('thead', {}, h('tr', {}, ['Docente', 'CH sem.', 'Saldo do RH', 'Estimado hoje', 'Mês atual', 'A justificar', 'Compensações', 'Mês anterior', ''].map((t, i) => h('th', { class: i > 0 && i < 7 ? 'text-end' : '' }, t)))),
       h('tbody', {}, linhas.map((x) => h('tr', { class: x.nivel === 'danger' ? 'table-danger' : x.nivel === 'warning' ? 'table-warning' : '' },
         h('td', {}, h('a', { href: `#/bancohoras/${x.id}` }, x.nome), x.sem_escala ? h('div', { class: 'small text-danger' }, icone('exclamation-triangle'), ' escala do RH não cadastrada') : null),
         numero(x.ch_semanal ?? ''),
@@ -60,6 +66,7 @@ async function panorama() {
         numero(saldoEl(x.mes_min)),
         numero(x.pendentes ? selo(String(x.pendentes), 'warning') : '', 'text-end'),
         numero(x.compensacoes ? selo(`${x.compensacoes}${x.pedidos ? ` (${x.pedidos} a decidir)` : ''}`, x.pedidos ? 'warning' : 'info') : ''),
+        h('td', {}, x.conferido_anterior ? selo('conferido', 'success') : h('a', { href: `#/bancohoras/${x.id}/mes/${x.mes_anterior}`, class: 'small' }, 'a conferir')),
         h('td', { class: 'text-end nao-imprime' }, h('a', { class: 'btn btn-sm btn-outline-primary', href: `#/bancohoras/${x.id}` }, 'Abrir')))))))
       : h('p', { class: 'text-muted' }, 'Nenhum docente no controle. Cadastre a equipe em Docentes e Equipe.'),
     d.fora.length ? h('details', { class: 'nao-imprime mt-3' }, h('summary', { class: 'small' }, 'Outras pessoas da equipe (fora do controle)'),
@@ -106,7 +113,7 @@ async function ficha(fid, aba, extra) {
   return h('section', {},
     h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
       h('h1', { class: 'h4 mb-0 me-auto' }, icone('hourglass-split'), ` ${f.pessoa.nome}`, f.pessoa.matricula ? h('small', { class: 'text-muted fs-6' }, ` · ID ${f.pessoa.matricula}`) : null),
-      h('a', { href: '#/bancohoras', class: 'btn btn-sm btn-outline-secondary nao-imprime' }, icone('arrow-left'), ' Todos os docentes')),
+      pode('bancohoras', 3) ? h('a', { href: '#/bancohoras', class: 'btn btn-sm btn-outline-secondary nao-imprime' }, icone('arrow-left'), ' Todos os docentes') : null),
     h('div', { class: 'row g-2 mb-3 nao-imprime' },
       cartao('Saldo estimado hoje', hmSinal(s.estimado_min), 'RH + lançamentos depois do fechamento', corSaldo(s.estimado_min)),
       cartao('Último saldo do RH', s.rh_competencia ? hm(s.rh_saldo_min) : 'não informado', s.rh_competencia ? `fechamento de ${s.rh_competencia}` : 'registre em Saldos do RH'),
@@ -128,6 +135,15 @@ async function telaMes(f, ym) {
     h('div', { class: 'ms-auto d-flex gap-2 flex-wrap' },
       h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => ocorrenciaPeriodo(f, ym) }, icone('calendar-range'), ' Ocorrência em período'),
       h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => window.print() }, icone('printer'), ' Imprimir')));
+  const conf = d.conferencia;
+  const coordenador = pode('bancohoras', 3);
+  const blocoConf = h('div', { class: `alert ${conf ? 'alert-success' : 'alert-secondary'} py-2 d-flex flex-wrap gap-2 align-items-center nao-imprime` },
+    conf ? h('span', {}, icone('patch-check'), ` Mês conferido por ${conf.por || 'coordenação'} em ${dBR(conf.conferido_em)}${conf.observacao ? `: ${conf.observacao}` : ''}.`) : h('span', {}, coordenador ? 'Mês ainda não conferido pela coordenação.' : 'Aguardando a conferência da coordenação. Se você alterar algum dia depois, a conferência é reaberta.'),
+    coordenador ? h('button', { class: `btn btn-sm ms-auto ${conf ? 'btn-outline-secondary' : 'btn-success'}`, onclick: tentar(async () => {
+      if (conf) await api(`/banco-horas/${fid}/conferencia/${ym}`, { method: 'DELETE' });
+      else { const o = window.prompt('Observação da conferência (opcional):', ''); if (o === null) return; await api(`/banco-horas/${fid}/conferencia/${ym}`, { method: 'PUT', body: { observacao: o } }); }
+      reler();
+    }) }, conf ? 'Reabrir conferência' : 'Marcar como conferido') : null);
   const CAL = { Feriado: 'info', Férias: 'primary', 'Emenda de feriado': 'warning' };
   const linha = (x) => {
     const l = x.linha;
@@ -152,7 +168,7 @@ async function telaMes(f, ym) {
         x.diverge_rh ? h('div', {}, selo(`RH: ${hm(l.saldo_rh_min)}`, 'secondary')) : null));
   };
   return h('div', {},
-    nav,
+    nav, blocoConf,
     h('div', { class: 'row g-2 mb-3' },
       cartao('Saldo do mês', hmSinal(r.saldo_mes_min), null, corSaldo(r.saldo_mes_min)),
       cartao(d.fechado ? 'Mês já fechado pelo RH' : 'Saldo ao fim do mês', d.fechado ? '—' : hmSinal(r.saldo_final_min), d.fechado ? 'conferir em Saldos do RH' : `começou em ${hmSinal(d.saldo_inicial_min)}`, d.fechado ? '' : corSaldo(r.saldo_final_min)),
@@ -343,7 +359,7 @@ async function telaCompensacoes(f) {
       h('thead', {}, h('tr', {}, ['Data', 'Horas', 'Tipo', 'Situação', 'Aulas no dia', 'Motivo / decisão'].map((t) => h('th', {}, t)))),
       h('tbody', {}, f.compensacoes.map((c) => h('tr', {}, h('td', {}, dBR(c.data)), h('td', {}, hm(c.minutos)), h('td', {}, c.tipo), h('td', {}, selo(c.situacao, COR[c.situacao])),
         h('td', {}, c.impacto ? (c.impacto.aulas ? selo(`${c.impacto.aulas}: ${c.impacto.turmas.join(', ')}`, 'warning') : 'nenhuma') : ''), h('td', { class: 'small' }, [c.motivo, c.decisao_obs].filter(Boolean).join(' · ')))))),
-    h('a', { href: '#/bancohoras/compensacoes', class: 'small nao-imprime' }, 'Decidir pedidos (todos os docentes)')) : h('p', { class: 'text-muted' }, 'Nenhum pedido registrado.'));
+    pode('bancohoras', 3) ? h('a', { href: '#/bancohoras/compensacoes', class: 'small nao-imprime' }, 'Decidir pedidos (todos os docentes)') : null) : h('p', { class: 'text-muted' }, 'Nenhum pedido registrado.'));
 }
 
 // ---------- aba Cartas ----------
