@@ -59,6 +59,14 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 
 - **2.10.4** (checklist 31/12 17:20): Estoque com **Preço médio** nos materiais (valor em estoque, custo estimado das saídas), locais com **chave** e **contagem geral** (uso livre sem anotação; diferença vira Ajuste "Contagem geral"; amarelo após 60 dias), relatório **Custo estimado dos materiais usados**; telas de Chamados e Solicitações reorganizadas, rótulos dos formulários padronizados por CSS. 52 testes automáticos passando.
 
+- **2.10.5** (entregue como patch em 31/12/2026, a aplicar): IP real do visitante atrás do Nginx (`trust proxy` só para loopback; antes, 5 erros de um estranho bloqueavam o usuário e 50 bloqueavam todos), `CHAVE_SEGREDOS` criada no `.env` (salvar a senha do SMTP dava erro 500 na instalação com systemd), `.chave-segredos` fora do backup sem criptografia, assistente de turma sem código, modelo `deploy/nginx/cronograma.conf`. 54 testes automáticos passando.
+
+## Migração para a nuvem (análise de 31/12/2026)
+- Guia completo (segurança, capacidade, etapas): https://claude.ai/artifact/LbJ8anEj7s2KvmHR5UCZfv
+- Recomendado: Contabo Cloud VPS Core 4, Europa (ANPD reconhece a UE como adequada, Resolução 32/2026), 3 meses antes de fechar 24.
+- Medido com 100 pessoas simultâneas e um ano simulado de 100 cursos: 48% de 1 núcleo, 1,4 GB de RAM, cerca de 1 Mbit/s, banco de 630 MB. O limite é o disco: retenção de 30 dias não cabe em 100 GB no cenário completo; usar 7 dias no VPS e histórico no servidor da escola.
+- Pendente com o usuário: autorização da instituição para os dados, domínio, forma de acesso do piloto. Antes da fase 2: 2FA e decidir se cada coordenador vê só os próprios cursos (hoje a separação é por unidade).
+
 ## Decisões
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).
 - CNPJ aceita formato alfanumérico. Usuários podem ser bloqueados ou desativados; o `admin` não pode ser excluído.
