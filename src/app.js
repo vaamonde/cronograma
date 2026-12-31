@@ -20,7 +20,7 @@ app.use((req, res, next) => {
 
 const raiz = path.join(__dirname, '..');
 app.get('/favicon.ico', (req, res) => res.status(204).end());
-app.use(express.static(path.join(raiz, 'public')));
+app.use(express.static(path.join(raiz, 'public'), { etag: true, lastModified: true, setHeaders: (res) => res.set('Cache-Control', 'no-cache') })); // sempre confere se há versão nova (evita tela antiga após atualizar)
 app.use('/vendor/bootstrap', express.static(path.join(raiz, 'node_modules/bootstrap/dist')));
 app.use('/vendor/icons', express.static(path.join(raiz, 'node_modules/bootstrap-icons/font')));
 app.use('/arquivos/publico', express.static(path.join(config.uploadDir, 'publico')));
