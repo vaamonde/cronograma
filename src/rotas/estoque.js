@@ -61,7 +61,7 @@ router.get('/estoque/opcoes', async (req, res) => {
   exigir(req.u, 'estoque');
   const un = req.u.unidade_id;
   res.json({
-    locais: await q('SELECT id, nome, tipo, acesso, ativo FROM locais_estoque WHERE unidade_id=? ORDER BY ativo DESC, nome', [un]),
+    locais: await q('SELECT id, nome, tipo, acesso, chave_em, ativo FROM locais_estoque WHERE unidade_id=? ORDER BY ativo DESC, nome', [un]),
     materiais: await q('SELECT id, nome, unidade_medida, natureza, categoria, ativo FROM materiais WHERE unidade_id=? ORDER BY ativo DESC, nome', [un]),
     salas: await q('SELECT id, acronimo, nome FROM salas WHERE unidade_id=? AND ativo=1 ORDER BY acronimo', [un]),
     turmas: await q("SELECT id, codigo FROM turmas WHERE unidade_id=? AND situacao<>'Encerrada' ORDER BY codigo", [un]),
@@ -72,7 +72,8 @@ router.get('/estoque/opcoes', async (req, res) => {
 // ---------- Locais ----------
 router.get('/estoque/locais', async (req, res) => {
   exigir(req.u, 'estoque');
-  res.json(await q(`SELECT l.*, s.acronimo sala, (SELECT COUNT(*) FROM estoque_saldo x WHERE x.local_id=l.id AND x.quantidade>0) itens
+  res.json(await q(`SELECT l.*, s.acronimo sala, (SELECT COUNT(*) FROM estoque_saldo x WHERE x.local_id=l.id AND x.quantidade>0) itens,
+      (SELECT MAX(v.quando) FROM estoque_mov v WHERE v.local_id=l.id AND v.motivo LIKE 'Contagem geral%' AND v.estornado=0) ultima_contagem
     FROM locais_estoque l LEFT JOIN salas s ON s.id=l.sala_id WHERE l.unidade_id=? ORDER BY l.nome`, [req.u.unidade_id]));
 });
 async function dadosLocal(u, corpo) {
@@ -110,7 +111,7 @@ const situacao = (m) => (Number(m.saldo) <= 0 ? 'Zerado' : Number(m.saldo) < Num
 router.get('/materiais', async (req, res) => {
   exigir(req.u, 'estoque');
   const r = await q(`${SQL_MAT} WHERE m.unidade_id=? GROUP BY m.id ORDER BY m.ativo DESC, m.nome`, [req.u.unidade_id]);
-  res.json(r.map((m) => ({ ...m, saldo: Number(m.saldo), estoque_minimo: Number(m.estoque_minimo), situacao_estoque: m.ativo ? situacao(m) : 'Inativo' })));
+  res.json(r.map((m) => ({ ...m, saldo: Number(m.saldo), estoque_minimo: Number(m.estoque_minimo), preco_medio: m.preco_medio === null ? null : Number(m.preco_medio), valor_estoque: m.preco_medio === null ? null : Math.round(Number(m.saldo) * Number(m.preco_medio) * 100) / 100, situacao_estoque: m.ativo ? situacao(m) : 'Inativo' })));
 });
 router.get('/materiais/:id', async (req, res) => {
   exigir(req.u, 'estoque');
@@ -124,6 +125,7 @@ router.get('/materiais/:id', async (req, res) => {
 async function dadosMaterial(u, corpo) {
   const d = validar(await resolver(E.materiais.campos, u.unidade_id), corpo);
   d.estoque_minimo = d.estoque_minimo ?? 0;
+  d.preco_medio = d.preco_medio === undefined || d.preco_medio === '' ? null : d.preco_medio;
   return d;
 }
 router.post('/materiais', async (req, res) => {
@@ -182,9 +184,42 @@ router.get('/estoque/movimentos', async (req, res) => {
   if (TIPOS_MOV.includes(req.query.tipo)) { cond.push('v.tipo=?'); p.push(req.query.tipo); }
   if (Number(req.query.material_id) > 0) { cond.push('v.material_id=?'); p.push(Number(req.query.material_id)); }
   if (Number(req.query.local_id) > 0) { cond.push('(v.local_id=? OR v.local_destino_id=?)'); p.push(Number(req.query.local_id), Number(req.query.local_id)); }
-  res.json(await q(`SELECT v.id, v.quando, v.tipo, v.estornado, v.estorno_de, v.solicitacao_id, v.quantidade, v.saldo_antes, v.saldo_depois, v.motivo, v.usuario_nome, m.nome material, m.unidade_medida, l.nome local, d.nome destino, t.codigo turma
+  res.json(await q(`SELECT v.id, v.quando, v.tipo, v.estornado, v.estorno_de, v.solicitacao_id, v.quantidade, v.saldo_antes, v.saldo_depois, v.motivo, v.usuario_nome, m.nome material, m.unidade_medida, m.preco_medio, l.nome local, d.nome destino, t.codigo turma
     FROM estoque_mov v JOIN materiais m ON m.id=v.material_id JOIN locais_estoque l ON l.id=v.local_id LEFT JOIN locais_estoque d ON d.id=v.local_destino_id LEFT JOIN turmas t ON t.id=v.turma_id
     WHERE ${cond.join(' AND ')} ORDER BY v.id DESC LIMIT 1000`, p));
+});
+
+// ---------- Contagem geral (locais de uso livre sem anotação) ----------
+router.get('/estoque/contagem/:local', async (req, res) => {
+  exigir(req.u, 'estoque', 2);
+  const l = await localDe(req.params.local, req.u);
+  exigir(req.u, 'estoque', nivelLocal(l));
+  const itens = await q(`SELECT m.id material_id, m.nome, m.categoria, m.unidade_medida, COALESCE(s.quantidade,0) saldo FROM materiais m
+    LEFT JOIN estoque_saldo s ON s.material_id=m.id AND s.local_id=? WHERE m.unidade_id=? AND m.ativo=1 ORDER BY (COALESCE(s.quantidade,0)>0) DESC, m.categoria, m.nome`, [l.id, req.u.unidade_id]);
+  res.json({ local: { id: l.id, nome: l.nome, chave_em: l.chave_em, baixa_por_contagem: l.baixa_por_contagem }, itens: itens.map((x) => ({ ...x, saldo: Number(x.saldo) })) });
+});
+router.post('/estoque/contagem/:local', async (req, res) => {
+  exigir(req.u, 'estoque', 2);
+  const lista = Array.isArray(req.body?.itens) ? req.body.itens.slice(0, 500) : [];
+  const obs = String(req.body?.observacao || '').trim().slice(0, 150);
+  const r = await transacao(async (tq) => {
+    const local = await localDe(req.params.local, req.u, tq);
+    exigir(req.u, 'estoque', nivelLocal(local));
+    let ajustados = 0, iguais = 0, baixa = 0;
+    for (const x of lista) {
+      if (x?.contado === '' || x?.contado === null || x?.contado === undefined) continue; // item não contado: não mexe
+      const material = await materialDe(x.material_id, req.u, tq);
+      const qtd = num(x.contado, 'Quantidade contada');
+      await tq('INSERT IGNORE INTO estoque_saldo (material_id, local_id, quantidade) VALUES (?,?,0)', [material.id, local.id]);
+      const antes = Number((await tq('SELECT quantidade FROM estoque_saldo WHERE material_id=? AND local_id=? FOR UPDATE', [material.id, local.id]))[0].quantidade);
+      if (antes === qtd) { iguais++; continue; }
+      await mover(tq, req.u, { material, local, tipo: 'Ajuste', qtd, motivo: `Contagem geral${obs ? `: ${obs}` : ''}` });
+      ajustados++; if (qtd < antes) baixa += (antes - qtd) * Number(material.preco_medio || 0);
+    }
+    return { ajustados, iguais, baixa_valor: Math.round(baixa * 100) / 100 };
+  });
+  await auditar(req, 'contagem', 'locais_estoque', Number(req.params.local));
+  res.json(r);
 });
 
 // ---------- Relatórios ----------
@@ -204,6 +239,8 @@ router.get('/estoque/resumo', async (req, res) => {
     materiais: mats.length, abaixo_minimo: mats.filter((m) => m.s === 'Abaixo do mínimo').length, zerados: mats.filter((m) => m.s === 'Zerado').length,
     pendentes: Number((await um("SELECT COUNT(*) n FROM solicitacoes WHERE unidade_id=? AND status='Pendente'", [un])).n),
     descartes_90d: Number((await um("SELECT COALESCE(SUM(1),0) n FROM estoque_mov WHERE unidade_id=? AND tipo='Descarte' AND quando > NOW() - INTERVAL 90 DAY", [un])).n),
+    valor_total: Math.round(mats.reduce((a, m) => a + (m.preco_medio === null ? 0 : Number(m.saldo) * Number(m.preco_medio)), 0) * 100) / 100,
+    sem_preco: mats.filter((m) => m.preco_medio === null).length,
     por_categoria: await q(`SELECT m.categoria, COUNT(*) materiais, COALESCE(SUM(sd.q),0) itens FROM materiais m LEFT JOIN (SELECT material_id, SUM(quantidade) q FROM estoque_saldo GROUP BY material_id) sd ON sd.material_id=m.id
       WHERE m.unidade_id=? AND m.ativo=1 GROUP BY m.categoria ORDER BY materiais DESC`, [un]),
   });

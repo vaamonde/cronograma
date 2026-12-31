@@ -201,3 +201,14 @@ body { background: #f5f7fa; }
 .c365-dia.com-per { flex-direction: column; gap: 2px; }
 .c365-per { display: flex; gap: 1px; width: 70%; height: 4px; }
 .c365-per i { flex: 1; background: #cfd8dc; border-radius: 1px; } .c365-per i.b { background: #dc3545; }
+
+/* v2.10.4: formulários montados à mão (chamados, estoque, reservas...) com o mesmo padrão visual dos formulários padrão */
+.modal-body label:not(.form-check-label):not(.form-label):not(.btn) { display: block; font-weight: 500; font-size: .9rem; }
+.modal-body label:not(.form-check-label):not(.form-label) > .form-control, .modal-body label:not(.form-check-label):not(.form-label) > .form-select, .modal-body label:not(.form-check-label):not(.form-label) > textarea { margin-top: .25rem; font-weight: 400; }
+.modal-body .form-select, .modal-body .form-control { min-width: 0; }
+/* tabelas largas: cabeçalho e ações não se sobrepõem em nenhum zoom */
+table.cartoes td { vertical-align: top; }
+table.cartoes td .btn-sm { white-space: nowrap; }
+@media (min-width: 768px) { table.cartoes td:last-child { min-width: 7rem; } }
+.lista-filtros > * { min-width: 0; }
+.d-flex.flex-wrap > .form-select { width: auto; max-width: 100%; }

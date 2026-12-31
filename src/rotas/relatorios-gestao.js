@@ -361,6 +361,32 @@ REL['horas-compensar'] = async (req) => {
     { titulo: 'Dia a dia', nota: todos ? 'Dados de banco de horas são sensíveis (LGPD): acesso restrito à coordenação e ao próprio docente.' : 'Só os seus dados.', colunas: ['Docente', 'Dia', 'Tipo', 'Horas', 'Origem', 'Motivo'], linhas: detalhe }] };
 };
 
+// ---------- 12) Custo estimado de materiais usados ----------
+const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+REL['estoque-custo'] = async (req) => {
+  exigir(req.u, 'estoque');
+  const un = req.u.unidade_id;
+  const { de, ate } = intervalo(req, 30);
+  const mov = await q(`SELECT v.tipo, v.quantidade, m.id material_id, m.nome, m.categoria, m.unidade_medida, m.preco_medio, t.codigo turma
+    FROM estoque_mov v JOIN materiais m ON m.id=v.material_id LEFT JOIN turmas t ON t.id=v.turma_id
+    WHERE v.unidade_id=? AND v.tipo IN ('Saída','Descarte') AND v.estornado=0 AND v.estorno_de IS NULL AND v.quando BETWEEN ? AND ?`, [un, `${de} 00:00:00`, `${ate} 23:59:59`]);
+  const custo = (x) => Number(x.quantidade) * Number(x.preco_medio || 0);
+  const porMat = new Map(), porTurma = new Map();
+  for (const x of mov) {
+    const m = porMat.get(x.material_id) || { x, saida: 0, descarte: 0, custo: 0 };
+    if (x.tipo === 'Descarte') m.descarte += Number(x.quantidade); else m.saida += Number(x.quantidade);
+    m.custo += custo(x); porMat.set(x.material_id, m);
+    if (x.tipo === 'Saída') { const k = x.turma || '(sem turma)'; const t = porTurma.get(k) || { itens: 0, custo: 0 }; t.itens++; t.custo += custo(x); porTurma.set(k, t); }
+  }
+  const total = [...porMat.values()].reduce((a, m) => a + m.custo, 0);
+  const semPreco = [...porMat.values()].filter((m) => m.x.preco_medio === null).length;
+  const linhas = [...porMat.values()].sort((a, b) => b.custo - a.custo).map((m) => [m.x.nome, m.x.categoria, `${r1(m.saida)} ${m.x.unidade_medida}`, m.descarte ? `${r1(m.descarte)} ${m.x.unidade_medida}` : '', m.x.preco_medio === null ? cel('sem preço', 'secondary') : brl(m.x.preco_medio), brl(m.custo)]);
+  return { resumo: [{ rotulo: 'Período', valor: `${de.split('-').reverse().join('/')} a ${ate.split('-').reverse().join('/')}` }, { rotulo: 'Materiais usados', valor: porMat.size }, { rotulo: 'Custo estimado', valor: brl(total) },
+      { rotulo: 'Sem preço médio', valor: semPreco, tom: semPreco ? 'warning' : 'success' }],
+    secoes: [{ titulo: 'Por material', nota: 'Saídas e descartes do período (estornos não entram) vezes o preço médio cadastrado no material. Serve só como noção de custo; locais de contagem geral entram quando a contagem baixa o estoque (Ajuste não entra neste custo).', colunas: ['Material', 'Categoria', 'Saída', 'Descarte', 'Preço médio', 'Custo estimado'], linhas },
+      { titulo: 'Por turma (saídas com turma informada)', colunas: ['Turma', 'Retiradas', 'Custo estimado'], linhas: [...porTurma].sort((a, b) => b[1].custo - a[1].custo).map(([k, v]) => [k, v.itens, brl(v.custo)]) }] };
+};
+
 router.get('/relatorios-g/:chave', async (req, res) => {
   exigir(req.u, 'relatorios');
   const fn = REL[req.params.chave];

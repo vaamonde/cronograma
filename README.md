@@ -472,6 +472,13 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.4 - Estoque (preço médio, contagem geral), telas e custo
+
+- **Materiais**: campo **Preço médio** (só para noção de custo); a lista mostra preço e valor em estoque, o painel o valor total e as movimentações o custo estimado das saídas e descartes.
+- **Locais de estoque**: campos **Retirar a chave em** e **Uso livre, baixa por contagem geral**; botão **Contar** (contagem geral): informa-se o que foi contado e só as diferenças viram Ajuste com motivo "Contagem geral"; a lista mostra a última contagem (amarelo após 60 dias).
+- **Relatório "Custo estimado dos materiais usados"** (Gestão da unidade): por material e por turma.
+- **Telas**: Chamados (Inventário) e Solicitações (Estoque) reorganizados com menos colunas, formulários em janela larga e rótulos no padrão dos demais formulários, sem sobreposição em qualquer zoom; filtro de equipamentos no novo chamado.
+
 ## Versão 2.10.3 - Relatório de horas a compensar e aviso no Recesso
 
 - **Aviso ao cadastrar** Recesso, Emenda ou Dispensa da unidade (formulário de Feriados e lançamento de período): as horas ficam a pagar para os docentes; para dia sem cobrança use "Dia Abonado".

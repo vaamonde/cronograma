@@ -2262,6 +2262,38 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const meu = await doc('GET', '/api/relatorios-g/horas-compensar?mes=2036-03&docente_id=' + coordId);
       if (meu.s === 200) assert.ok(meu.d.secoes[0].linhas.every((l) => l[0].t === 'Docente Teste')); // docente só vê o próprio
     });
+    await t.test('Etapa27: preço médio, local com chave e contagem geral, relatório de custo', async () => {
+      const loc = (await admin('POST', '/api/estoque/locais', { nome: 'Almox 2º andar E27', tipo: 'Almoxarifado', acesso: 'Livre', chave_em: 'Apoio Técnico', baixa_por_contagem: true })).d.id;
+      const mat = (await admin('POST', '/api/materiais', { nome: 'Parafuso E27', categoria: 'Outro', unidade_medida: 'un', preco_medio: '0,50' })).d.id;
+      const sem = (await admin('POST', '/api/materiais', { nome: 'Fita E27', categoria: 'Outro', unidade_medida: 'un' })).d.id;
+      assert.strictEqual((await admin('POST', '/api/materiais', { nome: 'Neg E27', categoria: 'Outro', unidade_medida: 'un', preco_medio: -2 })).s, 400);
+      assert.strictEqual((await admin('POST', '/api/estoque/movimentos', { tipo: 'Entrada', material_id: mat, local_id: loc, quantidade: 100 })).s, 201);
+      let mats = (await admin('GET', '/api/materiais')).d;
+      const m1 = mats.find((x) => x.id === mat);
+      assert.strictEqual(m1.preco_medio, 0.5); assert.strictEqual(m1.valor_estoque, 50);
+      assert.strictEqual(mats.find((x) => x.id === sem).preco_medio, null);
+      const lc = (await admin('GET', '/api/estoque/locais')).d.find((x) => x.id === loc);
+      assert.strictEqual(lc.chave_em, 'Apoio Técnico'); assert.strictEqual(lc.baixa_por_contagem, 1); assert.strictEqual(lc.ultima_contagem, null);
+      // contagem geral: só as diferenças viram ajuste; em branco não mexe; docente não conta
+      const c0 = await admin('GET', `/api/estoque/contagem/${loc}`);
+      assert.ok(c0.d.itens.some((x) => x.material_id === mat && x.saldo === 100));
+      assert.strictEqual((await doc('POST', `/api/estoque/contagem/${loc}`, { itens: [{ material_id: mat, contado: 10 }] })).s, 403);
+      const c1 = await admin('POST', `/api/estoque/contagem/${loc}`, { observacao: 'dezembro', itens: [{ material_id: mat, contado: '60' }, { material_id: sem, contado: '' }] });
+      assert.strictEqual(c1.s, 200); assert.strictEqual(c1.d.ajustados, 1); assert.strictEqual(c1.d.baixa_valor, 20);
+      assert.strictEqual((await admin('POST', `/api/estoque/contagem/${loc}`, { itens: [{ material_id: mat, contado: 60 }] })).d.iguais, 1);
+      assert.strictEqual((await admin('POST', `/api/estoque/contagem/${loc}`, { itens: [{ material_id: mat, contado: -1 }] })).s, 400);
+      mats = (await admin('GET', '/api/materiais')).d;
+      assert.strictEqual(mats.find((x) => x.id === mat).saldo, 60);
+      assert.ok((await admin('GET', '/api/estoque/locais')).d.find((x) => x.id === loc).ultima_contagem);
+      assert.ok((await admin('GET', '/api/estoque/movimentos')).d.some((v) => v.motivo === 'Contagem geral: dezembro' && Number(v.preco_medio) === 0.5));
+      // custo: saída de 10 parafusos a R$ 0,50 = R$ 5,00
+      assert.strictEqual((await admin('POST', '/api/estoque/movimentos', { tipo: 'Saída', material_id: mat, local_id: loc, quantidade: 10 })).s, 201);
+      const hoje = new Date().toISOString().slice(0, 10);
+      const rel = await admin('GET', `/api/relatorios-g/estoque-custo?de=${hoje}&ate=${hoje}`);
+      assert.strictEqual(rel.s, 200);
+      const lin = rel.d.secoes[0].linhas.find((l) => l[0] === 'Parafuso E27');
+      assert.ok(lin && lin[5].includes('5,00'));
+    });
   } finally {
     srv.close();
     await pool.end();

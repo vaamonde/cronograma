@@ -20,6 +20,7 @@ export const RELATORIOS_GESTAO = [
   ['equipamentos-uso', 'Uso de equipamentos', 'pc-display', 'Reservas com equipamento, chamados da manutenção e saídas temporárias.', 'Gestão', ['intervalo90']],
   ['projetos-resumo', 'Projetos: andamento, horas e custo', 'kanban', 'Projetos do ano, horas por professor e custo dos serviços do Lab Maker.', 'Gestão', ['ano']],
   ['horas-compensar', 'Horas a compensar (recesso, dispensa e emenda)', 'hourglass-split', 'Por docente e mês: horas de recesso, dispensa da unidade e emenda que ficam a pagar, com o dia a dia, o saldo do mês e o saldo estimado. O docente vê só o próprio.', 'Gestão', ['mes', 'docente-bh']],
+  ['estoque-custo', 'Custo estimado dos materiais usados', 'cash-coin', 'Saídas e descartes do estoque no período vezes o preço médio: por material e por turma. Mostra também quais materiais ainda estão sem preço.', 'Gestão', ['intervalo30']],
   ['leituras-avisos', 'Leituras dos avisos', 'megaphone', 'Quem publicou, quando saiu do ar e quantos da equipe leram, para auditoria.', 'Gestão', ['intervalo90']],
 ];
 

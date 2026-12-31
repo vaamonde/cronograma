@@ -1,6 +1,6 @@
-# Sistema de Cronogramas - versão 2.10.3 (31/12/2026)
+# Sistema de Cronogramas - versão 2.10.4 (31/12/2026)
 
-Histórico consolidado das versões 1.0 a 2.10.3. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
+Histórico consolidado das versões 1.0 a 2.10.4. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
 
 ## Ambiente validado em produção (SENAC Lapa Tito)
 Ubuntu Server 26.04.1 LTS, Node.js 26.15.1, MySQL 8.4.13, serviço systemd na porta 20000, Chrome e Firefox funcionando. Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz backup do banco antes). Alternativa em Docker: `docker compose up -d --build` (ainda não executada de fato). `npm audit`: 0 vulnerabilidades.
@@ -56,6 +56,8 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 - **2.10.2** (Etapa 25, checklist de 31/12): novos tipos de dia sem aula **Dia Abonado** (dado pelo Gerente Geral, sem horas a pagar) e **Dispensa da unidade** (horas a compensar). Banco de Horas do docente considera só Feriado e Dia Abonado (abonados) e Recesso, Emenda e Dispensa (débito a compensar; Recesso é pago; ponto facultativo/Carnaval = Recesso; Quarta de Cinzas = Recesso só na Manhã, até as 14h, desconta só a parte da escala). "Férias dos cursos" deixa de aparecer como férias do docente. Campo **Vale para os cursos** (Todas/Técnica/Livre) em Feriados, que filtra só o calendário das turmas. Mês e ano em caixas de seleção no Banco de Horas. 50 testes automáticos passando.
 
 - **2.10.3**: aviso ao cadastrar Recesso, Emenda ou Dispensa (horas ficam a pagar) e novo relatório **Horas a compensar** (por docente e mês: recesso, dispensa, emenda, saldo do mês e estimado, dia a dia; coordenação vê todos, docente só o próprio). 51 testes automáticos passando.
+
+- **2.10.4** (checklist 31/12 17:20): Estoque com **Preço médio** nos materiais (valor em estoque, custo estimado das saídas), locais com **chave** e **contagem geral** (uso livre sem anotação; diferença vira Ajuste "Contagem geral"; amarelo após 60 dias), relatório **Custo estimado dos materiais usados**; telas de Chamados e Solicitações reorganizadas, rótulos dos formulários padronizados por CSS. 52 testes automáticos passando.
 
 ## Decisões
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).

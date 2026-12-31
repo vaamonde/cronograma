@@ -319,6 +319,8 @@ module.exports = {
       c('acesso', 'Acesso', 'enum', { obrig: true, col: 3, lista: true, inicial: 'Livre', opcoes: ['Livre', 'Mediante solicitação'], dica: 'Mediante solicitação: só o Almoxarifado movimenta; os demais pedem.' }),
       c('sala_id', 'Laboratório vinculado', 'int', { col: 6, min: 0, maxv: 2147483647 }), // lista montada na tela
       c('responsavel', 'Responsável', 'texto', { max: 120, col: 6 }),
+      c('chave_em', 'Retirar a chave em', 'texto', { max: 120, col: 6, dica: 'Ex.: Apoio Técnico. Quem precisa do material pega a chave nesse setor.' }),
+      c('baixa_por_contagem', 'Uso livre, baixa por contagem geral', 'bool', { col: 6, dica: 'O docente retira sem anotar; o estoque é conferido por uma contagem geral periódica e a diferença vira baixa.', ajuda: 'Ligue para locais como o almoxarifado do 2º andar, onde os materiais livres são usados sem registro. Na lista de Locais use "Contagem geral": você informa o que contou e o sistema dá a baixa (ajuste) só nas diferenças.' }),
       c('observacoes', 'Observações', 'texto', { max: 300 }),
       c('ativo', 'Ativo', 'bool', { inicial: 1, lista: true }),
     ],
@@ -331,6 +333,7 @@ module.exports = {
       c('natureza', 'Natureza', 'enum', { obrig: true, col: 4, lista: true, inicial: 'Consumo', opcoes: ['Consumo', 'Ferramenta'], dica: 'Ferramenta volta ao estoque depois do uso.' }),
       c('unidade_medida', 'Unidade de medida', 'enum', { obrig: true, col: 4, lista: true, inicial: 'un', dinamica: 'unidade_medida', opcoes: [] }),
       c('estoque_minimo', 'Estoque mínimo', 'dec', { col: 4, min: 0, maxv: 9999999, inicial: 0, dica: 'Abaixo disso o item entra na lista de compras e gera alerta.' , ajuda: 'Quando a quantidade em estoque fica igual ou abaixo deste valor, o sistema avisa o Almoxarifado.' }),
+      c('preco_medio', 'Preço médio (R$ por unidade)', 'dec', { col: 4, min: 0, maxv: 9999999, dica: 'Só para ter noção do custo do estoque e do que é usado nas aulas e projetos. Não precisa ser exato.' }),
       c('especificacao', 'Especificação', 'texto', { max: 300, dica: 'Ex.: Cat6A blindado, plugue RJ45 blindado.' }),
       c('link_referencia', 'Link de referência para compra', 'url', { dica: 'Página do produto ou do fornecedor (https://...). Facilita a próxima compra.', ajuda: 'Cole o endereço de uma loja ou fornecedor onde o material já foi comprado ou cotado. Aparece como botão na lista de compras.' }),
       c('observacoes', 'Observações', 'texto', { max: 500 }),

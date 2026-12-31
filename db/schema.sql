@@ -627,6 +627,8 @@ CREATE TABLE IF NOT EXISTS locais_estoque (
   tipo VARCHAR(30) NOT NULL DEFAULT 'Almoxarifado',   -- Almoxarifado | Laboratório | Outro
   acesso VARCHAR(30) NOT NULL DEFAULT 'Livre',        -- Livre | Mediante solicitação
   sala_id INT NULL, responsavel VARCHAR(120), observacoes VARCHAR(300),
+  chave_em VARCHAR(120) NULL,                          -- onde retirar a chave (ex.: Apoio Técnico)
+  baixa_por_contagem TINYINT(1) NOT NULL DEFAULT 0,    -- uso livre sem anotação: baixa por contagem geral
   ativo TINYINT(1) NOT NULL DEFAULT 1,
   UNIQUE (unidade_id, nome),
   FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
@@ -640,6 +642,7 @@ CREATE TABLE IF NOT EXISTS materiais (
   natureza VARCHAR(20) NOT NULL DEFAULT 'Consumo',    -- Consumo | Ferramenta (volta ao estoque)
   unidade_medida VARCHAR(20) NOT NULL DEFAULT 'un',
   estoque_minimo DECIMAL(12,2) NOT NULL DEFAULT 0,
+  preco_medio DECIMAL(12,2) NULL,                     -- só para ter noção do custo (R$ por unidade de medida)
   especificacao VARCHAR(300), observacoes VARCHAR(500),
   ativo TINYINT(1) NOT NULL DEFAULT 1,
   UNIQUE (unidade_id, nome),

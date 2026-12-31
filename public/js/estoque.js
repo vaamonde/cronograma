@@ -12,6 +12,7 @@ const COR_SIT = { Normal: 'success', 'Abaixo do mínimo': 'warning', Zerado: 'da
 const COR_SOL = { Pendente: 'warning', Aprovada: 'info', Atendida: 'primary', Devolvida: 'success', Recebida: 'success', Negada: 'danger', Cancelada: 'secondary' };
 const TIPOS = ['Entrada', 'Saída', 'Ajuste', 'Transferência', 'Descarte', 'Devolução', 'Compra'];
 let opc = null;
+const brl = (v) => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const envolver = (aba, ...corpo) => h('section', {}, h('h1', { class: 'h4' }, 'Estoque de materiais'), abas('estoque', ABAS, aba), ...corpo);
 const nivelLocal = (l) => (l.acesso === 'Mediante solicitação' ? 3 : 2);
 const podeMover = (l) => pode('estoque', nivelLocal(l));
@@ -49,7 +50,7 @@ function movimentar(mat, tipoInicial = 'Entrada', aposSalvar = reler) {
   const form = h('form', { onsubmit: tentar(async (ev) => { ev.preventDefault(); const el = form.elements;
     await api('/estoque/movimentos', { method: 'POST', body: { tipo: el.tipo.value, material_id: el.material_id.value, local_id: el.local_id.value, local_destino_id: el.local_destino_id.value || null, quantidade: el.quantidade.value, motivo: el.motivo.value, turma_id: el.turma_id.value || null } });
     m.hide(); aviso('Movimentação registrada.'); aposSalvar(); }) },
-  h('div', { class: 'row g-2' },
+  h('div', { class: 'row g-3' },
     h('div', { class: 'col-md-4' }, select('Tipo *', TIPOS.map((t) => [t, t]), tipoInicial, { name: 'tipo', obrig: true })),
     h('div', { class: 'col-md-8' }, select('Material *', matsAtivos.map((x) => [x.id, `${x.nome} (${x.unidade_medida})`]), mat?.id, { name: 'material_id', obrig: true })),
     h('div', { class: 'col-md-6' }, select('Local *', locaisOk.map((l) => [l.id, l.nome]), locaisOk[0].id, { name: 'local_id', obrig: true })),
@@ -61,7 +62,7 @@ function movimentar(mat, tipoInicial = 'Entrada', aposSalvar = reler) {
   const msgs = { Ajuste: 'Ajuste: informe a quantidade contada (o saldo passa a ser esse valor).', Descarte: 'Descarte: baixa o saldo. Informe o motivo.', Transferência: 'Transferência: tira do local e entra no destino.', 'Saída': 'Saída: retira do saldo do local.' };
   const atualiza = () => { dica.textContent = msgs[form.elements.tipo.value] || ''; };
   form.elements.tipo.addEventListener('change', atualiza); atualiza();
-  const m = modal('Movimentar estoque', form);
+  const m = modal('Movimentar estoque', form, { largo: true });
 }
 
 async function materiais() {
@@ -69,7 +70,7 @@ async function materiais() {
   const defs = defsDe('materiais', {});
   const tela = lista({ titulo: 'Materiais', arquivo: 'estoque-materiais', linhas: dados,
     colunas: [{ rotulo: 'Material', texto: (x) => x.nome, no: (x) => h('strong', {}, x.nome) }, { rotulo: 'Categoria', texto: (x) => x.categoria }, { rotulo: 'Natureza', texto: (x) => x.natureza },
-      { rotulo: 'Saldo', texto: (x) => `${n2(x.saldo)} ${x.unidade_medida}` }, { rotulo: 'Mínimo', texto: (x) => n2(x.estoque_minimo) }, { rotulo: 'Situação', texto: (x) => x.situacao_estoque, no: (x) => selo(x.situacao_estoque, COR_SIT[x.situacao_estoque]) },
+      { rotulo: 'Saldo', texto: (x) => `${n2(x.saldo)} ${x.unidade_medida}` }, { rotulo: 'Mínimo', texto: (x) => n2(x.estoque_minimo) }, { rotulo: 'Preço médio', texto: (x) => brl(x.preco_medio) }, { rotulo: 'Valor em estoque', texto: (x) => brl(x.valor_estoque) }, { rotulo: 'Situação', texto: (x) => x.situacao_estoque, no: (x) => selo(x.situacao_estoque, COR_SIT[x.situacao_estoque]) },
       { rotulo: 'Onde está', texto: (x) => x.locais || '' }],
     abrir: (x) => { window.location.hash = `#/estoque/material/${x.id}`; },
     extras: [pode('estoque', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: () => movimentar(null) }, icone('arrow-left-right'), ' Movimentar') : null],
@@ -77,7 +78,8 @@ async function materiais() {
   tela.querySelector('h1')?.remove();
   return envolver('materiais',
     h('div', { class: 'row g-2 mb-3' }, indicador(r.materiais, 'Materiais ativos'), indicador(r.abaixo_minimo, 'Abaixo do mínimo', { nivel: r.abaixo_minimo ? 'warning' : 'success', rota: 'estoque/comprar' }),
-      indicador(r.zerados, 'Zerados', { nivel: r.zerados ? 'danger' : 'success', rota: 'estoque/comprar' }), indicador(r.pendentes, 'Solicitações pendentes', { nivel: r.pendentes ? 'warning' : 'success', rota: 'estoque/solicitacoes' })),
+      indicador(r.zerados, 'Zerados', { nivel: r.zerados ? 'danger' : 'success', rota: 'estoque/comprar' }), indicador(r.pendentes, 'Solicitações pendentes', { nivel: r.pendentes ? 'warning' : 'success', rota: 'estoque/solicitacoes' }),
+      indicador(brl(r.valor_total) || 'R$ 0,00', r.sem_preco ? `Valor em estoque (${r.sem_preco} sem preço)` : 'Valor em estoque')),
     tela);
 }
 
@@ -97,7 +99,7 @@ async function material(id) {
           h('button', { class: 'btn btn-outline-warning', onclick: () => solicitar({ tipo: 'Compra', material_id: x.id }) }, icone('cart-plus'), ' Solicitar compra'),
           pode('estoque', 3) ? h('button', { class: 'btn btn-outline-danger', onclick: tentar(async () => { if (!confirm('Excluir este material? Só é possível sem movimentações.')) return; await api(`/materiais/${x.id}`, { method: 'DELETE' }); aviso('Material excluído.'); window.location.hash = '#/estoque/materiais'; }) }, icone('trash'), ' Excluir') : null)),
       h('div', { class: 'd-flex flex-wrap gap-3 mt-2' }, blocoFoto('materiais', x, 'estoque', pode('estoque', 2), reler), h('div', { class: 'flex-grow-1' }, x.link_referencia ? h('div', { class: 'mb-2' }, h('a', { class: 'btn btn-outline-primary btn-sm', href: x.link_referencia, target: '_blank', rel: 'noopener noreferrer' }, icone('box-arrow-up-right'), ' Link de referência para compra')) : null,
-      h('div', { class: 'row g-2' }, [['Categoria', x.categoria], ['Natureza', x.natureza], ['Estoque mínimo', n2(x.estoque_minimo)], ['Especificação', x.especificacao], ['Observações', x.observacoes], ['Situação', x.ativo ? 'Ativo' : 'Inativo']]
+      h('div', { class: 'row g-2' }, [['Categoria', x.categoria], ['Natureza', x.natureza], ['Estoque mínimo', n2(x.estoque_minimo)], ['Preço médio', x.preco_medio === null ? '' : `${brl(x.preco_medio)} por ${x.unidade_medida}`], ['Valor em estoque', x.preco_medio === null ? '' : brl(total * Number(x.preco_medio))], ['Especificação', x.especificacao], ['Observações', x.observacoes], ['Situação', x.ativo ? 'Ativo' : 'Inativo']]
         .filter((p) => p[1]).map(([r, v]) => h('div', { class: 'col-6 col-md-4' }, h('div', { class: 'small text-muted' }, r), h('div', {}, v))))))),
     h('h2', { class: 'h6 mt-3' }, 'Saldo por local'),
     tab(['Local', 'Acesso', 'Quantidade'], x.saldos.map((s) => h('tr', {}, h('td', {}, s.local), h('td', {}, s.acesso), h('td', {}, `${n2(s.quantidade)} ${x.unidade_medida}`)))),
@@ -112,17 +114,17 @@ function solicitar(ini = {}) {
   const form = h('form', { onsubmit: tentar(async (ev) => { ev.preventDefault(); const el = form.elements;
     await api(edicao ? `/solicitacoes/${ini.id}` : '/solicitacoes', { method: edicao ? 'PUT' : 'POST', body: { tipo: el.tipo.value, material_id: el.material_id.value || null, local_id: el.local_id.value || null, quantidade: el.quantidade.value, descricao: el.descricao.value, turma_id: el.turma_id.value || null, necessidade: el.necessidade.value || null, justificativa: el.justificativa.value } });
     m.hide(); aviso(edicao ? 'Solicitação atualizada.' : 'Solicitação enviada.'); window.location.hash = '#/estoque/solicitacoes'; reler(); }) },
-  h('div', { class: 'row g-2' },
+  h('div', { class: 'row g-3' },
     h('div', { class: 'col-md-4' }, select('Tipo *', [['Uso', 'Uso (retirar do almoxarifado)'], ['Compra', 'Compra']], ini.tipo || 'Uso', { name: 'tipo', obrig: true })),
     h('div', { class: 'col-md-8' }, select('Material', opc.materiais.filter((x) => x.ativo).map((x) => [x.id, `${x.nome} (${x.unidade_medida})`]), ini.material_id, { name: 'material_id', vazio: compra ? 'Item não cadastrado (descrever abaixo)' : 'Escolha...' })),
-    h('div', { class: 'col-md-6' }, select('Local onde está (uso) ou destino (compra)', opc.locais.filter((l) => l.ativo).map((l) => [l.id, `${l.nome} (${l.acesso})`]), ini.local_id || '', { name: 'local_id', vazio: '-' })),
+    h('div', { class: 'col-md-6' }, select('Local onde está (uso) ou destino (compra)', opc.locais.filter((l) => l.ativo).map((l) => [l.id, `${l.nome} (${l.acesso}${l.chave_em ? `, chave: ${l.chave_em}` : ""})`]), ini.local_id || '', { name: 'local_id', vazio: '-' })),
     h('div', { class: 'col-md-3' }, h('label', { class: 'd-block mb-2' }, 'Quantidade *', h('input', { class: 'form-control', name: 'quantidade', type: 'number', step: 'any', min: 0, required: true, value: ini.quantidade ?? '' }))),
     h('div', { class: 'col-md-3' }, h('label', { class: 'd-block mb-2' }, 'Necessário até', h('input', { class: 'form-control', name: 'necessidade', type: 'date', value: ini.necessidade ? String(ini.necessidade).slice(0, 10) : '' }))),
     h('div', { class: 'col-12' }, h('label', { class: 'd-block mb-2' }, 'Descrição (item não cadastrado)', h('input', { class: 'form-control', name: 'descricao', maxlength: 200, value: ini.descricao || '' }))),
     h('div', { class: 'col-md-6' }, select('Turma', opc.turmas.map((t) => [t.id, t.codigo]), '', { name: 'turma_id', vazio: '-' })),
     h('div', { class: 'col-md-6' }, h('label', { class: 'd-block mb-2' }, 'Justificativa', h('input', { class: 'form-control', name: 'justificativa', maxlength: 400, value: ini.justificativa || '' })))),
   h('div', { class: 'text-end mt-2' }, h('button', { class: 'btn btn-primary' }, edicao ? 'Salvar alterações' : 'Enviar solicitação')));
-  const m = modal(edicao ? `Editar solicitação #${ini.id}` : 'Nova solicitação', form);
+  const m = modal(edicao ? `Editar solicitação #${ini.id}` : 'Nova solicitação', form, { largo: true });
 }
 
 async function comprar() {
@@ -162,9 +164,12 @@ async function solicitacoes() {
       ok && ['Atendida', 'Recebida', 'Devolvida'].includes(s.status) ? b('Cancelar (desfaz)', 'btn-outline-danger', agir(s, 'cancelar', 'Solicitação cancelada e estoque corrigido.', 'Motivo do cancelamento (obrigatório). O saldo do estoque será corrigido:')) : null);
   };
   const tela = lista({ titulo: 'Solicitações', arquivo: 'estoque-solicitacoes', linhas: dados,
-    colunas: [{ rotulo: '#', texto: (s) => String(s.id) }, { rotulo: 'Tipo', texto: (s) => s.tipo }, { rotulo: 'Item', texto: (s) => s.material || s.descricao || '' }, { rotulo: 'Quantidade', texto: (s) => `${n2(s.quantidade)} ${s.unidade_medida || ''}`.trim() },
-      { rotulo: 'Local', texto: (s) => s.local || '' }, { rotulo: 'Turma', texto: (s) => s.turma || '' }, { rotulo: 'Necessário até', texto: (s) => dataBR(s.necessidade) || '' }, { rotulo: 'Solicitante', texto: (s) => s.solicitante_nome || '' },
-      { rotulo: 'Situação', texto: (s) => s.status, no: (s) => selo(s.status, COR_SOL[s.status]) }, { rotulo: 'Resposta', texto: (s) => [s.resolvido_nome, s.resposta].filter(Boolean).join(': ') }, { rotulo: 'Ações', texto: () => '', no: botoes }],
+    colunas: [{ rotulo: 'Pedido', texto: (s) => `#${s.id} ${s.tipo}`, no: (s) => h('span', {}, h('strong', {}, `#${s.id}`), ' ', selo(s.tipo, s.tipo === 'Compra' ? 'info' : 'secondary')) },
+      { rotulo: 'Item', texto: (s) => `${s.material || s.descricao || ''} ${n2(s.quantidade)} ${s.unidade_medida || ''}`.trim(), no: (s) => h('span', {}, h('strong', {}, s.material || s.descricao || '-'), h('br'), h('small', { class: 'text-muted' }, `${n2(s.quantidade)} ${s.unidade_medida || ''}`.trim())) },
+      { rotulo: 'Onde / turma', texto: (s) => [s.local, s.turma].filter(Boolean).join(' · '), no: (s) => h('span', {}, s.local || '', s.turma ? h('div', { class: 'small text-muted' }, `Turma ${s.turma}`) : null) },
+      { rotulo: 'Necessário até', texto: (s) => dataBR(s.necessidade) || '' }, { rotulo: 'Solicitante', texto: (s) => s.solicitante_nome || '' },
+      { rotulo: 'Situação', texto: (s) => [s.status, s.resolvido_nome, s.resposta].filter(Boolean).join(': '), no: (s) => h('span', {}, selo(s.status, COR_SOL[s.status]), [s.resolvido_nome, s.resposta].filter(Boolean).length ? h('div', { class: 'small text-muted' }, [s.resolvido_nome, s.resposta].filter(Boolean).join(': ')) : null) },
+      { rotulo: 'Ações', texto: () => '', no: botoes }],
     extras: [h('select', { class: 'form-select', 'aria-label': 'Situação', onchange: (e) => { sf.status = e.target.value; reler(); } }, [['abertas', 'Em aberto'], ['', 'Todas'], ['Pendente', 'Pendentes'], ['Recebida', 'Recebidas'], ['Negada', 'Negadas'], ['Cancelada', 'Canceladas']].map(([v, t]) => h('option', { value: v, selected: v === sf.status }, t))),
       h('select', { class: 'form-select', 'aria-label': 'Tipo', onchange: (e) => { sf.tipo = e.target.value; reler(); } }, [['', 'Uso e compra'], ['Uso', 'Uso'], ['Compra', 'Compra']].map(([v, t]) => h('option', { value: v, selected: v === sf.tipo }, t)))],
     novo: () => solicitar({}) });
@@ -180,6 +185,7 @@ async function movimentos() {
   const tela = lista({ titulo: 'Movimentações', arquivo: 'estoque-movimentacoes', linhas: dados,
     colunas: [{ rotulo: 'Data/hora', texto: (v) => dataHora(v.quando) }, { rotulo: 'Tipo', texto: (v) => v.tipo }, { rotulo: 'Material', texto: (v) => v.material }, { rotulo: 'Local', texto: (v) => (v.destino ? `${v.local} → ${v.destino}` : v.local) },
       { rotulo: 'Quantidade', texto: (v) => `${n2(v.quantidade)} ${v.unidade_medida}` }, { rotulo: 'Saldo', texto: (v) => `${n2(v.saldo_antes)} → ${n2(v.saldo_depois)}` }, { rotulo: 'Turma', texto: (v) => v.turma || '' },
+      { rotulo: 'Custo est.', texto: (v) => (['Saída', 'Descarte'].includes(v.tipo) && v.preco_medio !== null ? brl(Number(v.quantidade) * Number(v.preco_medio)) : '') },
       { rotulo: 'Usuário', texto: (v) => v.usuario_nome || '' }, { rotulo: 'Motivo', texto: (v) => v.motivo || '', no: (v) => h('span', {}, v.estornado ? selo('Estornado', 'secondary') : null, v.estorno_de ? selo('Estorno', 'warning') : null, ' ', v.motivo || '') },
       { rotulo: 'Ações', texto: () => '', no: (v) => (pode('estoque', 2) && !v.estornado && !v.estorno_de && !v.solicitacao_id ? h('button', { class: 'btn btn-sm btn-outline-warning nao-imprime', onclick: tentar(async () => {
         const mot = prompt('Motivo do estorno (lançamento feito por engano):'); if (!mot) return;
@@ -193,15 +199,49 @@ async function movimentos() {
   return envolver('movimentos', mf.tipo === 'Descarte' && por.size ? cartao('Descartes no período', barras([...por].map(([rotulo, valor]) => ({ rotulo, valor })), { cor: '#b5651d' })) : null, tela);
 }
 
+// Contagem geral: o responsável informa o que contou; só as diferenças viram baixa (ajuste) no estoque
+async function contagem(local) {
+  const d = await api(`/estoque/contagem/${local.id}`);
+  const campo = new Map();
+  const obs = h('input', { class: 'form-control', maxlength: 150, placeholder: 'Ex.: contagem de dezembro' });
+  const busca = h('input', { type: 'search', class: 'form-control mb-2', placeholder: 'Pesquisar material...', 'aria-label': 'Pesquisar material' });
+  const linhas = d.itens.map((x) => {
+    const inp = h('input', { type: 'number', step: 'any', min: 0, class: 'form-control form-control-sm text-end', style: 'max-width:8rem', inputmode: 'decimal', 'aria-label': `Contado: ${x.nome}` });
+    campo.set(x.material_id, inp);
+    const dif = h('td', { class: 'text-end small' });
+    inp.addEventListener('input', () => { const v = inp.value === '' ? null : Number(inp.value) - x.saldo; dif.textContent = v === null || v === 0 ? '' : `${v > 0 ? '+' : ''}${n2(v)}`; dif.className = `text-end small ${v < 0 ? 'text-danger' : 'text-success'}`; });
+    return { x, tr: h('tr', { 'data-nome': x.nome.toLowerCase() }, h('td', {}, h('div', {}, x.nome), h('small', { class: 'text-muted' }, x.categoria)), h('td', { class: 'text-end text-nowrap' }, `${n2(x.saldo)} ${x.unidade_medida}`), h('td', {}, inp), dif) };
+  });
+  busca.addEventListener('input', () => { const t = busca.value.toLowerCase(); linhas.forEach(({ tr }) => { tr.hidden = t && !tr.dataset.nome.includes(t); }); });
+  const form = h('form', { onsubmit: tentar(async (ev) => {
+    ev.preventDefault();
+    const itens = [...campo].filter(([, i]) => i.value !== '').map(([material_id, i]) => ({ material_id, contado: i.value }));
+    if (!itens.length) { aviso('Informe a quantidade contada de pelo menos um material.', 'warning'); return; }
+    const r = await api(`/estoque/contagem/${local.id}`, { method: 'POST', body: { itens, observacao: obs.value } });
+    m.hide(); aviso(`Contagem registrada: ${r.ajustados} ajuste(s), ${r.iguais} sem diferença${r.baixa_valor ? `. Baixa estimada: ${brl(r.baixa_valor)}` : ''}.`); reler();
+  }) },
+  h('p', { class: 'small text-muted' }, `${d.local.nome}${d.local.chave_em ? ` (chave em: ${d.local.chave_em})` : ''}. Informe só o que contou: o que ficar em branco não muda. O saldo passa a ser o valor contado e a diferença fica registrada como "Contagem geral".`),
+  busca, h('div', { class: 'table-responsive', style: 'max-height:55vh' }, h('table', { class: 'table table-sm align-middle bg-white mb-0' },
+    h('thead', { class: 'sticky-top' }, h('tr', {}, h('th', {}, 'Material'), h('th', { class: 'text-end' }, 'No sistema'), h('th', {}, 'Contado'), h('th', { class: 'text-end' }, 'Diferença'))), h('tbody', {}, linhas.map((l) => l.tr)))),
+  h('label', { class: 'd-block mt-3' }, 'Observação', obs), h('div', { class: 'text-end mt-3' }, h('button', { class: 'btn btn-primary' }, 'Registrar contagem')));
+  const m = modal(`Contagem geral - ${d.local.nome}`, form, { largo: 'xl' });
+}
+
 async function locais() {
   const dados = await api('/estoque/locais');
   const defs = () => defsDe('locais_estoque', opcoesSalas());
   const salvar = (x) => async (d) => { await api(x ? `/estoque/locais/${x.id}` : '/estoque/locais', { method: x ? 'PUT' : 'POST', body: { ...d, sala_id: d.sala_id || null } }); aviso('Local salvo.'); reler(); };
   const tela = lista({ titulo: 'Locais de estoque', arquivo: 'estoque-locais', linhas: dados,
     colunas: [{ rotulo: 'Local', texto: (x) => x.nome }, { rotulo: 'Tipo', texto: (x) => x.tipo }, { rotulo: 'Acesso', texto: (x) => x.acesso, no: (x) => selo(x.acesso, x.acesso === 'Livre' ? 'success' : 'warning') }, { rotulo: 'Laboratório', texto: (x) => x.sala || '' },
-      { rotulo: 'Responsável', texto: (x) => x.responsavel || '' }, { rotulo: 'Itens em estoque', texto: (x) => String(x.itens) }, { rotulo: 'Ativo', texto: (x) => (x.ativo ? 'Sim' : 'Não') }],
+      { rotulo: 'Responsável', texto: (x) => x.responsavel || '' },
+      { rotulo: 'Chave', texto: (x) => x.chave_em || '' },
+      { rotulo: 'Itens em estoque', texto: (x) => String(x.itens) }, { rotulo: 'Ativo', texto: (x) => (x.ativo ? 'Sim' : 'Não') },
+      { rotulo: 'Contagem geral', texto: (x) => (x.baixa_por_contagem ? (x.ultima_contagem ? `Última: ${dataBR(String(x.ultima_contagem).slice(0, 10))}` : 'Nunca contado') : ''),
+        no: (x) => (x.baixa_por_contagem ? h('div', { class: 'd-flex flex-wrap gap-1 align-items-center' },
+          selo(x.ultima_contagem ? `Última: ${dataBR(String(x.ultima_contagem).slice(0, 10))}` : 'Nunca contado', !x.ultima_contagem || (Date.now() - Date.parse(x.ultima_contagem)) / 86400000 > 60 ? 'warning' : 'success'),
+          pode('estoque', nivelLocal(x)) ? h('button', { class: 'btn btn-sm btn-outline-primary nao-imprime', onclick: () => contagem(x) }, icone('clipboard-check'), ' Contar') : null) : '') }],
     abrir: pode('estoque', 3) ? (x) => formEntidade('locais_estoque', defs(), { ...x, sala_id: x.sala_id ? String(x.sala_id) : '' }, salvar(x), 'Editar local') : null,
     novo: pode('estoque', 3) ? () => formEntidade('locais_estoque', defs(), {}, salvar(null), 'Novo local') : null });
   tela.querySelector('h1')?.remove();
-  return envolver('locais', h('p', { class: 'small text-muted' }, 'Livre: quem tem permissão de edição movimenta. Mediante solicitação (ex.: almoxarifado geral): só o Almoxarifado movimenta; os demais pedem.'), tela);
+  return envolver('locais', h('p', { class: 'small text-muted' }, 'Livre: quem tem permissão de edição movimenta. Mediante solicitação (ex.: almoxarifado geral): só o Almoxarifado movimenta; os demais pedem. Locais com uso livre sem anotação (baixa por contagem geral) mostram a data da última contagem e o botão Contar.'), tela);
 }

@@ -117,10 +117,14 @@ async function chamados() {
   const dados = await api(`/chamados?status=${filtroChamado}`);
   const ss = await salas();
   const eqs = pode('inventario') ? await api('/equipamentos').catch(() => []) : [];
+  const listaEq = eqs.filter((x) => !['Baixado', 'Substituído'].includes(x.situacao));
+  const filtroEq = h('input', { type: 'search', class: 'form-control form-control-sm mb-1', placeholder: 'Filtrar equipamentos (sala, modelo, patrimônio)...', 'aria-label': 'Filtrar equipamentos' });
   const tela = lista({ titulo: 'Chamados', arquivo: 'chamados', linhas: dados,
-    colunas: [{ rotulo: '#', texto: (c) => String(c.id) }, { rotulo: 'Problema', texto: (c) => c.titulo }, { rotulo: 'Equipamento', texto: (c) => [c.modelo, c.patrimonio].filter(Boolean).join(' / ') }, { rotulo: 'Local', texto: (c) => [c.sala, c.posicao].filter(Boolean).join(', ') },
+    colunas: [{ rotulo: 'Chamado', texto: (c) => `#${c.id} ${c.titulo}`, no: (c) => h('span', {}, h('strong', {}, `#${c.id}`), ' ', c.titulo, c.solucao ? h('div', { class: 'small text-muted' }, `Solução: ${c.solucao}`) : null) },
+      { rotulo: 'Onde', texto: (c) => [c.modelo, c.patrimonio, c.sala, c.posicao].filter(Boolean).join(' / '), no: (c) => h('span', {}, [c.modelo, c.patrimonio].filter(Boolean).join(' / ') || '', h('div', { class: 'small text-muted' }, [c.sala, c.posicao].filter(Boolean).join(', '))) },
       { rotulo: 'Prioridade', texto: (c) => c.prioridade, no: (c) => selo(c.prioridade, COR_PRIO[c.prioridade]) }, { rotulo: 'Situação', texto: (c) => c.status, no: (c) => selo(c.status, COR_STATUS[c.status]) },
-      { rotulo: 'Aberto por', texto: (c) => c.aberto_nome || '' }, { rotulo: 'Aberto em', texto: (c) => dataHora(c.aberto_em) }, { rotulo: 'Atendido por', texto: (c) => c.atendido_nome || '' }, { rotulo: 'Solução', texto: (c) => c.solucao || '' }],
+      { rotulo: 'Aberto', texto: (c) => `${c.aberto_nome || ''} ${dataHora(c.aberto_em)}`.trim(), no: (c) => h('span', {}, c.aberto_nome || '', h('div', { class: 'small text-muted' }, dataHora(c.aberto_em))) },
+      { rotulo: 'Atendido por', texto: (c) => c.atendido_nome || '' }],
     extras: [h('select', { class: 'form-select', 'aria-label': 'Situação', onchange: (e) => { filtroChamado = e.target.value; reler(); } },
       [['abertos', 'Em aberto'], ['Resolvido', 'Resolvidos'], ['Cancelado', 'Cancelados'], ['', 'Todos']].map(([v, t]) => h('option', { value: v, selected: v === filtroChamado }, t)))],
     abrir: (c) => detalheChamado(c),
@@ -128,15 +132,16 @@ async function chamados() {
       const form = h('form', { onsubmit: tentar(async (ev) => { ev.preventDefault(); const el = form.elements;
         await api('/chamados', { method: 'POST', body: { titulo: el.titulo.value, descricao: el.descricao.value, prioridade: el.prioridade.value, equipamento_id: el.equipamento_id.value || null, sala_id: el.sala_id.value || null } });
         m.hide(); aviso('Chamado aberto. A Manutenção foi avisada.'); reler(); }) },
-      h('label', { class: 'd-block mb-2' }, 'O que está acontecendo? *', h('input', { class: 'form-control', name: 'titulo', required: true, maxlength: 160 })),
-      h('label', { class: 'd-block mb-2' }, 'Detalhes', h('textarea', { class: 'form-control', name: 'descricao', rows: 3, maxlength: 3000 })),
-      h('div', { class: 'row g-2 mb-2' },
-        h('label', { class: 'col-md-4' }, 'Prioridade', h('select', { class: 'form-select', name: 'prioridade' }, ['Normal', 'Alta', 'Urgente'].map((p) => h('option', {}, p)))),
-        h('label', { class: 'col-md-8' }, 'Equipamento (opcional)', h('select', { class: 'form-select', name: 'equipamento_id' }, h('option', { value: '' }, 'Nenhum / problema geral da sala'),
-          eqs.filter((x) => !['Baixado', 'Substituído'].includes(x.situacao)).map((x) => h('option', { value: x.id }, `${x.sala || '-'} · ${x.posicao || ''} · ${x.modelo || x.tipo} ${x.patrimonio || ''}`))))),
-      h('label', { class: 'd-block mb-3' }, 'Sala (se não for um equipamento)', h('select', { class: 'form-select', name: 'sala_id' }, h('option', { value: '' }, '-'), ss.map((s) => h('option', { value: s.id }, `${s.acronimo} - ${s.nome}`)))),
-      h('div', { class: 'text-end' }, h('button', { class: 'btn btn-warning' }, 'Abrir chamado')));
-      const m = modal('Novo chamado para a Manutenção', form);
+      h('div', { class: 'row g-3' },
+        h('div', { class: 'col-12 col-md-8' }, h('label', { class: 'form-label mb-1', for: 'ch_titulo' }, 'O que está acontecendo? *'), h('input', { class: 'form-control', id: 'ch_titulo', name: 'titulo', required: true, maxlength: 160, placeholder: 'Ex.: projetor não liga' })),
+        h('div', { class: 'col-12 col-md-4' }, h('label', { class: 'form-label mb-1', for: 'ch_prio' }, 'Prioridade'), h('select', { class: 'form-select', id: 'ch_prio', name: 'prioridade' }, ['Normal', 'Alta', 'Urgente'].map((p) => h('option', {}, p)))),
+        h('div', { class: 'col-12' }, h('label', { class: 'form-label mb-1', for: 'ch_desc' }, 'Detalhes'), h('textarea', { class: 'form-control', id: 'ch_desc', name: 'descricao', rows: 3, maxlength: 3000 })),
+        h('div', { class: 'col-12 col-md-6' }, h('label', { class: 'form-label mb-1', for: 'ch_sala' }, 'Sala ou laboratório'), h('select', { class: 'form-select', id: 'ch_sala', name: 'sala_id' }, h('option', { value: '' }, '-'), ss.map((s) => h('option', { value: s.id }, `${s.acronimo} - ${s.nome}`))), h('div', { class: 'form-text' }, 'Use quando o problema for da sala e não de um equipamento.')),
+        h('div', { class: 'col-12 col-md-6' }, h('label', { class: 'form-label mb-1', for: 'ch_eq' }, 'Equipamento (opcional)'), filtroEq,
+          h('select', { class: 'form-select', id: 'ch_eq', name: 'equipamento_id' }, h('option', { value: '' }, 'Nenhum / problema geral da sala'), listaEq.map((x) => h('option', { value: x.id, 'data-t': `${x.sala || ''} ${x.posicao || ''} ${x.modelo || x.tipo || ''} ${x.patrimonio || ''}`.toLowerCase() }, `${x.sala || '-'} · ${x.posicao || ''} · ${x.modelo || x.tipo} ${x.patrimonio || ''}`))))),
+      h('div', { class: 'text-end mt-3' }, h('button', { class: 'btn btn-warning' }, 'Abrir chamado')));
+      const m = modal('Novo chamado para a Manutenção', form, { largo: true });
+      filtroEq.addEventListener('input', () => { const t = filtroEq.value.toLowerCase(); form.querySelectorAll('#ch_eq option[data-t]').forEach((o) => { o.hidden = Boolean(t) && !o.dataset.t.includes(t); }); });
     } });
   tela.querySelector('h1')?.remove();
   return envolver('chamados', tela);
@@ -147,12 +152,12 @@ function detalheChamado(c) {
     await api(`/chamados/${c.id}`, { method: 'PUT', body: { status: el.status.value, prioridade: el.prioridade.value, solucao: el.solucao.value } }); m.hide(); aviso('Chamado atualizado.'); reler(); }) },
   h('p', {}, h('strong', {}, c.titulo), h('br'), h('span', { class: 'small text-muted' }, `Aberto por ${c.aberto_nome} em ${dataHora(c.aberto_em)}`)),
   c.descricao ? h('p', { class: 'pre' }, c.descricao) : null,
-  h('div', { class: 'row g-2 mb-2' },
+  h('div', { class: 'row g-3 mb-3' },
     h('label', { class: 'col-6' }, 'Situação', h('select', { class: 'form-select', name: 'status', disabled: !pode2 }, ['Aberto', 'Em atendimento', 'Resolvido', 'Cancelado'].map((s) => h('option', { selected: s === c.status }, s)))),
     h('label', { class: 'col-6' }, 'Prioridade', h('select', { class: 'form-select', name: 'prioridade', disabled: !pode2 }, ['Normal', 'Alta', 'Urgente'].map((s) => h('option', { selected: s === c.prioridade }, s))))),
   h('label', { class: 'd-block mb-3' }, 'Solução / andamento', h('textarea', { class: 'form-control', name: 'solucao', rows: 3, maxlength: 3000, disabled: !pode2 }, c.solucao || '')),
   pode2 ? h('div', { class: 'text-end' }, h('button', { class: 'btn btn-primary' }, 'Salvar')) : null);
-  const m = modal(`Chamado #${c.id}`, form);
+  const m = modal(`Chamado #${c.id}`, form, { largo: true });
 }
 
 const mf = { de: '', ate: '', tipo: '' };
