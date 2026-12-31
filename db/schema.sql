@@ -479,6 +479,16 @@ CREATE TABLE IF NOT EXISTS alertas (
   FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
   FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE CASCADE
 );
+-- Bloqueios, desbloqueios, desativações e reativações de usuários (alertam o coordenador direto e os administradores)
+CREATE TABLE IF NOT EXISTS acesso_eventos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  funcionario_id INT NOT NULL,
+  acao VARCHAR(20) NOT NULL,              -- Bloqueado | Desbloqueado | Desativado | Reativado
+  feito_por INT NULL,
+  em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (funcionario_id, em),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS alerta_leitura (
   alerta_id INT NOT NULL, usuario_id INT NOT NULL,
   lido TINYINT(1) NOT NULL DEFAULT 0, fixado TINYINT(1) NOT NULL DEFAULT 0, lido_em DATETIME NULL,

@@ -118,6 +118,8 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await admin('GET', '/api/eu')).s, 401);
       assert.strictEqual((await outro('PUT', `/api/funcionarios/${adm}`, { ...base, nome: 'Admin', perfil: 'Administrador', bloqueado: false })).s, 200);
       assert.strictEqual((await entrar(admin, 'admin', 'Definitiva123', tat)).s, 200);
+      assert.strictEqual((await admin('DELETE', `/api/funcionarios/${id}`)).s, 403); // do grupo Administrador: não se exclui
+      await pool.query('DELETE FROM funcionario_grupo WHERE funcionario_id=?', [id]);
       assert.strictEqual((await admin('DELETE', `/api/funcionarios/${id}`)).s, 200);
     });
 
@@ -2358,6 +2360,26 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
         await pool.query("UPDATE cursos SET area=NULL WHERE unidade_id=?", [un]);
       }
       assert.strictEqual((await coord('GET', '/api/cursos')).d.length >= 1, true);
+    });
+    await t.test('Etapa29: bloqueio alerta coordenador e administrador; grupos mostram membros e quantidade', async () => {
+      const g = (await admin('GET', '/api/grupos')).d;
+      const gd = g.find((x) => x.nome === 'Docente');
+      assert.ok(gd.usuarios >= 1 && gd.membros.some((m) => m.id === docenteId) && gd.membros.length === gd.usuarios);
+      await pool.query("UPDATE funcionarios SET perfil='Coordenador' WHERE id=?", [coordId]);
+      const f = { nome: 'Docente Teste', perfil: 'Docente', tipo_ferias: 'Integral', ativo: true, coordenador_id: coordId, unidades: [(await um('SELECT unidade_id u FROM funcionario_unidade WHERE funcionario_id=? LIMIT 1', [docenteId])).u] };
+      const r1 = await admin('PUT', `/api/funcionarios/${docenteId}`, { ...f, bloqueado: true });
+      assert.strictEqual(r1.s, 200, JSON.stringify(r1.d));
+      assert.strictEqual((await admin('PUT', `/api/funcionarios/${docenteId}`, { ...f, bloqueado: false })).s, 200);
+      const titulos = async (c) => { const r = await c('GET', '/api/alertas'); return Array.isArray(r.d) ? r.d.map((a) => a.titulo) : []; };
+      assert.ok((await titulos(admin)).some((x) => x.startsWith('Usuário bloqueado: Docente Teste')) && (await titulos(admin)).some((x) => x.startsWith('Usuário desbloqueado: Docente Teste')));
+      assert.ok((await titulos(coord)).some((x) => x.startsWith('Usuário bloqueado: Docente Teste')));
+      assert.ok(!(await titulos(doc)).some((x) => x.startsWith('Usuário bloqueado')));
+      // quem é do grupo Administrador não pode ser excluído
+      const ga = g.find((x) => x.nome === 'Administrador').id;
+      await pool.query('INSERT INTO funcionario_grupo VALUES (?, ?)', [docenteId, ga]);
+      assert.strictEqual((await admin('DELETE', `/api/funcionarios/${docenteId}`)).s, 403);
+      await pool.query('DELETE FROM funcionario_grupo WHERE funcionario_id=? AND grupo_id=?', [docenteId, ga]);
+      await pool.query("UPDATE funcionarios SET perfil='Docente' WHERE id=?", [coordId]);
     });
   } finally {
     srv.close();

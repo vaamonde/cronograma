@@ -156,6 +156,10 @@ export function grupoForm(g) {
   }) },
   h('label', { class: 'd-block mb-2' }, 'Nome', h('input', { name: 'nome', class: 'form-control', required: true, value: g?.nome || '' })),
   h('label', { class: 'd-block mb-3' }, 'Descrição', h('input', { name: 'descricao', class: 'form-control', value: g?.descricao || '' })),
+  g ? h('div', { class: 'mb-3' }, h('div', { class: 'fw-semibold mb-1' }, `Quem faz parte deste grupo (${g.usuarios ?? 0})`),
+    g.membros?.length ? h('ul', { class: 'list-group list-group-flush border rounded', style: 'max-height:180px;overflow:auto' }, g.membros.map((u) => h('li', { class: 'list-group-item d-flex justify-content-between align-items-center gap-2 py-1' },
+      h('a', { href: `#/funcionarios/${u.id}`, onclick: () => m.hide() }, u.nome), h('span', { class: 'small text-muted' }, [u.perfil, u.login, u.situacao !== 'Ativo' ? u.situacao : null].filter(Boolean).join(' · ')))))
+      : h('div', { class: 'text-muted small' }, 'Nenhum usuário neste grupo.')) : null,
   Object.entries(modulos).map(([k, rotulo]) => h('label', { class: 'd-flex justify-content-between align-items-center gap-3 mb-2' }, rotulo,
     h('select', { name: `p_${k}`, class: 'form-select w-auto' }, ['Sem acesso', 'Consultar', 'Incluir e alterar', 'Controle total'].map((t, i) => h('option', { value: i, selected: (g?.permissoes[k] || 0) === i }, t))))),
   h('div', { class: 'd-flex justify-content-end gap-2 mt-3' },
@@ -174,6 +178,7 @@ export async function grupos() {
     colunas: [
       { chave: 'nome', rotulo: 'Grupo', texto: (l) => l.nome },
       { chave: 'descricao', rotulo: 'Descrição', texto: (l) => l.descricao || '' },
+      { chave: 'usuarios', rotulo: 'Usuários', texto: (l) => String(l.usuarios ?? 0) },
       { chave: 'nome', rotulo: 'Módulos liberados', texto: (l) => String(Object.keys(l.permissoes).length) },
     ],
     novo: admin ? () => grupoForm() : null, abrir: admin ? grupoForm : null });

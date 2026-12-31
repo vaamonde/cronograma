@@ -472,6 +472,12 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.7 - Alerta de bloqueio de usuários e membros dos grupos
+
+- Bloquear, desbloquear, desativar ou reativar um usuário gera um alerta (30 dias) para os administradores e para o coordenador direto da pessoa (tabela `acesso_eventos`).
+- Usuário do grupo Administrador não pode ser excluído e só o administrador geral o bloqueia ou desativa.
+- Grupos e Permissões: coluna **Usuários** e, ao editar o grupo, a lista de quem faz parte.
+
 ## Versão 2.10.6 - Acesso por área (centro de custo) e barra superior fixa
 
 - **Acesso por área** (parâmetro `escopo_por_area`, desligado por padrão): ligado, **Coordenador** e **Docente** enxergam só os cursos, turmas, aulas, alunos, docentes e apoios das suas áreas (mais as turmas em que lecionam). Gerentes, Secretaria, Almoxarifado, Manutenção, Apoio e demais perfis de serviço continuam vendo tudo. Vale para listas, dashboard, painel do coordenador, relatórios, alertas e Banco de Horas.

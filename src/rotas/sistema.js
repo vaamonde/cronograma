@@ -192,7 +192,10 @@ router.get('/grupos', async (req, res) => {
   exigir(req.u, 'acessos');
   const grupos = await q('SELECT * FROM grupos ORDER BY nome');
   const perms = await q('SELECT * FROM grupo_permissoes');
-  res.json(grupos.map((g) => ({ ...g, permissoes: Object.fromEntries(perms.filter((p) => p.grupo_id === g.id).map((p) => [p.modulo, p.nivel])) })));
+  const porUnidade = req.u.todas_unidades ? '' : ' AND EXISTS (SELECT 1 FROM funcionario_unidade x WHERE x.funcionario_id=f.id AND x.unidade_id=?)';
+  const membros = await q(`SELECT fg.grupo_id, f.id, f.nome, f.login, f.perfil, CASE WHEN f.ativo=0 THEN 'Desativado' WHEN f.bloqueado=1 THEN 'Bloqueado' ELSE 'Ativo' END situacao
+    FROM funcionario_grupo fg JOIN funcionarios f ON f.id=fg.funcionario_id WHERE 1=1${porUnidade} ORDER BY f.nome`, req.u.todas_unidades ? [] : [req.u.unidade_id]);
+  res.json(grupos.map((g) => ({ ...g, membros: membros.filter((m) => m.grupo_id === g.id).map(({ grupo_id, ...m }) => m), usuarios: membros.filter((m) => m.grupo_id === g.id).length, permissoes: Object.fromEntries(perms.filter((p) => p.grupo_id === g.id).map((p) => [p.modulo, p.nivel])) })));
 });
 // Grupos valem para todas as unidades: alteração só pelo administrador geral
 async function salvarGrupo(req, id) {

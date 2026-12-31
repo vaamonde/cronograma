@@ -1,6 +1,6 @@
-# Sistema de Cronogramas - versão 2.10.6 (31/12/2026)
+# Sistema de Cronogramas - versão 2.10.7 (31/12/2026)
 
-Histórico consolidado das versões 1.0 a 2.10.6. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
+Histórico consolidado das versões 1.0 a 2.10.7. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
 
 ## Ambiente validado em produção (SENAC Lapa Tito)
 Ubuntu Server 26.04.1 LTS, Node.js 26.15.1, MySQL 8.4.13, serviço systemd na porta 20000, Chrome e Firefox funcionando. Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz backup do banco antes). Alternativa em Docker: `docker compose up -d --build` (ainda não executada de fato). `npm audit`: 0 vulnerabilidades.
@@ -63,6 +63,8 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 
 - **2.10.6** (Etapa 28): **acesso por área (centro de custo)**, parâmetro `escopo_por_area` (desligado por padrão). Ligado, Coordenador e Docente veem só cursos, turmas, aulas, alunos, docentes e apoios das suas áreas (e as turmas em que lecionam); Gerentes, Secretaria, Almoxarifado, Manutenção, Apoio, Assistente Social etc. veem tudo. Curso ganha o campo **Área / centro de custo** (sem área = visível a todos até classificar). Coordenador pode ter várias áreas; a troca (rodízio) é feita só pela Gerência/administração, quem perde a área perde o acesso e, ao voltar, recupera todo o histórico; trocas ficam em `funcionario_areas_hist`. Dashboard, painel do coordenador, relatórios, alertas e Banco de Horas respeitam o escopo; calendário da unidade só pela Gerência. **Barra superior fixa** na rolagem com **versão e relógio dinâmico** (data e hora) para monitoramento em F11. Limites conhecidos: conflitos e ocupação de salas/equipamentos mostram códigos de turmas de outras áreas (recursos compartilhados); programação pública (TV) não filtrada. 55 testes automáticos passando.
 
+- **2.10.7**: alerta (30 dias) aos administradores e ao coordenador direto quando um usuário é bloqueado, desbloqueado, desativado ou reativado (tabela `acesso_eventos`); usuário do grupo Administrador não pode ser excluído e só o administrador geral o bloqueia/desativa; Grupos e Permissões com coluna **Usuários** e lista de membros ao editar o grupo. 56 testes automáticos passando.
+
 ## Migração para a nuvem (análise de 31/12/2026)
 - Guia completo (segurança, capacidade, etapas): https://claude.ai/artifact/LbJ8anEj7s2KvmHR5UCZfv
 - Recomendado: Contabo Cloud VPS Core 4, Europa (ANPD reconhece a UE como adequada, Resolução 32/2026), 3 meses antes de fechar 24.
@@ -71,9 +73,10 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 
 ## Decisões
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).
-- CNPJ aceita formato alfanumérico. Usuários podem ser bloqueados ou desativados; o `admin` não pode ser excluído.
+- CNPJ aceita formato alfanumérico. Usuários podem ser bloqueados ou desativados; bloquear/desbloquear/desativar/reativar alerta o coordenador direto e os administradores. O `admin` e os membros do grupo Administrador não podem ser excluídos (segurança).
 - Cópia de turma lança aulas presenciais para a turma inteira (sem grupos A/B nem EAD); ajustes finos na agenda.
 - Foco atual: cadastrar e validar cursos reais e ganhar tempo nos lançamentos, reduzindo falhas humanas.
+- Em Grupos, ao editar mostra quem faz parte e a lista mostra a quantidade de usuários por grupo.
 
 ## Pendências e ideias adiadas (o usuário avaliará depois da validação de vários cursos)
 Backup agendado e off-site, HTTPS atrás de proxy reverso (antes de expor fora da rede; também faz a cópia automática de texto funcionar sem o plano alternativo), unificar os cursos livres duplicados FCP-FO-4H/3.5H (opcional), 2FA/TOTP, validar a execução real em Docker.

@@ -313,8 +313,23 @@ async function candidatosBancoHoras(un) {
   return out;
 }
 
+// Bloqueio, desbloqueio, desativação e reativação de usuários nos últimos 30 dias: avisa os administradores e o coordenador direto da pessoa
+async function candidatosAcesso(un) {
+  const ev = await q(`SELECT e.id, e.acao, e.em, f.id fid, f.nome, f.coordenador_id, p.nome por FROM acesso_eventos e JOIN funcionarios f ON f.id=e.funcionario_id
+    JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? LEFT JOIN funcionarios p ON p.id=e.feito_por WHERE e.em >= NOW() - INTERVAL 30 DAY`, [un]);
+  const out = [];
+  for (const e of ev) {
+    const nivel = e.acao === 'Bloqueado' || e.acao === 'Desativado' ? 'warning' : 'info';
+    const quando = new Date(e.em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const base = { tipo: 'acesso', nivel, rota: `funcionarios/${e.fid}`, pessoa_id: e.fid, titulo: `Usuário ${e.acao.toLowerCase()}: ${e.nome}`, texto: `${e.acao} por ${e.por || 'sistema'} em ${quando}.` };
+    out.push({ ...base, chave: `acesso:${e.id}`, modulo: 'acesso', docente_id: null });
+    if (e.coordenador_id) out.push({ ...base, chave: `acessoc:${e.id}`, modulo: 'acesso-coord', docente_id: e.coordenador_id });
+  }
+  return out;
+}
+
 async function gerar(unidadeId, conflitos) {
-  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId), ...await candidatosProjetos(unidadeId), ...await candidatosAvisos(unidadeId), ...await candidatosBancoHoras(unidadeId)];
+  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId), ...await candidatosProjetos(unidadeId), ...await candidatosAvisos(unidadeId), ...await candidatosBancoHoras(unidadeId), ...await candidatosAcesso(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
   // Sobre qual curso e qual pessoa é cada alerta (o acesso por área usa isso para mostrar cada alerta só a quem enxerga o curso/pessoa)
   const turmaCurso = new Map((await q('SELECT id, curso_id FROM turmas WHERE unidade_id=?', [unidadeId])).map((x) => [x.id, x.curso_id]));
@@ -354,4 +369,7 @@ async function garantir(unidadeId, conflitos, forcar = false) {
   return promessa;
 }
 
-module.exports = { garantir, gerar };
+// Faz a próxima consulta recalcular os alertas da unidade (usado quando acontece um evento, como bloquear um usuário)
+function invalidar(unidadeId) { ultimaExecucao.delete(unidadeId); }
+
+module.exports = { garantir, gerar, invalidar };

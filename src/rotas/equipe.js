@@ -18,6 +18,7 @@ async function buscar(id, u) {
   // Conta de administrador geral só é alterada por outro administrador geral
   return f;
 }
+const noGrupoAdministrador = async (fid) => Boolean(await um("SELECT 1 x FROM funcionario_grupo fg JOIN grupos g ON g.id=fg.grupo_id WHERE fg.funcionario_id=? AND g.nome='Administrador'", [fid]));
 const protegerAdmin = (alvo, u) => {
   if (alvo.todas_unidades && !u.todas_unidades) throw new Erro('Somente o administrador geral altera este cadastro.', 403);
 };
@@ -155,6 +156,9 @@ async function salvar(req, atual) {
     if (b.todas_unidades !== undefined && req.u.todas_unidades) dados.todas_unidades = b.todas_unidades ? 1 : 0;
     if (Array.isArray(b.grupos)) grupos = [...new Set(b.grupos.map(Number).filter(Boolean))];
   }
+  // Para efeito de segurança, quem está no grupo Administrador só é bloqueado/desativado pelo administrador geral
+  if (atual && !req.u.todas_unidades && (Number(dados.ativo) !== Number(atual.ativo) || (dados.bloqueado !== undefined && Number(dados.bloqueado) !== Number(atual.bloqueado)))
+      && await noGrupoAdministrador(atual.id)) throw new Erro('Esta conta é do grupo Administrador; somente o administrador geral bloqueia ou desativa.', 403);
   // Quem não é administrador geral não mexe no acesso de contas com outras unidades,
   // nem concede permissões maiores que as próprias
   if (atual?.senha_hash && (Number(dados.ativo) !== Number(atual.ativo)
@@ -211,11 +215,18 @@ async function salvar(req, atual) {
       await tq('DELETE FROM funcionario_areas WHERE funcionario_id=?', [id]);
       if (areasPedidas.length) await tq('INSERT INTO funcionario_areas (funcionario_id, area) VALUES ?', [areasPedidas.map((a) => [id, a])]);
     }
+    if (atual) {
+      const evs = [];
+      if (dados.bloqueado !== undefined && Number(dados.bloqueado) !== Number(atual.bloqueado)) evs.push(dados.bloqueado ? 'Bloqueado' : 'Desbloqueado');
+      if (Number(dados.ativo) !== Number(atual.ativo)) evs.push(dados.ativo ? 'Reativado' : 'Desativado');
+      for (const acao of evs) await tq('INSERT INTO acesso_eventos (funcionario_id, acao, feito_por) VALUES (?,?,?)', [id, acao, req.u.id]);
+    }
     if (atual) await auth.exigirAdministrador(tq);
     // Senha redefinida ou conta bloqueada/desativada encerra as sessões abertas
     if ((dados.senha_hash && id !== req.u.id) || !dados.ativo || dados.bloqueado) await tq('DELETE FROM sessoes WHERE funcionario_id=?', [id]);
     return id;
   });
+  if (atual && req.u.unidade_id) require('../lib/alertas').invalidar(req.u.unidade_id);
   await auditar(req, atual ? 'alterar' : 'incluir', 'funcionarios', id);
   return { id };
 }
@@ -234,6 +245,7 @@ router.delete('/funcionarios/:id', async (req, res) => {
   protegerAdmin(f, req.u);
   if (f.sistema) throw new Erro('O usuário admin não pode ser excluído. Use bloquear ou desativar.', 403);
   if (f.id === req.u.id) throw new Erro('Você não pode excluir o próprio usuário.');
+  if (await noGrupoAdministrador(f.id)) throw new Erro('Usuário do grupo Administrador não pode ser excluído (segurança). Use bloquear ou desativar.', 403);
   if (f.senha_hash) exigir(req.u, 'acessos', 3);
   if (!req.u.todas_unidades) {
     const n = await um('SELECT COUNT(*) n FROM funcionario_unidade WHERE funcionario_id=?', [f.id]);

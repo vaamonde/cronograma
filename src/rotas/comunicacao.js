@@ -30,6 +30,8 @@ const verAlerta = (u) => {
   partes.push("(a.modulo='reservas-resp' AND a.docente_id=?)"); p.push(u.id);
   if (pode(u, 'avisos')) partes.push("a.modulo='avisos'");
   if (pode(u, 'bancohoras', 3)) partes.push("a.modulo='bancohoras'");
+  if (u.todas_unidades || pode(u, 'acessos', 3)) partes.push("a.modulo='acesso'");
+  partes.push("(a.modulo='acesso-coord' AND a.docente_id=?)"); p.push(u.id);
   if (pode(u, 'gprojetos', 3)) partes.push("a.modulo='projetos'");
   partes.push("(a.modulo='projetos-resp' AND a.docente_id=?)"); p.push(u.id);
   if (pode(u, 'inventario', 2)) partes.push("a.modulo='inventario'");
