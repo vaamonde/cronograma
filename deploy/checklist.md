@@ -57,7 +57,6 @@
 ### ENSINO
 
 10) Cursos e UCs;
-- BUG: Analisar bug no curso FCP-FO-4H(V1) na coluna UCs só aparece 1 já no curso FCP-FO-3.5H(V1) aparece 1 de 1;
 - OK
 ---
 
@@ -66,7 +65,6 @@
 ---
 
 12) Aulas e Agenda;
-- BUG: Quando clica numa aula agendada, como por exemplo 27/01/2027 aula: FCP-FO-3.5H-1-1, na tela no canto superior aparece: NULL (em baixo está escrito: Ligada ao Plano Coletivo desta turma.)
 - OK
 ---
 
