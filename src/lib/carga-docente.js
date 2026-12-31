@@ -31,7 +31,7 @@ async function carga(unidadeId, { semanas = 4, docenteId = null, desde = null } 
     FROM projeto_membros m JOIN projetos p ON p.id=m.projeto_id
     WHERE p.unidade_id=? AND m.funcionario_id IN (?) AND m.horas_alocadas>0 AND p.status IN ('Aprovado','Em andamento') AND p.data_fim IS NOT NULL AND p.data_fim>=?`, [unidadeId, ids, hojeLocal()]);
   const semanaAtual = segundaDaSemana(hojeLocal());
-  const bloqueios = await q(`SELECT DISTINCT data FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso')`, [inicio, fim, unidadeId]);
+  const bloqueios = await q(`SELECT DISTINCT data FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso','Dia Abonado','Dispensa da unidade')`, [inicio, fim, unidadeId]);
   const dia = new Set(bloqueios.map((b) => b.data));
   const ferias = await q(`SELECT funcionario_id, inicio, fim FROM ferias WHERE funcionario_id IN (?) AND situacao='Aprovada' AND fim>=? AND inicio<=?`, [ids, inicio, fim]);
   const semanasLista = Array.from({ length: semanas }, (_, i) => somar(inicio, i * 7));

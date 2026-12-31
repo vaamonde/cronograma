@@ -75,7 +75,7 @@ router.get('/calendario/:ano/dia/:data', async (req, res) => {
   const data = String(req.params.data);
   if (!dataValida(data)) throw new Erro('Data inválida.');
   const dow = new Date(`${data}T12:00:00Z`).getUTCDay();
-  const eventos = await q(`SELECT tipo, descricao, periodos FROM feriados WHERE data=? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso') ORDER BY id`, [data, req.u.unidade_id]);
+  const eventos = await q(`SELECT tipo, descricao, periodos FROM feriados WHERE data=? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso','Dia Abonado','Dispensa da unidade') ORDER BY id`, [data, req.u.unidade_id]);
   const bloq = new Set(eventos.flatMap((e) => String(e.periodos).split(',')));
   const grupo = dow === 6 ? 'Sábado' : 'Semana';
   const hs = (await horariosDaUnidade(req.u.unidade_id)).filter((x) => x.grupo === grupo && x.ativo);

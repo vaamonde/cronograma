@@ -123,6 +123,17 @@ async function ficha(fid, aba, extra) {
     abas(`bancohoras/${fid}`, ITENS, aba), await corpo());
 }
 
+/** Escolha de mês e ano (de 3 anos atrás até o próximo) para analisar relatórios e justificativas de qualquer período. */
+function seletorMes(ym, aoMudar, anoAtual) {
+  const [a, m] = ym.split('-');
+  const anos = new Set([Number(anoAtual) - 3, Number(anoAtual) - 2, Number(anoAtual) - 1, Number(anoAtual), Number(anoAtual) + 1, Number(a)]);
+  const mesSel = h('select', { class: 'form-select form-select-sm', style: 'width:auto', 'aria-label': 'Mês' }, MESES.map((n, i) => h('option', { value: String(i + 1).padStart(2, '0'), selected: String(i + 1).padStart(2, '0') === m }, n[0].toUpperCase() + n.slice(1))));
+  const anoSel = h('select', { class: 'form-select form-select-sm', style: 'width:auto', 'aria-label': 'Ano' }, [...anos].sort().map((n) => h('option', { value: String(n), selected: String(n) === a }, String(n))));
+  const mudou = () => aoMudar(`${anoSel.value}-${mesSel.value}`);
+  mesSel.onchange = mudou; anoSel.onchange = mudou;
+  return h('span', { class: 'd-inline-flex gap-1' }, mesSel, anoSel);
+}
+
 // ---------- aba Mês ----------
 async function telaMes(f, ym) {
   const fid = f.pessoa.id;
@@ -130,8 +141,9 @@ async function telaMes(f, ym) {
   const r = d.resumo;
   const nav = h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3 nao-imprime' },
     h('a', { class: 'btn btn-sm btn-outline-secondary', href: `#/bancohoras/${fid}/mes/${somaMes(ym, -1)}` }, icone('chevron-left')),
-    h('strong', {}, nomeMesCap(ym)),
+    seletorMes(ym, (novo) => { location.hash = `#/bancohoras/${fid}/mes/${novo}`; }, f.hoje.slice(0, 4)),
     h('a', { class: 'btn btn-sm btn-outline-secondary', href: `#/bancohoras/${fid}/mes/${somaMes(ym, 1)}` }, icone('chevron-right')),
+    ym === f.hoje.slice(0, 7) ? null : h('a', { class: 'btn btn-sm btn-outline-primary', href: `#/bancohoras/${fid}/mes/${f.hoje.slice(0, 7)}` }, 'Mês atual'),
     h('div', { class: 'ms-auto d-flex gap-2 flex-wrap' },
       h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => ocorrenciaPeriodo(f, ym) }, icone('calendar-range'), ' Ocorrência em período'),
       h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => window.print() }, icone('printer'), ' Imprimir')));
@@ -144,11 +156,11 @@ async function telaMes(f, ym) {
       else { const o = window.prompt('Observação da conferência (opcional):', ''); if (o === null) return; await api(`/banco-horas/${fid}/conferencia/${ym}`, { method: 'PUT', body: { observacao: o } }); }
       reler();
     }) }, conf ? 'Reabrir conferência' : 'Marcar como conferido') : null);
-  const CAL = { Feriado: 'info', Férias: 'primary', 'Emenda de feriado': 'warning' };
+  const CAL = { Feriado: 'info', 'Dia Abonado': 'info', Férias: 'primary', Recesso: 'warning', 'Dispensa da unidade': 'warning', 'Emenda de feriado': 'warning' };
   const linha = (x) => {
     const l = x.linha;
     const fimSemana = x.dow === 0 || (x.dow === 6 && !x.previsto_escala_min);
-    const cls = x.evento?.tipo === 'Emenda de feriado' && (!l || l.virtual) ? 'table-warning' : fimSemana && !l ? 'text-muted' : '';
+    const cls = ['Emenda de feriado', 'Recesso', 'Dispensa da unidade'].includes(x.evento?.tipo) && (!l || l.virtual) ? 'table-warning' : fimSemana && !l ? 'text-muted' : '';
     const sit = x.situacao;
     const marcas = l && !l.virtual ? [l.e1, l.s1, l.e2, l.s2].filter(Boolean).join(' → ') || l.marcas_txt || '' : '';
     return h('tr', { class: cls, role: 'button', onclick: () => editarDia(f, x, d), title: 'Clique para lançar ou corrigir o dia' },
@@ -178,8 +190,8 @@ async function telaMes(f, ym) {
       h('div', { class: 'fw-semibold mb-1' }, 'Carga do mês pelo contrato'),
       h('div', {}, `${r.dias_mes} dias, ${r.semanas} semanas no calendário. Pela escala: ${hm(r.contrato_min)} h`,
         r.feriados.n ? ` − feriados ${r.feriados.n} (${hm(r.feriados.min)})` : '', r.ferias.n ? ` − férias ${r.ferias.n} (${hm(r.ferias.min)})` : '',
-        r.emendas.n ? ` − emendas ${r.emendas.n} (${hm(r.emendas.min)})` : '', ` = ${hm(r.a_trabalhar_min)} h a trabalhar.`),
-      r.emendas.n ? h('div', { class: 'text-warning-emphasis' }, icone('exclamation-triangle'), ` Emendas de feriado: ${hm(r.emendas.min)} h ficam devendo e entram como débito no saldo (compensar no mês ou nos próximos).`) : null,
+        r.emendas.n ? ` − emendas, recessos e dispensas ${r.emendas.n} (${hm(r.emendas.min)})` : '', ` = ${hm(r.a_trabalhar_min)} h a trabalhar.`),
+      r.emendas.n ? h('div', { class: 'text-warning-emphasis' }, icone('exclamation-triangle'), ` Emendas, recessos e dispensas: ${hm(r.emendas.min)} h ficam devendo e entram como débito no saldo (compensar no mês ou nos próximos).`) : null,
       r.trocas ? h('div', {}, `Trocas de horário: ${r.trocas} dia(s), líquido ${hmSinal(r.troca_liquida_min)}${r.troca_liquida_min ? ' (não se anulou: confira o outro dia da troca)' : ' (se anulam)'}.`) : null),
     h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle table-hover' },
       h('thead', {}, h('tr', {}, ['Dia', 'Previsto', 'Marcações', 'Tipo', 'Saldo', 'Acumulado', 'Motivo / avisos'].map((t, i) => h('th', { class: i === 1 || i === 4 || i === 5 ? 'text-end' : '' }, t)))),
@@ -190,7 +202,7 @@ async function telaMes(f, ym) {
 function editarDia(f, x, d) {
   const fid = f.pessoa.id, l = x.linha && !x.linha.virtual ? x.linha : null;
   const tipoInicial = l?.tipo || (x.evento && !l ? x.evento.tipo : 'Trabalho');
-  const sel = h('select', { class: 'form-select', name: 'tipo' }, ['Trabalho', 'Hora extra acordada', 'Necessidade da unidade', 'Troca de horário', 'Compensação autorizada', 'Falta', 'Falta justificada', 'Atestado médico', 'Ocorrência natural', 'Férias', 'Feriado', 'Emenda de feriado', 'Outro']
+  const sel = h('select', { class: 'form-select', name: 'tipo' }, ['Trabalho', 'Hora extra acordada', 'Necessidade da unidade', 'Troca de horário', 'Compensação autorizada', 'Falta', 'Falta justificada', 'Atestado médico', 'Ocorrência natural', 'Férias', 'Feriado', 'Dia Abonado', 'Recesso', 'Dispensa da unidade', 'Emenda de feriado', 'Outro']
     .map((t) => h('option', { value: t, selected: t === tipoInicial }, t)));
   const hora = (n, rot) => h('label', { class: 'form-label d-block w-100' }, rot, h('input', { class: 'form-control', type: 'time', name: n, value: l?.[n] || '' }));
   const campo = (n, rot, v = '', extra = {}) => h('label', { class: 'form-label d-block w-100' }, rot, h('input', { class: 'form-control', name: n, value: v, ...extra }));
@@ -219,7 +231,7 @@ function editarDia(f, x, d) {
         c.situacao.aviso === 'perto-limite' ? h('div', { class: 'text-info-emphasis' }, `Crédito perto do limite de ${d.regras.credito} min por dia sem justificar.`) : null);
     } catch (e) { previa.textContent = e.message; }
   };
-  const blocoSemTrabalho = ['Falta', 'Falta justificada', 'Atestado médico', 'Ocorrência natural', 'Férias', 'Feriado', 'Emenda de feriado', 'Compensação autorizada'];
+  const blocoSemTrabalho = ['Falta', 'Falta justificada', 'Atestado médico', 'Ocorrência natural', 'Férias', 'Feriado', 'Dia Abonado', 'Recesso', 'Dispensa da unidade', 'Emenda de feriado', 'Compensação autorizada'];
   const atualizarCampos = () => {
     const sem = blocoSemTrabalho.includes(sel.value);
     form.querySelectorAll('.marcas').forEach((e) => e.classList.toggle('d-none', sem));
@@ -247,7 +259,7 @@ function editarDia(f, x, d) {
 
 function ocorrenciaPeriodo(f, ym) {
   const fid = f.pessoa.id;
-  const tipo = h('select', { class: 'form-select' }, ['Atestado médico', 'Falta justificada', 'Falta', 'Ocorrência natural', 'Férias', 'Feriado', 'Emenda de feriado'].map((t) => h('option', {}, t)));
+  const tipo = h('select', { class: 'form-select' }, ['Atestado médico', 'Falta justificada', 'Falta', 'Ocorrência natural', 'Férias', 'Feriado', 'Dia Abonado', 'Recesso', 'Dispensa da unidade', 'Emenda de feriado'].map((t) => h('option', {}, t)));
   const de = h('input', { class: 'form-control', type: 'date', required: true, value: `${ym}-01` });
   const ate = h('input', { class: 'form-control', type: 'date', required: true, value: `${ym}-01` });
   const abon = h('select', { class: 'form-select' }, [['', 'Padrão do tipo'], ['1', 'Sim (não gera débito)'], ['0', 'Não (compensar depois)']].map(([v, t]) => h('option', { value: v }, t)));

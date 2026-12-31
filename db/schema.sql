@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS feriados (
   tipo VARCHAR(60) NOT NULL,
   descricao VARCHAR(160) NOT NULL,
   periodos SET('Manhã','Tarde','Noite','Sábado') NOT NULL,
+  aplica_a VARCHAR(10) NOT NULL DEFAULT 'Todas',
   INDEX (data),
   FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT
 );

@@ -57,6 +57,7 @@ async function main() {
   await coluna('alunos', 'condicoes', 'VARCHAR(500) NULL');
   await coluna('preferencias', 'alerta_email', 'TINYINT(1) NOT NULL DEFAULT 0');
   await q("ALTER TABLE atividades_externas MODIFY computa VARCHAR(20) NOT NULL DEFAULT 'Conteúdo'");
+  await coluna('feriados', 'aplica_a', "VARCHAR(10) NOT NULL DEFAULT 'Todas'");
   await coluna('turmas', 'id_ss', 'VARCHAR(30)'); await coluna('turmas', 'qtd_alunos_inicio', 'INT');
   await coluna('salas', 'externo_local', 'VARCHAR(120)'); await coluna('salas', 'externo_contato', 'VARCHAR(120)'); await coluna('salas', 'externo_endereco', 'VARCHAR(200)');
   if (!await um("SELECT 1 x FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='feriados' AND column_name='turma_id'")) {
@@ -135,6 +136,17 @@ async function main() {
     const g = await um("SELECT id FROM grupos WHERE nome='Docente'");
     if (g) await q('INSERT IGNORE INTO grupo_permissoes VALUES ?', [[[g.id, 'bancohoras', 1]]]);
     await q("INSERT INTO migracoes (nome) VALUES ('perm-bancohoras-docente-2.10.1')");
+  }
+  // v2.10.2: novos tipos de dia sem aula (Dia Abonado e Dispensa da unidade) nas listas já personalizadas
+  if (!await um("SELECT nome FROM migracoes WHERE nome='tipos-feriado-2.10.2'")) {
+    if (await um("SELECT id FROM listas_opcoes WHERE chave='tipo_feriado' LIMIT 1")) {
+      for (const v of ['Dia Abonado', 'Dispensa da unidade']) {
+        if (!await um("SELECT id FROM listas_opcoes WHERE chave='tipo_feriado' AND valor=? AND unidade_id IS NULL", [v])) {
+          await q("INSERT INTO listas_opcoes (chave, valor, ordem, unidade_id) VALUES ('tipo_feriado', ?, 90, NULL)", [v]);
+        }
+      }
+    }
+    await q("INSERT INTO migracoes (nome) VALUES ('tipos-feriado-2.10.2')");
   }
   if (!await um('SELECT id FROM documentos LIMIT 1')) {
     await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES ?', [DOCS]);
@@ -258,7 +270,9 @@ async function main() {
     ['Equipe', 'Banco de Horas: saldos do RH, cartas e compensações', 'Saldos do RH: registre o saldo oficial da Intranet com o mês de fechamento. A coluna Diferença compara a variação do RH com o que foi lançado no mês e mostra o que não confere. Cartas: gera a carta de crédito (dias com mais de 30 min a mais), de débito (mais de 15 min a menos) ou de compensação, no modelo do RH, com os dias marcados para você assinar e entregar. Compensações: o docente com saldo positivo pede folga, o docente com saldo negativo pode pedir horas a mais. O sistema mostra as aulas do docente naquele dia: autorize só depois de remanejar as aulas. Ao autorizar uma folga ela é lançada no dia e desconta do saldo. Alertas (só da coordenação): saldo negativo ou positivo acima do limite, dias sem justificativa, pedido de compensação e compensação autorizada com aulas no mesmo dia.']
   );
   NOVOS_DOCS.push(
-    ['Equipe', 'Banco de Horas: quem vê e quem lança', 'Cada docente acessa só o próprio banco de horas (menu Pessoas > Banco de Horas) e faz tudo nele: cadastra a escala do RH, registra o saldo oficial, lança os dias, importa a Justificativa de Ponto, gera as cartas e pede compensações. A coordenação e a administração veem todos os docentes, conferem e corrigem o que for preciso. No fim do mês a coordenação clica em "Marcar como conferido" na aba Mês; se o docente alterar algum dia depois, a conferência é reaberta e o painel volta a mostrar "a conferir". A decisão dos pedidos de compensação (autorizar, recusar) e os alertas do banco de horas são só da coordenação. Para mudar quem acessa, use Grupos e Permissões, módulo Banco de Horas: nível 1 = só o próprio banco de horas, nível 3 = todos.']
+    ['Equipe', 'Banco de Horas: quem vê e quem lança', 'Cada docente acessa só o próprio banco de horas (menu Pessoas > Banco de Horas) e faz tudo nele: cadastra a escala do RH, registra o saldo oficial, lança os dias, importa a Justificativa de Ponto, gera as cartas e pede compensações. A coordenação e a administração veem todos os docentes, conferem e corrigem o que for preciso. No fim do mês a coordenação clica em "Marcar como conferido" na aba Mês; se o docente alterar algum dia depois, a conferência é reaberta e o painel volta a mostrar "a conferir". A decisão dos pedidos de compensação (autorizar, recusar) e os alertas do banco de horas são só da coordenação. Para mudar quem acessa, use Grupos e Permissões, módulo Banco de Horas: nível 1 = só o próprio banco de horas, nível 3 = todos.'],
+    ['Equipe', 'Banco de Horas: feriados, recesso, dia abonado e dispensa', 'Para o docente valem só estes dias da unidade: Feriado e Dia Abonado (abonados: não geram débito; o Dia Abonado é dado pelo Gerente Geral a todos), e Recesso, Emenda e Dispensa da unidade (sem aula, mas as horas ficam a pagar: viram débito a compensar). Ponto facultativo, como o Carnaval, cadastre como Recesso. Quarta-feira de Cinzas: cadastre Recesso só no período Manhã (vai até as 14h): o sistema desconta só a parte da sua escala até as 14h. Férias dos cursos, Sem Aula e Reunião valem só para as turmas e não mexem no seu banco; suas férias vêm do pedido de férias aprovado. Falta de energia ou outra dispensa: lance o dia como Dispensa da unidade e justifique; compense depois. Em Feriados, o campo "Vale para os cursos" marca um evento só para turmas técnicas ou só para cursos livres (não muda o banco de horas).'],
+    ['Equipe', 'Banco de Horas: escolher mês e ano', 'Na aba Mês escolha o mês e o ano nas caixas de seleção (as setas andam mês a mês e "Mês atual" volta para hoje). Na aba Cartas escolha o mês antes de gerar a carta. Assim você analisa relatórios e justificativas de qualquer período.']
   );
   NOVOS_DOCS.push(
     ['Aulas', 'Lançar e remanejar aulas', 'Em Aulas e Agenda escolha a turma. Use Lançar para criar as aulas por período (conteúdos na ordem, dias da semana, docente e sala) e confira a pré-visualização. Para mover uma aula, arraste no calendário ou use "Mover para". Para cancelar, informe o motivo e, se quiser, reponha a aula: as seguintes são remanejadas. Remanejar desloca várias aulas de uma vez e Ajustar ao calendário corrige aulas que caíram em feriado lançado depois. Tudo fica no histórico da aula.'],

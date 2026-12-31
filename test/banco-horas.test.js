@@ -95,3 +95,21 @@ test('importar justificativa: linhas do PDF viram dias com marcações e saldo d
   assert.strictEqual(r[4].tipo, 'Necessidade da unidade');
   assert.strictEqual(r[5].revisar, 1);
 });
+
+test('evento parcial: só a parte da escala que cai nos períodos bloqueados', () => {
+  assert.strictEqual(B.previstoNoEvento(CHEIO, 'Manhã,Tarde,Noite'), 476);
+  assert.strictEqual(B.previstoNoEvento(CHEIO, 'Manhã'), 30);        // 13:30-14:00 (Quarta-feira de Cinzas, até as 14h)
+  assert.strictEqual(B.previstoNoEvento(CHEIO, 'Noite'), 236);
+  assert.strictEqual(B.previstoNoEvento(NOITE, 'Manhã'), 0);
+  assert.strictEqual(B.previstoNoEvento(NOITE, 'Sábado'), 236);
+  assert.strictEqual(B.TIPOS.find((x) => x.nome === 'Dia Abonado').abona, 1);
+  assert.strictEqual(B.TIPOS.find((x) => x.nome === 'Recesso').abona, 0);
+  assert.ok(B.SEM_TRABALHO.has('Dispensa da unidade'));
+});
+
+test('evento Técnica/Livre: vale só para o tipo de curso indicado', () => {
+  const { aplicaA } = require('../src/lib/dias-sem-aula');
+  assert.ok(aplicaA({ aplica_a: 'Todas' }, 1) && aplicaA({ aplica_a: 'Todas' }, 0) && aplicaA({}, 1));
+  assert.ok(aplicaA({ aplica_a: 'Livre' }, 1) && !aplicaA({ aplica_a: 'Livre' }, 0));
+  assert.ok(aplicaA({ aplica_a: 'Técnica' }, 0) && !aplicaA({ aplica_a: 'Técnica' }, 1));
+});

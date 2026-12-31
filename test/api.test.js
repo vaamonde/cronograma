@@ -2226,6 +2226,29 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await coord('PUT', `/api/banco-horas/${coordId}/config`, { ativo: false })).s, 200);
       assert.ok(!(await coord('GET', '/api/banco-horas')).d.docentes.some((x) => x.id === coordId));
     });
+    await t.test('Etapa25: dias sem aula no banco de horas (Dia Abonado, Recesso, Cinzas parcial, férias dos cursos, Técnica/Livre)', async () => {
+      const dia = (n) => `2036-03-${String(n).padStart(2, '0')}`; // 3 = segunda
+      const tudo = ['Manhã', 'Tarde', 'Noite'];
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: dia(3), tipo: 'Recesso', descricao: 'Ponto facultativo', periodos: tudo })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: dia(4), tipo: 'Dia Abonado', descricao: 'Dado pelo Gerente Geral', periodos: tudo })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: dia(5), tipo: 'Recesso', descricao: 'Quarta de Cinzas até as 14h', periodos: ['Manhã'] })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: dia(6), tipo: 'Feriado', descricao: 'Só cursos livres', periodos: tudo, aplica_a: 'Livre' })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: dia(7), tipo: 'Férias', descricao: 'Férias dos cursos', periodos: tudo })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: dia(10), tipo: 'Feriado', descricao: 'x', periodos: tudo, aplica_a: 'Qualquer' })).s, 400);
+      const m = (await coord('GET', `/api/banco-horas/${docenteId}/mes/2036-03`)).d;
+      const por = (n) => m.dias.find((x) => x.data === dia(n));
+      // escala do teste: segunda 7h56 (13:30-17:30 + 18:30-22:26), terça 3h56, quarta 7h56
+      assert.strictEqual(por(3).linha.saldo_min, -476); assert.strictEqual(por(3).linha.abonado, 0);   // Recesso: horas a pagar
+      assert.strictEqual(por(4).linha.saldo_min, 0); assert.strictEqual(por(4).linha.abonado, 1);      // Dia Abonado: sem débito
+      assert.strictEqual(por(5).linha.saldo_min, -30);                                                  // Cinzas: só a parte da escala até as 14h
+      assert.ok(!por(6).evento && !por(6).linha);                                                       // evento só de curso livre não vale para o docente
+      assert.ok(!por(7).evento && !por(7).linha);                                                       // férias dos cursos não são férias do docente
+      // dispensa da unidade é um tipo de lançamento: não abona e pede justificativa
+      const dp = await coord('PUT', `/api/banco-horas/${docenteId}/dia/${dia(12)}`, { tipo: 'Dispensa da unidade', motivo: 'Falta de energia' });
+      assert.strictEqual(dp.s, 200); assert.strictEqual(dp.d.abonado, 0); assert.ok(dp.d.saldo_min < 0);
+      const dab = await coord('PUT', `/api/banco-horas/${docenteId}/dia/${dia(11)}`, { tipo: 'Dia Abonado', motivo: 'Gerente Geral' });
+      assert.strictEqual(dab.d.abonado, 1); assert.strictEqual(dab.d.saldo_min, 0);
+    });
   } finally {
     srv.close();
     await pool.end();

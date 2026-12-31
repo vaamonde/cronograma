@@ -4,6 +4,7 @@ const { q, um, transacao } = require('../db');
 const { exigir, auditar } = require('../auth');
 const { Erro, validar, dataValida } = require('../lib/validacao');
 const { diasPara } = require('../lib/carga');
+const { aplicaA } = require('../lib/dias-sem-aula');
 const { distribuicaoDaTurma } = require('../lib/plano-turma');
 const { horasGravar, distribuirUc } = require('../lib/distribuicao');
 const { previsaoTermino } = require('../lib/calendario');
@@ -55,7 +56,7 @@ async function diasPrevistos(turmas) {
     return [t.id, total];
   }));
 }
-const SELECT_TURMA = `SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome, c.ch_total, c.ch_presencial,
+const SELECT_TURMA = `SELECT t.*, c.livre, c.acronimo curso_acronimo, c.nome curso_nome, c.ch_total, c.ch_presencial,
     (SELECT COUNT(*) FROM plano_aulas WHERE turma_id=t.id) aulas_cadastradas,
     (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao='Ativo') alunos_ativos,
     (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao<>'Fila de espera') alunos_cadastrados
@@ -63,11 +64,11 @@ const SELECT_TURMA = `SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome, 
 async function enriquecer(turmas, unidadeId) {
   const dias = await diasPrevistos(turmas);
   const inicios = turmas.map((t) => t.data_inicio).filter(Boolean).sort();
-  const feriados = inicios.length ? await q('SELECT data, periodos, turma_id FROM feriados WHERE data>=? AND (unidade_id IS NULL OR unidade_id=?)', [inicios[0], unidadeId]) : [];
+  const feriados = inicios.length ? await q('SELECT data, periodos, turma_id, aplica_a FROM feriados WHERE data>=? AND (unidade_id IS NULL OR unidade_id=?)', [inicios[0], unidadeId]) : [];
   for (const t of turmas) {
     t.dias_previstos = dias.get(t.id) || 0;
     const p = previsaoTermino({ inicio: t.data_inicio, diasSemana: t.dias_semana, periodo: t.periodo, totalDias: t.dias_previstos,
-      feriados: feriados.filter((f) => f.turma_id === null || f.turma_id === t.id) });
+      feriados: feriados.filter((f) => (f.turma_id === null || f.turma_id === t.id) && aplicaA(f, t.livre)) });
     t.termino_previsto = p?.termino || null;
     t.dias_bloqueados = p?.dias_bloqueados ?? null;
   }

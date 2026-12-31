@@ -234,8 +234,8 @@ router.get('/banco-horas/:fid/mes/:ym', async (req, res) => {
     const ev = cal.get(d);
     const row = rows.get(d) || virt.get(d) || null;
     if (!rows.has(d) && ev && previstoEscala) {
-      const k = ev.tipo === 'Feriado' ? 'feriados' : ev.tipo === 'Férias' ? 'ferias' : 'emendas';
-      res_[k].n++; res_[k].min += previstoEscala;
+      const k = ['Feriado', 'Dia Abonado'].includes(ev.tipo) ? 'feriados' : ev.tipo === 'Férias' ? 'ferias' : 'emendas';
+      res_[k].n++; res_[k].min += virt.get(d)?.previsto_min ?? previstoEscala;
     }
     const item = { data: d, dow, previsto_escala_min: previstoEscala, evento: ev || null, linha: row, saldo_min: row ? row.saldo_min : 0, tem: Boolean(row) };
     if (row && !row.virtual) {
@@ -297,7 +297,7 @@ router.put('/banco-horas/:fid/dia/:data', async (req, res) => {
   const c = await salvarDia(req, f, req.params.data, dadosDia(req.body));
   await reabrir(req, f, req.params.data);
   await auditar(req, 'alterar', 'bh_dias', f.id);
-  res.json({ ok: true, saldo_min: c.saldo, previsto_min: c.previsto, trabalhado_min: c.trabalhado, ajustadas: c.ajustadas });
+  res.json({ ok: true, saldo_min: c.saldo, previsto_min: c.previsto, trabalhado_min: c.trabalhado, abonado: c.abonado ? 1 : 0, ajustadas: c.ajustadas });
 });
 router.delete('/banco-horas/:fid/dia/:data', async (req, res) => {
   const f = await pessoa(req);
@@ -331,7 +331,7 @@ router.post('/banco-horas/:fid/periodo', async (req, res) => {
   if (!dataValida(de) || !dataValida(ate) || ate < de) throw new Erro('Informe o período (data inicial e final).');
   if (Date.parse(ate) - Date.parse(de) > 120 * 86400000) throw new Erro('O período passa de 120 dias.');
   const tipo = String(req.body?.tipo || '');
-  if (!B.SEM_TRABALHO.has(tipo) || tipo === 'Compensação autorizada') throw new Erro('Escolha uma ocorrência: atestado, falta, ocorrência natural, férias, feriado ou emenda.');
+  if (!B.SEM_TRABALHO.has(tipo) || tipo === 'Compensação autorizada') throw new Erro('Escolha uma ocorrência: atestado, falta, ocorrência natural, férias, feriado, dia abonado, recesso, dispensa ou emenda.');
   const escala = await D.escalaDe(f.id);
   const existentes = new Set((await q('SELECT data FROM bh_dias WHERE funcionario_id=? AND data BETWEEN ? AND ?', [f.id, de, ate])).map((x) => String(x.data).slice(0, 10)));
   const motivo = String(req.body?.motivo ?? '').trim().slice(0, 255) || null;

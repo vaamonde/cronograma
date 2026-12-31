@@ -472,6 +472,14 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.2 - Dias sem aula no Banco de Horas e escolha de mês
+
+- **Dia Abonado** (novo tipo de evento: dado pelo Gerente Geral, sem aula e sem horas a pagar) e **Dispensa da unidade** (falta de energia etc.: sem aula, horas a compensar). Ambos bloqueiam as aulas como Feriado/Emenda/Recesso. Bancos já populados recebem os tipos na lista por migração (`tipos-feriado-2.10.2`).
+- **Banco de Horas do docente** passa a considerar só Feriado e Dia Abonado (abonados) e Recesso, Emenda e Dispensa (débito a compensar). O **Recesso é pago**: vira débito. **Ponto facultativo/Carnaval**: cadastre como Recesso. **Quarta-feira de Cinzas**: Recesso só na Manhã (até as 14h) desconta só a parte da escala até as 14h. **Férias dos cursos** deixam de aparecer como férias do docente (valem só as férias aprovadas dele).
+- **Vale para os cursos** em Feriados (`feriados.aplica_a`: Todas, Técnica ou Livre): o evento afeta o calendário só das turmas técnicas ou só dos cursos livres; não muda o banco de horas.
+- **Mês e ano** em caixas de seleção na aba Mês do Banco de Horas, mais o botão "Mês atual".
+- Regras em `src/lib/dias-sem-aula.js`; 2 manuais novos no sistema.
+
 ## Versão 2.10.1 - Permissões do Banco de Horas
 
 - O **docente acessa só o próprio banco de horas** e faz tudo nele (escala do RH, saldos, lançamentos, importação, cartas e pedidos de compensação); **Coordenação e Administração** veem todos, conferem e corrigem. Permissão `bancohoras`: nível 1 = só o próprio, nível 3 = todos (grupo Docente recebe o nível 1 na atualização).

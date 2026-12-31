@@ -6,6 +6,7 @@ const { exigir, pode } = require('../auth');
 const { Erro, dataValida } = require('../lib/validacao');
 const { calcularUc } = require('../lib/carga');
 const L = require('../lib/aulas');
+const { aplicaA } = require('../lib/dias-sem-aula');
 const { diasUc, contar, preverUcs, SAIDAS } = require('../lib/previsao');
 const { carregarTurma, turmaDe, conflitos } = require('./aulas');
 
@@ -21,8 +22,10 @@ async function cursoDe(id, unidadeId) {
   return c;
 }
 async function bloqueiosDe(unidadeId, de, ate, turmaId = null) {
-  return q('SELECT data, periodos, tipo, descricao FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND (turma_id IS NULL OR turma_id=?) ORDER BY data',
+  const r = await q('SELECT data, periodos, tipo, descricao, aplica_a FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND (turma_id IS NULL OR turma_id=?) ORDER BY data',
     [de, ate, unidadeId, turmaId || 0]);
+  const livre = turmaId ? (await um('SELECT c.livre FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.id=?', [turmaId]))?.livre : 0;
+  return r.filter((f) => aplicaA(f, livre));
 }
 
 // Listas para os filtros (quem vê relatórios não precisa de acesso aos cadastros)

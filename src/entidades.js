@@ -45,7 +45,8 @@ module.exports = {
       c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 8, dinamica: 'tipo_feriado', opcoes: [] }),
       c('descricao', 'Descrição', 'texto', { obrig: true, lista: true }),
       c('periodos', 'Períodos sem aula', 'set', { obrig: true, lista: true, opcoes: PERIODOS, inicial: PERIODOS.join(',') }),
-      c('turma_id', 'Sem aula somente para a turma', 'enum', { fonte: 'turmas', opcoes: [], lista: true, dica: 'Em branco: vale para todas as turmas da unidade.' }),
+      c('aplica_a', 'Vale para os cursos', 'enum', { obrig: true, opcoes: ['Todas', 'Técnica', 'Livre'], inicial: 'Todas', col: 6, dica: 'Todas, só turmas técnicas ou só cursos livres (livres podem começar antes do fim das férias). Não muda o banco de horas dos docentes.' }),
+      c('turma_id', 'Sem aula somente para a turma', 'enum', { fonte: 'turmas', opcoes: [], lista: true, col: 6, dica: 'Em branco: vale para todas as turmas da unidade.' }),
     ],
   },
   salas: {

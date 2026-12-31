@@ -38,19 +38,22 @@ async function escalaSugerida(fid, saidaNoite) {
   return m;
 }
 
-/** Feriados/emendas/recessos da unidade e férias aprovadas: mapa data -> { tipo, descricao } */
+/** Dias sem aula da unidade e férias aprovadas do docente: mapa data -> { tipo, descricao, periodos }.
+ *  Docente só considera Feriado, Dia Abonado, Recesso, Emenda e Dispensa da unidade; "Férias dos cursos", "Sem Aula" e "Reunião"
+ *  valem só para as turmas. Eventos restritos a turma técnica/livre não entram (valem só para o calendário das turmas). */
 async function calendario(un, fid, de, ate) {
   const mapa = new Map();
-  const ev = await q(`SELECT data, tipo, descricao FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL
-    AND tipo IN ('Feriado','Emenda','Recesso','Férias') ORDER BY FIELD(tipo,'Feriado','Recesso','Férias','Emenda')`, [de, ate, un]);
-  const TIPO = { Emenda: 'Emenda de feriado', 'Férias': 'Férias', Feriado: 'Feriado', Recesso: 'Feriado' };
-  for (const e of ev) if (!mapa.has(e.data)) mapa.set(e.data, { tipo: TIPO[e.tipo], descricao: e.descricao });
+  const ev = await q(`SELECT data, tipo, descricao, periodos FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND aplica_a='Todas'
+    AND tipo IN ('Feriado','Dia Abonado','Recesso','Dispensa da unidade','Emenda') ORDER BY FIELD(tipo,'Feriado','Dia Abonado','Recesso','Dispensa da unidade','Emenda')`, [de, ate, un]);
+  const TIPO = { Emenda: 'Emenda de feriado', Feriado: 'Feriado', 'Dia Abonado': 'Dia Abonado', Recesso: 'Recesso', 'Dispensa da unidade': 'Dispensa da unidade' };
+  for (const e of ev) if (!mapa.has(e.data)) mapa.set(e.data, { tipo: TIPO[e.tipo], descricao: e.descricao, periodos: e.periodos });
   const fe = await q("SELECT inicio, fim FROM ferias WHERE funcionario_id=? AND situacao='Aprovada' AND fim>=? AND inicio<=?", [fid, de, ate]);
   for (const f of fe) for (let d = f.inicio > de ? f.inicio : de; d <= (f.fim < ate ? f.fim : ate); d = somaDias(d, 1)) mapa.set(d, { tipo: 'Férias', descricao: 'Férias aprovadas' });
   return mapa;
 }
 
-/** Dias sem lançamento que mesmo assim mexem no banco ou merecem registro: feriado e férias (abonados) e emenda (débito). */
+/** Dias sem lançamento que mesmo assim mexem no banco: feriado, dia abonado e férias (abonados); recesso, emenda e dispensa (débito a compensar,
+ *  só da parte da escala que cai nos períodos do evento). */
 function virtuais(escala, cal, de, ate, existentes) {
   const out = [];
   for (let d = de; d <= ate; d = somaDias(d, 1)) {
@@ -58,9 +61,9 @@ function virtuais(escala, cal, de, ate, existentes) {
     const ev = cal.get(d);
     if (!ev) continue;
     const dow = diaSemana(d);
-    const previsto = B.previstoDaEscala(escala[dow]);
+    const previsto = ev.tipo === 'Férias' ? B.previstoDaEscala(escala[dow]) : B.previstoNoEvento(escala[dow], ev.periodos);
     if (!previsto) continue;
-    const abona = ev.tipo !== 'Emenda de feriado';
+    const abona = ['Feriado', 'Dia Abonado', 'Férias'].includes(ev.tipo);
     out.push({ data: d, tipo: ev.tipo, virtual: true, abonado: abona ? 1 : 0, previsto_min: previsto, trabalhado_min: 0, saldo_min: abona ? 0 : -previsto, motivo: ev.descricao });
   }
   return out;

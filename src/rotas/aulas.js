@@ -8,6 +8,7 @@ const { diasPara } = require('../lib/carga');
 const { distribuicaoDaTurma } = require('../lib/plano-turma');
 const { horasGravar } = require('../lib/distribuicao');
 const L = require('../lib/aulas');
+const { aplicaA } = require('../lib/dias-sem-aula');
 const EXT = require('./atividade-externa');
 const E = require('../entidades');
 const ESC = require('../lib/escala');
@@ -19,7 +20,7 @@ const fk = (v) => (Number(v) > 0 ? Number(v) : null);
 const hoje = () => new Date().toISOString().slice(0, 10);
 
 async function turmaDe(id, u, run = q) {
-  const t = (await run('SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.id=? AND t.unidade_id=?', [Number(id) || 0, u.unidade_id]))[0];
+  const t = (await run('SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome, c.livre curso_livre FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.id=? AND t.unidade_id=?', [Number(id) || 0, u.unidade_id]))[0];
   if (!t) throw new Erro('Turma não encontrada.', 404);
   return t;
 }
@@ -29,8 +30,9 @@ async function aulaDe(id, u, run = q) {
   return a;
 }
 async function bloqueios(turma, de, ate, run = q) {
-  const r = await run('SELECT data, periodos, tipo, descricao FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND (turma_id IS NULL OR turma_id=?)', [de, ate, turma.unidade_id, turma.id]);
-  return L.indiceBloqueios(r);
+  const r = await run('SELECT data, periodos, tipo, descricao, aplica_a FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND (turma_id IS NULL OR turma_id=?)', [de, ate, turma.unidade_id, turma.id]);
+  const livre = turma.curso_livre ?? (await run('SELECT livre FROM cursos WHERE id=?', [turma.curso_id]))[0]?.livre;
+  return L.indiceBloqueios(r.filter((f) => aplicaA(f, livre)));
 }
 async function validarVinculos(d, turma, u, run = q) {
   if (d.conteudo_id) {
@@ -68,9 +70,9 @@ async function conflitos(unidadeId, alvos, run = q) {
   // docentes que acompanham atividades externas contam como ocupados no dia e período
   const aulaIds = [...new Set([...ativos.map((a) => a.id).filter(Boolean), ...outras.map((o) => o.id)])];
   const acomp = aulaIds.length ? await run('SELECT x.aula_id, x.funcionario_id, f.nome FROM aula_acompanhantes x JOIN funcionarios f ON f.id=x.funcionario_id WHERE x.aula_id IN (?)', [aulaIds]) : [];
-  const turmas = await run('SELECT id, codigo, dias_semana, data_inicio, periodo, unidade_id, horas_dia FROM turmas WHERE id IN (?)', [turmaIds]);
+  const turmas = await run('SELECT id, codigo, dias_semana, data_inicio, periodo, unidade_id, horas_dia, (SELECT livre FROM cursos WHERE id=turmas.curso_id) livre FROM turmas WHERE id IN (?)', [turmaIds]);
   const ativosPorTurma = new Map((await run(`SELECT turma_id, COUNT(*) n FROM alunos WHERE turma_id IN (?) AND situacao='Ativo' GROUP BY turma_id`, [turmaIds])).map((x) => [x.turma_id, Number(x.n)]));
-  const feriados = await run('SELECT data, periodos, tipo, descricao, turma_id FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?)', [datas[0], datas[datas.length - 1], unidadeId]);
+  const feriados = await run('SELECT data, periodos, tipo, descricao, turma_id, aplica_a FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?)', [datas[0], datas[datas.length - 1], unidadeId]);
   const nomeUc = (o) => `${o.curso}-${o.uc_numero ?? '?'}${o.conteudo ? ` ${o.conteudo}` : ''}`;
   for (const a of ativos) {
     const lista = resultado.get(a.id ?? a._tmp);
@@ -100,7 +102,7 @@ async function conflitos(unidadeId, alvos, run = q) {
     }
     const dia = L.dow(a.data);
     if (t) {
-      const bl = feriados.filter((f) => (f.turma_id === null || f.turma_id === t.id) && f.data === a.data && String(f.periodos).split(',').includes(dia === 6 ? 'Sábado' : a.periodo));
+      const bl = feriados.filter((f) => (f.turma_id === null || f.turma_id === t.id) && aplicaA(f, t.livre) && f.data === a.data && String(f.periodos).split(',').includes(dia === 6 ? 'Sábado' : a.periodo));
       if (bl.length) add(a.excecao_calendario ? 'info' : 'warning', 'calendario', `${a.excecao_calendario ? 'Mantida em dia sem aula' : 'Dia sem aula'}: ${bl[0].descricao} (${bl[0].tipo}).`);
       if (a.tipo === 'Aula' && !t.dias_semana.split(',').includes(L.NOMES[dia])) add('warning', 'calendario', `${L.NOMES[dia]} não é dia de aula da turma.`);
       if (a.tipo === 'Aula' && t.data_inicio && a.data < t.data_inicio) add('info', 'calendario', 'Data anterior ao início do curso.');
@@ -242,8 +244,8 @@ router.get('/turmas/:id/aulas', async (req, res) => {
   const d = await carregarTurma(turma, req.u);
   const datas = d.aulas.map((a) => a.data).sort();
   const de = datas[0] || turma.data_inicio || hoje(), ate = datas.pop() || de;
-  const fer = await q('SELECT data, periodos, tipo, descricao, turma_id FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND (turma_id IS NULL OR turma_id=?) ORDER BY data',
-    [L.somar(de, -31), L.somar(ate, 400), req.u.unidade_id, turma.id]);
+  const fer = (await q('SELECT data, periodos, tipo, descricao, turma_id, aplica_a FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND (turma_id IS NULL OR turma_id=?) ORDER BY data',
+    [L.somar(de, -31), L.somar(ate, 400), req.u.unidade_id, turma.id])).filter((f) => aplicaA(f, turma.curso_livre));
   res.json({ turma, ucs: d.ctx.ucs, conteudos: d.ctx.conteudos, docentes: d.docentes, salas: d.salas, aulas: d.aulas, resumo: d.resumo, bloqueios: fer,
     listas: { tipo: await itens('tipo_aula', req.u.unidade_id), status: await itens('status_aula', req.u.unidade_id), motivo: await itens('motivo_aula', req.u.unidade_id) } });
 });

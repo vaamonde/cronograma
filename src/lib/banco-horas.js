@@ -20,12 +20,15 @@ const TIPOS = [
   { nome: 'Ocorrência natural', abona: 0, ajuda: 'Chuva, enchente, greve, falta de transporte: anote o dia e compense depois.' },
   { nome: 'Férias', abona: 1, ajuda: 'Dia de férias: não gera débito.' },
   { nome: 'Feriado', abona: 1, ajuda: 'Feriado: não gera débito.' },
+  { nome: 'Dia Abonado', abona: 1, ajuda: 'Dia dado pelo Gerente Geral a todos: sem aula e sem horas a pagar.' },
+  { nome: 'Recesso', abona: 0, ajuda: 'Recesso ou ponto facultativo (ex.: Carnaval): sem aula, mas as horas ficam a pagar (débito a compensar).' },
+  { nome: 'Dispensa da unidade', abona: 0, ajuda: 'Unidade dispensou o docente (ex.: falta de energia): sem aula, horas a compensar depois, com justificativa.' },
   { nome: 'Emenda de feriado', abona: 0, ajuda: 'Dia emendado: a carga do dia fica devendo e deve ser compensada.' },
   { nome: 'Outro', abona: 0, ajuda: 'Qualquer outra situação (explique no motivo).' },
 ];
 const NOMES_TIPOS = TIPOS.map((t) => t.nome);
 // Tipos em que o docente não trabalhou: as marcações são ignoradas
-const SEM_TRABALHO = new Set(['Falta', 'Falta justificada', 'Atestado médico', 'Ocorrência natural', 'Férias', 'Feriado', 'Emenda de feriado', 'Compensação autorizada']);
+const SEM_TRABALHO = new Set(['Falta', 'Falta justificada', 'Atestado médico', 'Ocorrência natural', 'Férias', 'Feriado', 'Dia Abonado', 'Recesso', 'Dispensa da unidade', 'Emenda de feriado', 'Compensação autorizada']);
 
 const minutos = (t) => {
   const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(t ?? '').trim());
@@ -55,6 +58,20 @@ function previstoDaEscala(e) {
   let t = 0;
   if (a !== null && b !== null && b > a) t += b - a;
   if (c !== null && d !== null && d > c) t += d - c;
+  return t;
+}
+
+// Janelas de cada período no dia, em minutos (a manhã vai até 14h: Quarta-feira de Cinzas)
+const JANELAS = { Manhã: [0, 840], Tarde: [840, 1080], Noite: [1080, 1440] };
+
+/** Quanto da escala do dia cai nos períodos do evento (periodos: 'Manhã,Tarde' ...). Dia todo ou Sábado: previsto inteiro. */
+function previstoNoEvento(e, periodos) {
+  const ps = String(periodos || '').split(',').filter(Boolean);
+  if (!ps.length || ps.includes('Sábado') || ['Manhã', 'Tarde', 'Noite'].every((p) => ps.includes(p))) return previstoDaEscala(e);
+  if (!e) return 0;
+  const trechos = [[minutos(e.e1), minutos(e.s1)], [minutos(e.e2), minutos(e.s2)]].filter(([a, b]) => a !== null && b !== null && b > a);
+  let t = 0;
+  for (const [a, b] of trechos) for (const p of ps) { const j = JANELAS[p]; if (j) t += Math.max(0, Math.min(b, j[1]) - Math.max(a, j[0])); }
   return t;
 }
 
@@ -190,4 +207,4 @@ function lerJustificativa(texto, anoPadrao) {
   return out;
 }
 
-module.exports = { DIAS, ABREV, TIPOS, NOMES_TIPOS, SEM_TRABALHO, minutos, hhmm, hm, hmCarta, lerDuracao, previstoDaEscala, sugerirEscala, trabalhadoDasMarcas, calcularDia, situacaoDia, lerJustificativa };
+module.exports = { DIAS, ABREV, TIPOS, NOMES_TIPOS, SEM_TRABALHO, minutos, hhmm, hm, hmCarta, lerDuracao, previstoDaEscala, previstoNoEvento, sugerirEscala, trabalhadoDasMarcas, calcularDia, situacaoDia, lerJustificativa };

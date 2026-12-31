@@ -109,7 +109,7 @@ REL['ocupacao-salas'] = async (req) => {
   if (!periodos.length) throw new Erro('Período inválido.');
   const par = await parametros.todos(un);
   const horasPer = { Manhã: Number(par.horas_manha || 4), Tarde: Number(par.horas_tarde || 4), Noite: Number(par.horas_noite || 3.5) };
-  const bloq = await q(`SELECT data, periodos FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso')`, [de, ate, un]);
+  const bloq = await q(`SELECT data, periodos FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso','Dia Abonado','Dispensa da unidade')`, [de, ate, un]);
   const bloqueado = (d, p) => bloq.some((b) => b.data === d && (!b.periodos || String(b.periodos).split(',').includes(p)));
   let slots = 0;
   const diasUteis = [];

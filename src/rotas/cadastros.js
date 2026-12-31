@@ -33,7 +33,7 @@ function protegerGlobal(nome, registro, u) {
 }
 
 const feriadosDoAno = (ano, unidade) => q(
-  "SELECT * FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso') ORDER BY data",
+  "SELECT * FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso','Dia Abonado','Dispensa da unidade') ORDER BY data",
   [`${ano}-01-01`, `${ano}-12-31`, unidade]);
 
 router.get('/anos/:ano/resumo', async (req, res) => {
@@ -75,7 +75,7 @@ router.get('/anos/:ano/mes/:mes', async (req, res) => {
 // Lançamento de um intervalo (férias, recesso...). Ignora datas que já têm o período lançado.
 // Quantas aulas já lançadas (ainda planejadas) caem nos dias/períodos de feriados que acabaram de ser cadastrados
 async function impactoFeriados(unidadeId, linhas) {
-  const bloqueia = linhas.filter((l) => ['Feriado', 'Emenda', 'Recesso'].includes(l.tipo));
+  const bloqueia = linhas.filter((l) => ['Feriado', 'Emenda', 'Recesso', 'Dia Abonado', 'Dispensa da unidade'].includes(l.tipo));
   if (!bloqueia.length) return { aulas: 0, turmas: [], codigos: [] };
   const datas = [...new Set(bloqueia.map((l) => l.data))];
   const aulas = await q(`SELECT a.id, a.data, a.periodo, a.turma_id, t.codigo FROM aulas a JOIN turmas t ON t.id=a.turma_id
@@ -118,7 +118,7 @@ router.post('/feriados/lote', async (req, res) => {
 const NOMES_DIA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 async function sugestoesDoAno(ano, unidade) {
   const lista = sugestoesFeriados(ano);
-  const existentes = await q("SELECT data, descricao FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso')", [`${ano}-01-01`, `${ano}-12-31`, unidade]);
+  const existentes = await q("SELECT data, descricao FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND tipo IN ('Feriado','Emenda','Recesso','Dia Abonado','Dispensa da unidade')", [`${ano}-01-01`, `${ano}-12-31`, unidade]);
   const tipos = (await q("SELECT valor FROM listas_opcoes WHERE chave='tipo_feriado' AND (unidade_id IS NULL OR unidade_id=?)", [unidade])).map((x) => x.valor);
   return lista.map((s) => ({ ...s, tipo: tipos.includes(s.tipo) ? s.tipo : 'Feriado', dia_semana: NOMES_DIA[new Date(`${s.data}T12:00:00Z`).getUTCDay()],
     existente: existentes.find((x) => x.data === s.data)?.descricao ?? null }));

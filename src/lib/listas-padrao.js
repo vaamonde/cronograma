@@ -1,8 +1,8 @@
 // Valores padrão das listas personalizáveis (sem acesso ao banco)
 const PADROES = {
   tipo_feriado: {
-    titulo: 'Tipos de feriado e dia sem aula', fixos: ['Feriado'], usos: [['feriados', 'tipo']],
-    itens: ['Feriado', 'Emenda', 'Férias', 'Recesso', 'Sem Aula', 'Reunião'],
+    titulo: 'Tipos de feriado e dia sem aula', fixos: ['Feriado', 'Dia Abonado', 'Dispensa da unidade'], usos: [['feriados', 'tipo']],
+    itens: ['Feriado', 'Emenda', 'Férias', 'Recesso', 'Dia Abonado', 'Dispensa da unidade', 'Sem Aula', 'Reunião'],
   },
   perfil: {
     titulo: 'Perfis da equipe', fixos: ['Docente', 'Coordenador', 'Apoio', 'Secretaria', 'Recepção', 'Administrador'], usos: [['funcionarios', 'perfil']],
