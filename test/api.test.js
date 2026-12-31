@@ -2249,6 +2249,19 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const dab = await coord('PUT', `/api/banco-horas/${docenteId}/dia/${dia(11)}`, { tipo: 'Dia Abonado', motivo: 'Gerente Geral' });
       assert.strictEqual(dab.d.abonado, 1); assert.strictEqual(dab.d.saldo_min, 0);
     });
+    await t.test('Etapa26: relatório Horas a compensar (recesso, dispensa e emenda)', async () => {
+      const r = await coord('GET', '/api/relatorios-g/horas-compensar?mes=2036-03');
+      assert.strictEqual(r.s, 200);
+      const linha = r.d.secoes[0].linhas.find((l) => l[0].t === 'Docente Teste');
+      assert.ok(linha);
+      assert.strictEqual(linha[1], '8:26');   // recesso: 7:56 (segunda) + 0:30 (Cinzas)
+      assert.strictEqual(linha[2], '7:56');   // dispensa (quarta, dia 12)
+      assert.strictEqual(linha[4].t, '16:22');
+      assert.ok(r.d.secoes[1].linhas.some((l) => l[2] === 'Dispensa da unidade' && l[3] === '7:56'));
+      assert.ok(!r.d.secoes[1].linhas.some((l) => l[2] === 'Dia Abonado' || l[2] === 'Feriado'));
+      const meu = await doc('GET', '/api/relatorios-g/horas-compensar?mes=2036-03&docente_id=' + coordId);
+      if (meu.s === 200) assert.ok(meu.d.secoes[0].linhas.every((l) => l[0].t === 'Docente Teste')); // docente só vê o próprio
+    });
   } finally {
     srv.close();
     await pool.end();

@@ -19,6 +19,7 @@ export const RELATORIOS_GESTAO = [
   ['cobertura-afinidades', 'Cobertura de afinidades', 'diagram-3', 'Conteúdos sem docente apto ou com um só docente, por curso.', 'Gestão', ['curso']],
   ['equipamentos-uso', 'Uso de equipamentos', 'pc-display', 'Reservas com equipamento, chamados da manutenção e saídas temporárias.', 'Gestão', ['intervalo90']],
   ['projetos-resumo', 'Projetos: andamento, horas e custo', 'kanban', 'Projetos do ano, horas por professor e custo dos serviços do Lab Maker.', 'Gestão', ['ano']],
+  ['horas-compensar', 'Horas a compensar (recesso, dispensa e emenda)', 'hourglass-split', 'Por docente e mês: horas de recesso, dispensa da unidade e emenda que ficam a pagar, com o dia a dia, o saldo do mês e o saldo estimado. O docente vê só o próprio.', 'Gestão', ['mes', 'docente-bh']],
   ['leituras-avisos', 'Leituras dos avisos', 'megaphone', 'Quem publicou, quando saiu do ar e quantos da equipe leram, para auditoria.', 'Gestão', ['intervalo90']],
 ];
 
@@ -39,13 +40,13 @@ const texto = (c) => (c !== null && typeof c === 'object' ? String(c.t) : c ?? '
 export function telaGestao(chave, o) {
   const info = RELATORIOS_GESTAO.find((r) => r[0] === chave);
   const [, titulo, , desc, , filtros] = info;
-  const f = { turma_id: '', curso_id: '', ano, de: maisDias(-30), ate: hojeISO(), periodo: 'Todos', docente_id: '', semana: hojeISO(), conteudos: false };
+  const f = { turma_id: '', curso_id: '', ano, de: maisDias(-30), ate: hojeISO(), periodo: 'Todos', docente_id: '', semana: hojeISO(), conteudos: false, mes: hojeISO().slice(0, 7) };
   if (filtros.includes('intervalo90')) f.de = maisDias(-90);
   if (filtros.includes('curso')) f.curso_id = String(o.cursos[0]?.id || '');
   const area = h('div'); let ultimo = null;
   const ler = tentar(async () => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ turma_id: f.turma_id, curso_id: f.curso_id, ano: f.ano, de: f.de, ate: f.ate, periodo: f.periodo, docente_id: f.docente_id, semana: f.semana, conteudos: f.conteudos ? 1 : '' })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries({ turma_id: f.turma_id, curso_id: f.curso_id, ano: f.ano, de: f.de, ate: f.ate, periodo: f.periodo, docente_id: f.docente_id, semana: f.semana, mes: f.mes, conteudos: f.conteudos ? 1 : '' })) if (v) p.set(k, v);
     ultimo = await api(`/relatorios-g/${chave}?${p}`);
     desenhar();
   });
@@ -76,6 +77,8 @@ export function telaGestao(chave, o) {
     intervalo90: () => [campo('De', entrada('date', f.de, (v) => { f.de = v; ler(); })), campo('Até', entrada('date', f.ate, (v) => { f.ate = v; ler(); }))],
     periodo: () => campo('Período', seletor(['Todos', 'Manhã', 'Tarde', 'Noite'].map((x) => [x, x]), f.periodo, (v) => { f.periodo = v; ler(); })),
     docente: () => (pode('aulas', 3) ? campo('Docente', seletor(o.docentes.map((d) => [d.id, d.nome]), f.docente_id, (v) => { f.docente_id = v; ler(); }, 'Primeiro da lista'), 'col-12 col-md-4') : null),
+    mes: () => campo('Mês', entrada('month', f.mes, (v) => { f.mes = v; ler(); }), 'col-6 col-md-3'),
+    'docente-bh': () => (pode('bancohoras', 3) ? campo('Docente', seletor(o.docentes.map((d) => [d.id, d.nome]), f.docente_id, (v) => { f.docente_id = v; ler(); }, 'Todos os docentes'), 'col-12 col-md-4') : null),
     semana: () => campo('Semana de (qualquer dia)', entrada('date', f.semana, (v) => { f.semana = v; ler(); })),
   };
   const painel = h('div', { class: 'card card-body mb-3 nao-imprime' }, h('p', { class: 'small text-muted mb-2' }, desc), h('div', { class: 'row g-2 align-items-end' }, filtros.flatMap((k) => [].concat(mk[k]())).filter(Boolean)));

@@ -29,7 +29,6 @@
 ---
 
 4) Feriados e Emendas;
-- BUG: Pode afetar o Banco de Horas de docente, nesse caso analisar as possibilidades de marcar apenas as turma técnica, turma livre, ambas, em alguns casos as turmas livres começa antes do termino das férias, é conforme a escala do docente, os dias considerados para eles é: Feriados, Emendas de Feriados, Recesso, Dia Abonado (dia que o Gerente Geral dá para todos, não tem aula, não precisa pagar essas horas), meso que no dia não tenha aula, precisa depois pagar as horas, os alunos precisa repor o dia de aula mechendo no calendário de aula, exemplo hoje acobou a luz, aula cancelada para todos e geralmente os funcionários são dispensados, precisando depois justificar ou compensar, verificar as possibilida de são ponto facultativo que são os dias de carnaval.
 - OK
 ---
 
@@ -60,10 +59,6 @@ NOVO
 ---
 
 11) Banco de Horas
-- BUG: Na analise do mês, na coluna Tipo, os períodos de Férias e somente para as Turmas de Cursos Cursos e Livre não para os docentes, o docente segue o procedimento do seu cadastro de solicitação e aprovação de férias, os docentes só leve em consideração dias que são Feriados, Emendas de Feriados, Dia Abonado e Recesso, verificar sempre no cadastro do Docente.
- - BUG: Quando temos recesso temos que pagar esse recesso, pode ser que quando o dia é Abonado, ele é dado sem precisar pagar essas horas, somente o Gerente Gera pode determinar essa opção.
- - BUG: Caso do feriado do mês de Fevereiro, ele entra no cálculo de dever, pois segunda e terça são onto facultativo, assim como a manhã da Quarta-feira de Cinzas (10 de fevereiro, até as 14h)
- - MELHORIA: Na navgação e escolha do mês e ano, para facilitar a analisa dos relatórios e justificativa. 
  - OK
 
 ### ENSINO

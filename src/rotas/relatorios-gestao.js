@@ -316,6 +316,51 @@ REL['agenda-docente'] = async (req) => {
       colunas: ['Período', ...dias.map((d, i) => `${NOMES_DIA[i]} ${d.slice(8)}/${d.slice(5, 7)}`)], linhas, quebra: true }] };
 };
 
+// ---------- 11) Horas a compensar: recesso, dispensa e emenda (Banco de Horas) ----------
+const hm = (min) => { const n = Math.abs(Math.round(min || 0)); return `${min < 0 ? '-' : ''}${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+REL['horas-compensar'] = async (req) => {
+  exigir(req.u, 'bancohoras');
+  const D = require('../lib/banco-horas-db');
+  const un = req.u.unidade_id;
+  const ym = /^\d{4}-\d{2}$/.test(String(req.query.mes || '')) ? req.query.mes : hojeLocal().slice(0, 7);
+  const de = `${ym}-01`, ate = D.ultimoDiaDoMes(ym);
+  const todos = pode(req.u, 'bancohoras', 3);
+  let pessoas = await D.controlados(un, todos ? fk(req.query.docente_id) : req.u.id);
+  if (!todos) pessoas = pessoas.filter((p) => p.id === req.u.id);
+  const hoje = hojeLocal();
+  const grupos = { Recesso: 'recesso', 'Dispensa da unidade': 'dispensa', 'Emenda de feriado': 'emenda' };
+  const linhas = [], detalhe = [];
+  const tot = { recesso: 0, dispensa: 0, emenda: 0 };
+  for (const p of pessoas) {
+    const escala = await D.escalaDe(p.id);
+    const reais = await q('SELECT data, tipo, motivo, abonado, saldo_min, previsto_min FROM bh_dias WHERE funcionario_id=? AND data BETWEEN ? AND ? ORDER BY data', [p.id, de, ate]);
+    const existentes = new Set(reais.map((x) => String(x.data).slice(0, 10)));
+    const virt = D.virtuais(escala, await D.calendario(un, p.id, de, ate), de, ate, existentes);
+    const itens = [...reais.map((x) => ({ data: String(x.data).slice(0, 10), tipo: x.tipo, abonado: x.abonado, saldo: x.saldo_min, motivo: x.motivo, lancado: true })),
+      ...virt.map((x) => ({ data: x.data, tipo: x.tipo, abonado: x.abonado, saldo: x.saldo_min, motivo: x.motivo, lancado: false }))].sort((a, b) => (a.data < b.data ? -1 : 1));
+    const soma = { recesso: 0, dispensa: 0, emenda: 0 };
+    let saldoMes = 0;
+    for (const x of itens) {
+      saldoMes += x.saldo;
+      const g = grupos[x.tipo];
+      if (!g || x.abonado || x.saldo >= 0) continue;
+      soma[g] += -x.saldo;
+      detalhe.push([p.nome, x.data.split('-').reverse().join('/'), x.tipo, hm(-x.saldo), x.lancado ? 'Lançado' : 'Pelo calendário', x.motivo || '']);
+    }
+    for (const g of Object.keys(soma)) tot[g] += soma[g];
+    const aPagar = soma.recesso + soma.dispensa + soma.emenda;
+    const est = await D.saldoEstimado(un, p.id, hoje < ate ? hoje : ate, escala);
+    linhas.push([cel(p.nome, null, `#/bancohoras/${p.id}/mes/${ym}`), hm(soma.recesso), hm(soma.dispensa), hm(soma.emenda), cel(hm(aPagar), aPagar ? 'warning' : null), cel(hm(saldoMes), saldoMes < 0 ? 'danger' : 'success'), cel(hm(est.estimado_min), est.estimado_min < 0 ? 'danger' : 'success')]);
+  }
+  const total = tot.recesso + tot.dispensa + tot.emenda;
+  const [a, m] = ym.split('-');
+  return { resumo: [{ rotulo: 'Mês', valor: `${m}/${a}` }, { rotulo: 'Docentes', valor: pessoas.length }, { rotulo: 'Recesso', valor: `${hm(tot.recesso)} h` },
+      { rotulo: 'Dispensa da unidade', valor: `${hm(tot.dispensa)} h` }, { rotulo: 'Emendas', valor: `${hm(tot.emenda)} h` }, { rotulo: 'Total a compensar', valor: `${hm(total)} h`, tom: total ? 'warning' : 'success' }],
+    secoes: [{ titulo: `Horas a compensar em ${m}/${a}`, nota: 'Recesso, dispensa da unidade e emenda não geram aula, mas as horas ficam a pagar (débito no banco de horas). Feriado e Dia Abonado não entram. "Saldo do mês" soma tudo o que foi lançado no mês; "Saldo estimado" é o último saldo do RH mais os lançamentos depois dele.',
+      colunas: ['Docente', 'Recesso', 'Dispensa', 'Emenda', 'A compensar no mês', 'Saldo do mês', 'Saldo estimado'], linhas },
+    { titulo: 'Dia a dia', nota: todos ? 'Dados de banco de horas são sensíveis (LGPD): acesso restrito à coordenação e ao próprio docente.' : 'Só os seus dados.', colunas: ['Docente', 'Dia', 'Tipo', 'Horas', 'Origem', 'Motivo'], linhas: detalhe }] };
+};
+
 router.get('/relatorios-g/:chave', async (req, res) => {
   exigir(req.u, 'relatorios');
   const fn = REL[req.params.chave];

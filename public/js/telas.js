@@ -40,6 +40,7 @@ export function editar(nome, reg) {
     h('div', { class: 'd-flex gap-2 justify-content-end mt-4' },
       reg && pode(nome, 3) ? botaoExcluir(`/${nome}/${reg.id}`, fechar) : null,
       h('button', { class: 'btn btn-primary' }, 'Salvar'))));
+  if (nome === 'feriados') avisoHorasAPagar(form);
   if (nome === 'unidades') ligarConsultas(form);
   if (nome === 'salas' && reg) form.append(blocoArquivosSala(reg, pode('salas', 2)));
   if (nome === 'unidades' && reg) form.append(blocoHorarios(reg, pode('unidades', 2)));
@@ -146,6 +147,18 @@ const avisoAfetadas = (a) => {
   aviso(`Atenção: ${a.aulas} aula(s) já lançada(s) em ${a.turmas} turma(s) (${a.codigos.join(', ')}${a.turmas > a.codigos.length ? '...' : ''}) caem neste feriado. Use o ajuste de calendário em Aulas e Agenda para remanejar.`, 'warning');
 };
 
+// Aviso ao escolher Recesso, Emenda ou Dispensa: para o docente essas horas ficam a pagar (débito no banco de horas)
+const TIPOS_A_PAGAR = ['Recesso', 'Emenda', 'Dispensa da unidade'];
+function avisoHorasAPagar(form) {
+  const sel = form.querySelector('select[name=tipo]');
+  if (!sel) return;
+  const caixa = h('div', { class: 'alert alert-warning small mt-2 mb-0' }, icone('exclamation-triangle'),
+    ' Atenção: ', h('strong', {}, 'as horas deste dia ficam a pagar'), ' para os docentes (débito a compensar no banco de horas), mesmo sem aula. Para dia dado a todos sem cobrar horas, use o tipo "Dia Abonado" (só o Gerente Geral decide). Acompanhe em Relatórios > Horas a compensar.');
+  const atualizar = () => { caixa.hidden = !TIPOS_A_PAGAR.includes(sel.value); };
+  sel.addEventListener('change', atualizar); atualizar();
+  (sel.closest('.col-12, [class*=col-]') || sel.parentElement).append(caixa);
+}
+
 // ---------- Feriados ----------
 export async function feriados(ano) {
   const atual = Number(ano) || anoPadrao();
@@ -170,6 +183,7 @@ export async function feriados(ano) {
     ctx.eu.usuario.todas_unidades ? h('div', { class: 'form-check form-switch mt-3' }, h('input', { type: 'checkbox', class: 'form-check-input', name: 'geral', id: 'lg' }), h('label', { class: 'form-check-label', for: 'lg' }, 'Vale para todas as unidades')) : null,
     h('p', { class: 'small text-muted mt-2' }, 'Lança de segunda a sexta; sábados entram se o período Sábado estiver marcado.'),
     h('div', { class: 'text-end' }, h('button', { class: 'btn btn-primary' }, 'Lançar')));
+    avisoHorasAPagar(form);
     m = modal('Lançar período (férias, recesso...)', form, { largo: true });
   };
   const sugerir = async () => {

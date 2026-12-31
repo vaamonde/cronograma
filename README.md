@@ -472,6 +472,11 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.3 - Relatório de horas a compensar e aviso no Recesso
+
+- **Aviso ao cadastrar** Recesso, Emenda ou Dispensa da unidade (formulário de Feriados e lançamento de período): as horas ficam a pagar para os docentes; para dia sem cobrança use "Dia Abonado".
+- **Novo relatório "Horas a compensar"** (Relatórios > Gestão da unidade; `GET /api/relatorios-g/horas-compensar?mes=AAAA-MM`): por docente e mês, horas de recesso, dispensa e emenda a compensar, saldo do mês, saldo estimado e o dia a dia. A coordenação vê todos (filtro por docente); o docente vê só o próprio. Imprime/PDF e CSV. Exige o módulo Banco de Horas.
+
 ## Versão 2.10.2 - Dias sem aula no Banco de Horas e escolha de mês
 
 - **Dia Abonado** (novo tipo de evento: dado pelo Gerente Geral, sem aula e sem horas a pagar) e **Dispensa da unidade** (falta de energia etc.: sem aula, horas a compensar). Ambos bloqueiam as aulas como Feriado/Emenda/Recesso. Bancos já populados recebem os tipos na lista por migração (`tipos-feriado-2.10.2`).
