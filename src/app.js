@@ -54,6 +54,7 @@ api.use(require('./rotas/alunos').router);
 api.use(require('./rotas/aulas').router);
 api.use(require('./rotas/reservas').router);
 api.use(require('./rotas/projetos').router);
+api.use(require('./rotas/avisos').router);
 api.use(require('./rotas/administracao').router);
 api.use(require('./rotas/painel-coordenador').router);
 api.use(require('./rotas/atividade-externa').router);

@@ -1984,6 +1984,104 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.ok(pc.d.kpis.turmas >= 1); assert.ok(Array.isArray(pc.d.turmas) && Array.isArray(pc.d.pendencias) && Array.isArray(pc.d.alertas) && Array.isArray(pc.d.carga));
       assert.ok(pc.d.turmas.find((x) => x.codigo === 'CEX01'));
     });
+    await t.test('etapa 22: exclusões claras, exportar curso, afinidades em lote, listas, condições do aluno e Quadro de Avisos', async () => {
+      await um('UPDATE funcionarios SET ativo=1, bloqueado=0 WHERE id IN (?, ?)', [docenteId, coordId]);
+      const curso = { nome: 'Curso Etapa22', acronimo: 'e22', tipo: 'Curso Livre', versao: '1', situacao: 'Ativo', formato_oferta: 'Presencial', livre: true, ch_total: 16, ch_presencial: 16, ch_ead: 0, carga_estagio: 0,
+        horas_dia_diurno: 4, horas_dia_noturno: 3.5, frequencia_minima: 75, arredondamento: 'Por UC', tolerancia_excesso: 3.5 };
+      const cr = await admin('POST', '/api/cursos', curso); assert.strictEqual(cr.s, 201, JSON.stringify(cr.d)); const C = cr.d.id;
+      const uc1 = (await admin('POST', `/api/cursos/${C}/ucs`, { numero: 1, tipo: 'Competência', ch: 8, nome: 'UC A', correquisito: 'Nenhum' })).d.id;
+      const uc2 = (await admin('POST', `/api/cursos/${C}/ucs`, { numero: 2, tipo: 'Competência', ch: 8, nome: 'UC B', correquisito: 'Nenhum' })).d.id;
+      const k1 = (await admin('POST', `/api/ucs/${uc1}/conteudos`, { numero: 1, nome: 'Conteúdo A1', ch: 8 })); assert.strictEqual(k1.s, 201, JSON.stringify(k1.d));
+      const k2 = (await admin('POST', `/api/ucs/${uc2}/conteudos`, { numero: 1, nome: 'Conteúdo B1', ch: 8 })); assert.strictEqual(k2.s, 201, JSON.stringify(k2.d));
+
+      // ---- exportar o curso e importar de volta (cópia de segurança) ----
+      const ex = await admin('GET', `/api/cursos/${C}/exportar`); assert.strictEqual(ex.s, 200);
+      assert.strictEqual(ex.d.formato, 'cronograma-curso/1'); assert.strictEqual(ex.d.ucs.length, 2); assert.strictEqual(ex.d.ucs[0].conteudos.length, 1);
+      const prev = await admin('POST', '/api/cursos/importar?simular=1', ex.d); assert.strictEqual(prev.s, 200, JSON.stringify(prev.d));
+      assert.strictEqual(prev.d.resumo.ucs, 2); assert.strictEqual(prev.d.resumo.curso, 'atualizado');
+
+      // ---- afinidades em lote ----
+      assert.strictEqual((await admin('PUT', '/api/afinidades/lote', { funcionario_ids: [], uc_ids: [uc1], nivel: 3 })).s, 400);
+      assert.strictEqual((await doc('PUT', '/api/afinidades/lote', { funcionario_ids: [coordId], uc_ids: [uc1], nivel: 3 })).s, 403); // docente só altera a própria
+      const lt = await admin('PUT', '/api/afinidades/lote', { funcionario_ids: [docenteId, coordId], uc_ids: [uc1, uc2], nivel: 3 });
+      assert.strictEqual(lt.s, 200, JSON.stringify(lt.d)); assert.strictEqual(lt.d.alterados, 4);
+      assert.strictEqual((await qq('SELECT COUNT(*) n FROM afinidades WHERE nivel=3 AND funcionario_id IN (?,?)', [docenteId, coordId]))[0].n >= 4, true);
+      await admin('PUT', '/api/afinidades', { funcionario_id: docenteId, conteudo_id: k1.d.id, nivel: 1 });
+      const sv = await admin('PUT', '/api/afinidades/lote', { funcionario_ids: [docenteId], uc_ids: [uc1], nivel: 2, so_vazias: true });
+      assert.strictEqual(sv.d.alterados, 0); // já havia afinidade: não muda
+      assert.strictEqual((await qq('SELECT nivel FROM afinidades WHERE funcionario_id=? AND conteudo_id=?', [docenteId, k1.d.id]))[0].nivel, 1);
+      assert.strictEqual((await doc('PUT', '/api/afinidades/lote', { funcionario_ids: [docenteId], uc_ids: [uc1], nivel: 3 })).s, 200); // a própria pode
+      assert.strictEqual((await admin('PUT', '/api/afinidades/lote', { funcionario_ids: [docenteId], uc_ids: [uc1, uc2], nivel: 0 })).d.alterados, 2);
+
+      // ---- listas personalizadas: tipo de parceiro e condições do aluno ----
+      assert.strictEqual((await admin('POST', '/api/parceiros', { nome: 'Parceiro Tipo', tipo: 'Cooperativa', ativo: true })).s, 400); // ainda não existe
+      assert.strictEqual((await admin('POST', '/api/listas/tipo_parceiro', { valor: 'Cooperativa' })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/parceiros', { nome: 'Parceiro Tipo', tipo: 'Cooperativa', ativo: true })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/listas/condicao_aluno', { valor: 'Bolsa da empresa' })).s, 201);
+      const tr = await admin('POST', '/api/turmas', { codigo: 'E2201', codigo_oferta: 'E2201', curso_id: C, periodo: 'Manhã', data_inicio: '2034-03-01', situacao: 'Planejada', dias_semana: ['Segunda', 'Terça'], hora_entrada: '08:00', hora_saida: '12:00' });
+      assert.strictEqual(tr.s, 201, JSON.stringify(tr.d)); const T = tr.d.id;
+      const al = await admin('POST', `/api/turmas/${T}/alunos`, { id_ss: '9001', nome: 'Aluno Etapa Vinte e Dois', data_nascimento: '2000-01-01', genero: 'Outros', situacao: 'Ativo', condicoes: ['Trabalhador', 'Bolsa da empresa'] });
+      assert.strictEqual(al.s, 201, JSON.stringify(al.d));
+      assert.strictEqual((await qq('SELECT condicoes FROM alunos WHERE id=?', [al.d.id]))[0].condicoes, 'Trabalhador,Bolsa da empresa');
+      assert.strictEqual((await admin('POST', `/api/turmas/${T}/alunos`, { id_ss: '9002', nome: 'Aluno Invalido', data_nascimento: '2000-01-01', genero: 'Outros', situacao: 'Ativo', condicoes: ['Inventada'] })).s, 400);
+      assert.strictEqual((await admin('DELETE', '/api/listas/item/' + (await qq("SELECT id FROM listas_opcoes WHERE chave='condicao_aluno' AND valor='Bolsa da empresa'"))[0].id)).s, 409); // em uso
+
+      // ---- exclusão com mensagem clara ----
+      const dt = await admin('DELETE', `/api/turmas/${T}`); assert.strictEqual(dt.s, 409);
+      assert.match(dt.d.erro, /E2201/); assert.match(dt.d.erro, /1 aluno/);
+      const dc = await admin('DELETE', `/api/cursos/${C}`); assert.strictEqual(dc.s, 409);
+      assert.match(dc.d.erro, /e22|E22/i); assert.match(dc.d.erro, /1 turma/);
+      await qq('DELETE FROM alunos WHERE turma_id=?', [T]);
+      assert.strictEqual((await admin('DELETE', `/api/turmas/${T}`)).s, 200);
+      assert.strictEqual((await admin('DELETE', `/api/cursos/${C}`)).s, 200);
+
+      // ---- Quadro de Avisos ----
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+      assert.strictEqual((await doc('POST', '/api/avisos', { titulo: 'Sem permissão', texto: 'x', publicar_em: '2030-01-01T10:00' })).s, 403);
+      assert.strictEqual((await coord('POST', '/api/avisos', { titulo: '', texto: 'x', publicar_em: '2030-01-01T10:00' })).s, 400);
+      assert.strictEqual((await coord('POST', '/api/avisos', { titulo: 'Datas', texto: 'x', publicar_em: '2030-01-01T10:00', expirar_em: '2029-01-01T10:00' })).s, 400);
+      assert.strictEqual((await coord('POST', '/api/avisos', { titulo: 'Data ruim', texto: 'x', publicar_em: '31/12/2026' })).s, 400);
+      const a1 = await coord('POST', '/api/avisos', { titulo: 'Reunião pedagógica', texto: 'Sexta às 10h na sala 2.\nTraga os planos.', importante: true, publicar_em: '2020-01-01T08:00' });
+      assert.strictEqual(a1.s, 201, JSON.stringify(a1.d)); const A = a1.d.id;
+      const fut = await coord('POST', '/api/avisos', { titulo: 'Aviso futuro', texto: 'Ainda não', publicar_em: '2099-01-01T08:00' });
+      const vencido = await coord('POST', '/api/avisos', { titulo: 'Aviso vencido', texto: 'Passou', publicar_em: '2020-01-01T08:00', expirar_em: '2020-01-02T08:00' });
+      // imagem
+      const cabImg = { 'Content-Type': 'image/png', 'X-Requested-With': 'cronograma' };
+      assert.strictEqual((await doc('POST', `/api/avisos/${A}/imagem`, png, cabImg)).s, 403);
+      assert.strictEqual((await coord('POST', `/api/avisos/${A}/imagem`, Buffer.from('nao e imagem de verdade'), cabImg)).s, 400);
+      assert.strictEqual((await coord('POST', `/api/avisos/${A}/imagem`, png, cabImg)).s, 200);
+      // o docente vê só o que está no ar
+      const lista = (await doc('GET', '/api/avisos')).d;
+      assert.ok(lista.avisos.some((x) => x.id === A && x.situacao === 'No ar' && x.importante && x.tem_imagem && x.lido === false));
+      assert.ok(!lista.avisos.some((x) => x.id === fut.d.id || x.id === vencido.d.id));
+      assert.strictEqual((await doc('GET', '/api/avisos?visao=agendados')).d.avisos.length, 0); // docente não vê agendado de outro
+      assert.ok((await coord('GET', '/api/avisos?visao=agendados')).d.avisos.some((x) => x.id === fut.d.id));
+      assert.ok((await coord('GET', '/api/avisos?visao=historico')).d.avisos.some((x) => x.id === vencido.d.id && x.situacao === 'Expirado'));
+      assert.strictEqual((await doc('GET', `/api/avisos/${A}/imagem`)).s, 200);
+      assert.strictEqual((await doc('GET', `/api/avisos/${fut.d.id}/imagem`)).s, 404);
+      // alerta para a equipe
+      const al1 = (await doc('GET', '/api/alertas')).d;
+      assert.ok(al1.some((x) => x.titulo.startsWith('Aviso: Reunião pedagógica') && x.nivel === 'warning'), JSON.stringify(al1.map((x) => x.titulo)));
+      assert.ok(!al1.some((x) => x.titulo.includes('Aviso futuro') || x.titulo.includes('Aviso vencido')));
+      // leitura
+      assert.strictEqual((await doc('POST', `/api/avisos/${A}/lido`)).s, 200);
+      assert.strictEqual((await doc('GET', `/api/avisos/${A}/leituras`)).s, 403); // quem lê não vê quem leu
+      const lei = (await coord('GET', `/api/avisos/${A}/leituras`)).d; assert.ok(lei.lidos.length >= 1); assert.ok(Array.isArray(lei.faltam));
+      assert.strictEqual((await coord('GET', '/api/avisos')).d.avisos.find((x) => x.id === A).lidos, 1);
+      // edição: só o autor ou a coordenação
+      assert.strictEqual((await doc('PUT', `/api/avisos/${A}`, { titulo: 'Hack', texto: 'x', publicar_em: '2020-01-01T08:00' })).s, 403);
+      assert.strictEqual((await coord('PUT', `/api/avisos/${A}`, { titulo: 'Reunião pedagógica (nova sala)', texto: 'Agora na sala 3.', importante: true, publicar_em: '2020-01-01T08:00' })).s, 200);
+      // encerrar: sai do ar, vira registro, alerta some
+      assert.strictEqual((await doc('POST', `/api/avisos/${A}/encerrar`)).s, 403);
+      assert.strictEqual((await coord('POST', `/api/avisos/${A}/encerrar`)).s, 200);
+      assert.strictEqual((await coord('POST', `/api/avisos/${A}/encerrar`)).s, 409);
+      assert.strictEqual((await coord('PUT', `/api/avisos/${A}`, { titulo: 'x', texto: 'y', publicar_em: '2020-01-01T08:00' })).s, 409);
+      assert.ok(!(await doc('GET', '/api/avisos')).d.avisos.some((x) => x.id === A));
+      assert.strictEqual((await doc('GET', `/api/avisos/${A}/imagem`)).s, 404);
+      assert.ok((await coord('GET', '/api/avisos?visao=historico')).d.avisos.some((x) => x.id === A && x.situacao === 'Encerrado'));
+      assert.ok(!(await doc('GET', '/api/alertas')).d.some((x) => x.titulo.includes('Reunião pedagógica')));
+      assert.strictEqual((await qq("SELECT COUNT(*) n FROM avisos WHERE id=?", [A]))[0].n, 1); // o registro permanece
+    });
   } finally {
     srv.close();
     await pool.end();

@@ -1,6 +1,6 @@
 // Projeto Integrador e Afinidades dos docentes
 const router = require('express').Router();
-const { q, um } = require('../db');
+const { q, um, transacao } = require('../db');
 const { exigir, auditar } = require('../auth');
 const { Erro, validar } = require('../lib/validacao');
 const E = require('../entidades');
@@ -97,6 +97,38 @@ router.put('/afinidades', async (req, res) => {
   if (nivel === 0) await q('DELETE FROM afinidades WHERE funcionario_id=? AND conteudo_id=?', [fid, kid]);
   else await q('INSERT INTO afinidades (funcionario_id, conteudo_id, nivel) VALUES (?,?,?) ON DUPLICATE KEY UPDATE nivel=VALUES(nivel)', [fid, kid, nivel]);
   res.json({ ok: true });
+});
+
+// Aplicar o mesmo nível a vários docentes e várias UCs de uma vez (ex.: Avançado nas UCs 1 a 8, depois as exceções)
+router.put('/afinidades/lote', async (req, res) => {
+  exigir(req.u, 'afinidades', 2);
+  const ids = (v) => [...new Set((Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  const fids = ids(req.body?.funcionario_ids), uids = ids(req.body?.uc_ids), nivel = Number(req.body?.nivel);
+  const soVazias = Boolean(req.body?.so_vazias);
+  if (!fids.length || !uids.length || !Number.isInteger(nivel) || nivel < 0 || nivel > 3) throw new Erro('Escolha ao menos um docente, uma UC e o nível.');
+  if (fids.length > 200 || uids.length > 100) throw new Erro('Seleção grande demais.');
+  if (nivelDe(req.u, 'afinidades') < 3 && (fids.length !== 1 || fids[0] !== req.u.id)) throw new Erro('Você só altera a sua própria afinidade.', 403);
+  const docs = await q(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.id IN (?)`, [req.u.unidade_id, fids]);
+  if (docs.length !== fids.length) throw new Erro('Docente inválido.');
+  const cont = await q('SELECT k.id FROM conteudos k JOIN ucs u ON u.id=k.uc_id JOIN cursos c ON c.id=u.curso_id WHERE u.id IN (?) AND c.unidade_id=?', [uids, req.u.unidade_id]);
+  if (!cont.length) throw new Erro('As UCs escolhidas não têm conteúdos cadastrados.');
+  const cids = cont.map((k) => k.id);
+  let alterados = 0;
+  await transacao(async (tq) => {
+    if (nivel === 0) {
+      const r = await tq(`DELETE FROM afinidades WHERE funcionario_id IN (?) AND conteudo_id IN (?)${soVazias ? ' AND 0' : ''}`, [fids, cids]);
+      alterados = r.affectedRows;
+    } else {
+      const linhas = fids.flatMap((f) => cids.map((k) => [f, k, nivel]));
+      for (let i = 0; i < linhas.length; i += 1000) {
+        const lote = linhas.slice(i, i + 1000);
+        const r = await tq(`INSERT ${soVazias ? 'IGNORE ' : ''}INTO afinidades (funcionario_id, conteudo_id, nivel) VALUES ? ${soVazias ? '' : 'ON DUPLICATE KEY UPDATE nivel=VALUES(nivel)'}`, [lote]);
+        alterados += soVazias ? r.affectedRows : lote.length;
+      }
+    }
+  });
+  await auditar(req, 'alterar', 'afinidades', null);
+  res.json({ ok: true, alterados, conteudos: cids.length, docentes: fids.length });
 });
 
 module.exports = { router };

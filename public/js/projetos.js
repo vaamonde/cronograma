@@ -20,11 +20,14 @@ const COR = { Proposta: 'secondary', Aprovado: 'info', 'Em andamento': 'primary'
 const COR_ETAPA = { Pendente: '#adb5bd', 'Em andamento': '#0d6efd', Concluída: '#198754' };
 const NS = 'http://www.w3.org/2000/svg';
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const rotulo = (txt, el, extra) => h('label', { class: `form-label mb-1 ${extra || ''}` }, txt, el);
+const rotulo = (txt, el, extra) => h('label', { class: `form-label d-block w-100 mb-1 ${extra || ''}` }, txt, el);
 const sel = (nome, itens, valor, vazio) => h('select', { class: 'form-select', name: nome }, vazio !== undefined ? h('option', { value: '' }, vazio) : null,
   itens.map(([v, t]) => h('option', { value: v, selected: String(v) === String(valor ?? '') }, t)));
 const entrada = (nome, valor, extra = {}) => h('input', { class: 'form-control', name: nome, value: valor ?? '', ...extra });
 const area = (nome, valor, rows = 3, extra = {}) => h('textarea', { class: 'form-control', name: nome, rows, ...extra }, valor ?? '');
+const campo = (cl, r, el) => h('div', { class: cl }, rotulo(r, el));
+const bloco = (titulo, ...filhos) => h('fieldset', { class: 'border rounded p-3 mb-3' },
+  h('legend', { class: 'float-none w-auto px-2 fs-6 fw-semibold mb-0' }, titulo), h('div', { class: 'row g-3' }, ...filhos.filter(Boolean)));
 const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (n) => Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const barra = (p) => h('div', { class: 'progress', style: 'height:8px;min-width:80px', role: 'progressbar', 'aria-valuenow': p, 'aria-valuemin': 0, 'aria-valuemax': 100 },
@@ -106,20 +109,25 @@ export async function projetos(sub) {
     const desenhar = async () => {
       const t = tipo.value;
       const ideias = t === 'Projeto Integrador' ? await api('/gestao-projetos/ideias') : [];
+      const pi = t === 'Projeto Integrador', lab = t === 'Serviço Lab Maker';
       alvo.replaceChildren(
-        t === 'Projeto Integrador' ? h('div', { class: 'col-md-6' }, rotulo('Turma *', sel('turma_id', op.turmas.map((x) => [x.id, x.codigo]), '', 'Selecione...'))) : null,
-        t === 'Projeto Integrador' ? h('div', { class: 'col-md-6' }, rotulo('Ideia do banco do docente (opcional)', sel('ideia_id', ideias.map((i) => [i.id, i.titulo]), '', 'Ideia própria'))) : null,
-        h('div', { class: 'col-12' }, rotulo('Título *', entrada('titulo', '', { maxlength: 200, required: true }))),
-        t === 'Serviço Lab Maker' ? h('div', { class: 'col-md-6' }, rotulo('Solicitante *', entrada('solicitante', '', { maxlength: 160 }))) : null,
-        t === 'Serviço Lab Maker' ? h('div', { class: 'col-md-6' }, rotulo('Contato', entrada('solicitante_contato', '', { maxlength: 160 }))) : null,
-        t === 'Serviço Lab Maker' ? h('div', { class: 'col-12' }, rotulo('Escopo (o que será feito)', area('escopo', '', 3, { maxlength: 8000 }))) : null,
-        t === 'Projeto Integrador' ? h('div', { class: 'col-md-4' }, rotulo('Modalidade', sel('modalidade', [['Individual', 'Individual'], ['Grupo', 'Grupo']], 'Grupo'))) : null,
-        h('div', { class: 'col-md-4' }, rotulo(t === 'Serviço Lab Maker' ? 'Líder' : 'Orientador', sel(t === 'Serviço Lab Maker' ? 'lider_id' : 'orientador_id', op.professores.map((x) => [x.id, x.nome]), '', '-'))),
-        h('div', { class: 'col-6 col-md-2' }, rotulo('Início', entrada('data_inicio', '', { type: 'date' }))),
-        h('div', { class: 'col-6 col-md-2' }, rotulo('Término', entrada('data_fim', '', { type: 'date' }))),
-        t === 'Serviço Lab Maker' ? h('div', { class: 'col-md-4' }, rotulo('Entrega prevista', entrada('entrega_prevista', '', { type: 'date' }))) : null,
-        h('div', { class: 'col-12' }, rotulo('Resumo', area('resumo', '', 3, { maxlength: 8000 }))),
-        h('div', { class: 'col-md-12' }, rotulo('Tecnologias (separe por vírgula)', entrada('tecnologias', '', { maxlength: 300 }))));
+        bloco('Identificação',
+          pi ? campo('col-12 col-md-6', 'Turma *', sel('turma_id', op.turmas.map((x) => [x.id, x.codigo]), '', 'Selecione...')) : null,
+          pi ? campo('col-12 col-md-6', 'Ideia do banco do docente (opcional)', sel('ideia_id', ideias.map((i) => [i.id, i.titulo]), '', 'Ideia própria')) : null,
+          campo('col-12', 'Título *', entrada('titulo', '', { maxlength: 200, required: true }))),
+        bloco('Responsáveis',
+          pi ? campo('col-12 col-sm-6 col-lg-4', 'Modalidade', sel('modalidade', [['Individual', 'Individual'], ['Grupo', 'Grupo']], 'Grupo')) : null,
+          campo('col-12 col-sm-6 col-lg-8', lab ? 'Líder' : 'Orientador', sel(lab ? 'lider_id' : 'orientador_id', op.professores.map((x) => [x.id, x.nome]), '', '-')),
+          lab ? campo('col-12 col-lg-6', 'Solicitante *', entrada('solicitante', '', { maxlength: 160 })) : null,
+          lab ? campo('col-12 col-lg-6', 'Contato do solicitante', entrada('solicitante_contato', '', { maxlength: 160, placeholder: 'e-mail ou telefone' })) : null),
+        bloco('Prazos',
+          campo('col-12 col-sm-6 col-lg-4', 'Início', entrada('data_inicio', '', { type: 'date' })),
+          campo('col-12 col-sm-6 col-lg-4', 'Término', entrada('data_fim', '', { type: 'date' })),
+          lab ? campo('col-12 col-sm-6 col-lg-4', 'Entrega prevista', entrada('entrega_prevista', '', { type: 'date' })) : null),
+        bloco('Descrição',
+          lab ? campo('col-12', 'Escopo (o que será feito)', area('escopo', '', 4, { maxlength: 8000 })) : null,
+          campo('col-12', 'Resumo (é o que fica no acervo)', area('resumo', '', 5, { maxlength: 8000, placeholder: 'Qual problema o projeto resolve, para quem e como.' })),
+          campo('col-12', 'Tecnologias', entrada('tecnologias', '', { maxlength: 300, placeholder: 'Ex.: Arduino, Python, impressão 3D (separe por vírgula)' }))));
     };
     tipo.addEventListener('change', () => tentar(desenhar)());
     const form = h('form', { onsubmit: async (ev) => {
@@ -129,7 +137,7 @@ export async function projetos(sub) {
       try { const r = await api('/gestao-projetos', { method: 'POST', body: corpo }); aviso('Projeto criado. Defina as etapas e a equipe.'); m.hide(); await carregar(); ficha(r.id); }
       catch (e) { erro.textContent = e.message; erro.classList.remove('d-none'); }
     } }, erro, h('div', { class: 'mb-2' }, rotulo('Tipo de projeto *', tipo)), alvo, h('div', { class: 'mt-3 text-end' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Criar projeto')));
-    const m = modal('Novo projeto', form, { largo: true });
+    const m = modal('Novo projeto', form, { largo: 'xl' });
     desenhar();
   }
 
@@ -158,13 +166,22 @@ export async function projetos(sub) {
     const acao = (fn, msg) => tentar(async () => { const r = await fn(); if (msg) aviso(msg); if (r?.aviso) aviso(r.aviso, 'warning'); await recarga(); });
     const linha = (t, v) => (v ? h('div', {}, h('strong', {}, `${t}: `), v) : null);
 
+    const fato = (rot, val) => (val ? h('div', { class: 'col-6 col-lg-3' }, h('div', { class: 'small text-muted' }, rot), h('div', { class: 'fw-semibold' }, val)) : null);
+    const periodo = p.data_inicio || p.data_fim ? `${p.data_inicio ? dataBR(p.data_inicio) : '?'} a ${p.data_fim ? dataBR(p.data_fim) : '?'}` : null;
+    const tecs = String(p.tecnologias || '').split(',').map((x) => x.trim()).filter(Boolean);
     const topo = h('div', {},
-      h('div', { class: 'mb-2 d-flex flex-wrap gap-2 align-items-center' }, selo(p.status, COR[p.status]), selo(p.tipo, 'light'), h('div', { class: 'flex-grow-1', style: 'max-width:240px' }, barra(p.percentual)), h('small', {}, `${p.percentual}%`),
+      h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3' }, selo(p.status, COR[p.status]), selo(p.tipo, 'light'),
+        h('div', { class: 'flex-grow-1', style: 'max-width:260px' }, barra(p.percentual)), h('small', {}, `${p.percentual}% concluído`),
         edita ? h('button', { class: 'btn btn-sm btn-outline-primary ms-auto', onclick: () => { m.hide(); editar(p); } }, icone('pencil'), ' Editar') : null),
-      linha('Turma', p.turma ? `${p.turma.codigo} (${p.turma.curso})` : null), linha('UC', p.uc?.nome), linha('Modalidade', p.modalidade), linha('Solicitante', externo ? [p.solicitante, p.solicitante_contato, p.parceiro?.nome].filter(Boolean).join(' - ') : null),
-      linha('Período', p.data_inicio || p.data_fim ? `${dataBR(p.data_inicio) || '?'} a ${dataBR(p.data_fim) || '?'}` : null), linha('Tecnologias', p.tecnologias), linha('Ideia de origem', p.ideia?.titulo),
-      externo ? linha('Viabilidade', [p.viabilidade, p.viabilidade_obs].filter(Boolean).join(': ')) : null, externo ? linha('Entrega prevista', p.entrega_prevista ? dataBR(p.entrega_prevista) : null) : null,
-      p.resumo ? h('p', { class: 'mt-2 mb-1', style: 'white-space:pre-wrap' }, p.resumo) : null, externo && p.escopo ? h('p', { class: 'mb-1', style: 'white-space:pre-wrap' }, h('strong', {}, 'Escopo: '), p.escopo) : null);
+      h('div', { class: 'card card-body bg-body-tertiary border-0 mb-3' }, h('div', { class: 'row g-3' },
+        fato('Turma', p.turma ? `${p.turma.codigo} (${p.turma.curso})` : null), fato('UC', p.uc?.nome), fato('Modalidade', p.modalidade),
+        fato('Orientador', op.professores.find((x) => x.id === p.orientador_id)?.nome), fato('Líder', op.professores.find((x) => x.id === p.lider_id)?.nome), fato('Período', periodo),
+        fato('Solicitante', externo ? [p.solicitante, p.parceiro?.nome].filter(Boolean).join(' - ') : null), fato('Contato', externo ? p.solicitante_contato : null),
+        fato('Entrega prevista', externo && p.entrega_prevista ? dataBR(p.entrega_prevista) : null),
+        fato('Viabilidade', externo ? [p.viabilidade, p.viabilidade_obs].filter(Boolean).join(': ') : null), fato('Ideia de origem', p.ideia?.titulo))),
+      p.resumo ? h('div', { class: 'mb-3' }, h('div', { class: 'small text-muted' }, 'Resumo'), h('p', { class: 'mb-0', style: 'white-space:pre-wrap' }, p.resumo)) : null,
+      externo && p.escopo ? h('div', { class: 'mb-3' }, h('div', { class: 'small text-muted' }, 'Escopo'), h('p', { class: 'mb-0', style: 'white-space:pre-wrap' }, p.escopo)) : null,
+      tecs.length ? h('div', { class: 'd-flex flex-wrap gap-1 mb-2' }, tecs.map((x) => h('span', { class: 'badge text-bg-light border' }, x))) : null);
 
     // etapas
     const etapasEl = h('div', {}, gantt(p.etapas, p),
@@ -311,36 +328,43 @@ export async function projetos(sub) {
     const painel = guias([['et', `Etapas (${p.etapas.length})`], ['eq', `Equipe (${p.membros.length})`], ['or', `Orientações (${p.orientacoes.length})`], ['ma', `Materiais (${p.materiais.length})`], ['ho', `Horas (${p.horas.length})`], ['an', `Anexos (${p.arquivos.length})`],
       ...(p.tipo === 'Projeto Integrador' ? [['re', 'Apresentação']] : []), ...(externo ? [['sv', 'Entrega e custo']] : [])],
     (k) => ({ et: etapasEl, eq: equipeEl, or: orientEl, ma: matEl, ho: horasEl, an: anexosEl, re: reservaEl, sv: servicoEl }[k]));
-    const m = modal(p.titulo, h('div', {}, topo, h('div', { class: 'mt-3' }, painel)), { largo: true });
+    const m = modal(p.titulo, h('div', {}, topo, h('div', { class: 'mt-3' }, painel)), { largo: 'xl' });
   }
 
   function editar(p) {
     const externo = p.tipo === 'Serviço Lab Maker';
     const erro = h('div', { class: 'alert alert-danger py-1 d-none' });
-    const campo = (cl, r, el) => h('div', { class: cl }, rotulo(r, el));
-    const form = h('form', { class: 'row g-2', onsubmit: async (ev) => {
+    const form = h('form', { onsubmit: async (ev) => {
       ev.preventDefault(); erro.classList.add('d-none');
       const corpo = {};
       for (const el of form.elements) if (el.name) corpo[el.name] = el.value;
       try { await api(`/gestao-projetos/${p.id}`, { method: 'PUT', body: corpo }); aviso('Projeto salvo.'); m.hide(); await carregar(); ficha(p.id); }
       catch (e) { erro.textContent = e.message; erro.classList.remove('d-none'); }
-    } }, h('div', { class: 'col-12' }, erro),
-    campo('col-md-8', 'Título *', entrada('titulo', p.titulo, { maxlength: 200, required: true })), campo('col-md-4', 'Situação', sel('status', op.status.map((s) => [s, s]), p.status)),
-    p.tipo === 'Projeto Integrador' ? campo('col-md-4', 'Turma', sel('turma_id', op.turmas.map((x) => [x.id, x.codigo]), p.turma_id)) : h('input', { type: 'hidden', name: 'turma_id', value: p.turma_id || '' }),
-    h('input', { type: 'hidden', name: 'uc_id', value: p.uc_id || '' }),
-    p.tipo === 'Projeto Integrador' ? campo('col-md-4', 'Modalidade', sel('modalidade', [['Individual', 'Individual'], ['Grupo', 'Grupo']], p.modalidade || 'Grupo')) : null,
-    campo('col-md-4', 'Orientador', sel('orientador_id', op.professores.map((x) => [x.id, x.nome]), p.orientador_id, '-')), campo('col-md-4', 'Líder', sel('lider_id', op.professores.map((x) => [x.id, x.nome]), p.lider_id, '-')),
-    campo('col-6 col-md-3', 'Início', entrada('data_inicio', p.data_inicio, { type: 'date' })), campo('col-6 col-md-3', 'Término', entrada('data_fim', p.data_fim, { type: 'date' })),
-    externo ? campo('col-md-6', 'Solicitante *', entrada('solicitante', p.solicitante, { maxlength: 160 })) : null, externo ? campo('col-md-6', 'Contato', entrada('solicitante_contato', p.solicitante_contato, { maxlength: 160 })) : null,
-    externo ? campo('col-md-6', 'Parceiro (empresa ou instituição)', sel('parceiro_id', op.parceiros.map((x) => [x.id, x.nome]), p.parceiro_id, '-')) : null,
-    externo ? campo('col-md-3', 'Viabilidade', sel('viabilidade', op.viabilidade.map((x) => [x, x]), p.viabilidade || 'A analisar')) : null, externo ? campo('col-md-3', 'Entrega prevista', entrada('entrega_prevista', p.entrega_prevista, { type: 'date' })) : null,
-    externo ? campo('col-12', 'Observação da viabilidade', entrada('viabilidade_obs', p.viabilidade_obs, { maxlength: 500 })) : null, externo ? campo('col-12', 'Escopo', area('escopo', p.escopo, 3, { maxlength: 8000 })) : null,
-    externo ? campo('col-md-4', 'Outros custos (R$)', entrada('outros_custos', p.outros_custos, { type: 'number', min: 0, step: '0.01' })) : null,
-    campo('col-12', 'Resumo (é o que fica no acervo)', area('resumo', p.resumo, 4, { maxlength: 8000 })), campo('col-12', 'Tecnologias (separe por vírgula)', entrada('tecnologias', p.tecnologias, { maxlength: 300 })),
-    h('div', { class: 'col-12 d-flex justify-content-between' },
+    } }, erro,
+    bloco('Identificação',
+      campo('col-12 col-md-8', 'Título *', entrada('titulo', p.titulo, { maxlength: 200, required: true })), campo('col-12 col-md-4', 'Situação', sel('status', op.status.map((s) => [s, s]), p.status)),
+      p.tipo === 'Projeto Integrador' ? campo('col-12 col-sm-6', 'Turma', sel('turma_id', op.turmas.map((x) => [x.id, x.codigo]), p.turma_id)) : h('input', { type: 'hidden', name: 'turma_id', value: p.turma_id || '' }),
+      h('input', { type: 'hidden', name: 'uc_id', value: p.uc_id || '' }),
+      p.tipo === 'Projeto Integrador' ? campo('col-12 col-sm-6', 'Modalidade', sel('modalidade', [['Individual', 'Individual'], ['Grupo', 'Grupo']], p.modalidade || 'Grupo')) : null),
+    bloco('Responsáveis',
+      campo('col-12 col-sm-6', 'Orientador', sel('orientador_id', op.professores.map((x) => [x.id, x.nome]), p.orientador_id, '-')), campo('col-12 col-sm-6', 'Líder', sel('lider_id', op.professores.map((x) => [x.id, x.nome]), p.lider_id, '-')),
+      externo ? campo('col-12 col-lg-6', 'Solicitante *', entrada('solicitante', p.solicitante, { maxlength: 160 })) : null, externo ? campo('col-12 col-lg-6', 'Contato do solicitante', entrada('solicitante_contato', p.solicitante_contato, { maxlength: 160 })) : null,
+      externo ? campo('col-12', 'Parceiro (empresa ou instituição)', sel('parceiro_id', op.parceiros.map((x) => [x.id, x.nome]), p.parceiro_id, '-')) : null),
+    bloco('Prazos',
+      campo('col-12 col-sm-6 col-lg-4', 'Início', entrada('data_inicio', p.data_inicio, { type: 'date' })), campo('col-12 col-sm-6 col-lg-4', 'Término', entrada('data_fim', p.data_fim, { type: 'date' })),
+      externo ? campo('col-12 col-sm-6 col-lg-4', 'Entrega prevista', entrada('entrega_prevista', p.entrega_prevista, { type: 'date' })) : null),
+    externo ? bloco('Viabilidade e custos',
+      campo('col-12 col-sm-6 col-lg-4', 'Viabilidade', sel('viabilidade', op.viabilidade.map((x) => [x, x]), p.viabilidade || 'A analisar')),
+      campo('col-12 col-sm-6 col-lg-4', 'Outros custos (R$)', entrada('outros_custos', p.outros_custos, { type: 'number', min: 0, step: '0.01' })),
+      campo('col-12', 'Observação da viabilidade', entrada('viabilidade_obs', p.viabilidade_obs, { maxlength: 500 }))) : null,
+    bloco('Descrição',
+      externo ? campo('col-12', 'Escopo', area('escopo', p.escopo, 4, { maxlength: 8000 })) : null,
+      campo('col-12', 'Resumo (é o que fica no acervo)', area('resumo', p.resumo, 5, { maxlength: 8000 })),
+      campo('col-12', 'Tecnologias', entrada('tecnologias', p.tecnologias, { maxlength: 300, placeholder: 'Separe por vírgula' }))),
+    h('div', { class: 'd-flex justify-content-between' },
       nivel >= 3 ? h('button', { class: 'btn btn-outline-danger', type: 'button', onclick: tentar(async () => { if (!confirm('Excluir o projeto e seus registros?')) return; await api(`/gestao-projetos/${p.id}`, { method: 'DELETE' }); aviso('Projeto excluído.'); m.hide(); await carregar(); }) }, icone('trash'), ' Excluir') : h('span'),
       h('button', { class: 'btn btn-primary', type: 'submit' }, 'Salvar')));
-    const m = modal('Editar projeto', form, { largo: true });
+    const m = modal('Editar projeto', form, { largo: 'xl' });
   }
 }
 

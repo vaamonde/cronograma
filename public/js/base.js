@@ -66,7 +66,7 @@ export function exportarCSV(nome, colunas, linhas) {
 
 export function modal(titulo, corpo, { largo } = {}) {
   const el = h('div', { class: 'modal fade', tabindex: '-1' },
-    h('div', { class: `modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down ${largo ? 'modal-lg' : ''}` },
+    h('div', { class: `modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down ${largo === 'xl' ? 'modal-xl' : largo ? 'modal-lg' : ''}` },
       h('div', { class: 'modal-content' },
         h('div', { class: 'modal-header' }, h('h2', { class: 'modal-title fs-5' }, titulo),
           h('button', { type: 'button', class: 'btn-close', 'data-bs-dismiss': 'modal', 'aria-label': 'Fechar' })),

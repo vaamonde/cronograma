@@ -45,11 +45,11 @@ async function escolherTurma() {
 async function telaTurma(id, abrirAluno) {
   const d = await api(`/turmas/${id}/alunos`);
   const edita = pode('alunos', 2);
-  let visao = 'carometro', filtro = 'ativos';
+  let visao = 'carometro', filtro = '';
   const area = h('div');
   const r = d.resumo;
   const sitFiltro = h('select', { class: 'form-select w-auto', 'aria-label': 'Filtrar por situação', onchange: (e) => { filtro = e.target.value; desenhar(); } },
-    h('option', { value: 'ativos' }, 'Ativos'), h('option', { value: '' }, 'Todos'), d.situacoes.map((s) => h('option', { value: s }, s)));
+    h('option', { value: '' }, 'Todos'), h('option', { value: 'ativos' }, 'Ativos'), d.situacoes.filter((s) => s !== 'Ativo').map((s) => h('option', { value: s }, s)));
   const visiveis = () => d.alunos.filter((a) => (filtro === 'ativos' ? a.situacao === 'Ativo' : !filtro || a.situacao === filtro));
 
   const carometro = () => h('div', { class: 'row g-3' }, visiveis().map((a) => h('div', { class: 'col-6 col-md-4 col-xl-3 col-xxl-2' },
@@ -61,7 +61,7 @@ async function telaTurma(id, abrirAluno) {
     h('div', { class: 'small text-muted' }, [a.numero ? `Nº ${a.numero}` : '', a.idade !== null ? `${a.idade} anos` : '', a.id_ss ? `ID-SS ${a.id_ss}` : ''].filter(Boolean).join(' · ')),
     h('div', { class: 'd-flex flex-wrap gap-1 justify-content-center mt-2' },
       a.situacao !== 'Ativo' ? selo(a.situacao, COR[a.situacao] || 'secondary') : null,
-      a.representante ? selo('Representante', 'primary') : null, a.aprendiz ? selo('Aprendiz', 'info') : null,
+      a.representante ? selo('Representante', 'primary') : null, a.aprendiz ? selo('Aprendiz', 'info') : null, ...String(a.condicoes || '').split(',').filter(Boolean).slice(0, 3).map((x) => selo(x, 'light border text-dark')),
       a.deficit || a.laudo ? selo(a.laudo ? 'Laudo' : 'Déficit', 'warning') : null, a.bolsa ? selo('Bolsista', 'success') : null, a.qp ? selo('QP', 'dark') : null,
       a.idade !== null && a.idade < 18 ? selo('Menor', 'secondary') : null)))));
 
@@ -157,7 +157,7 @@ function formAluno(d, reg) {
   const secoes = [
     ['Identificação e situação', ['numero', 'id_ss', 'nome', 'nome_social', 'data_nascimento', 'genero', 'situacao', 'motivo_saida', 'data_situacao', 'a_partir_uc_id'], true],
     ['Contatos e redes', ['email', 'email_senac', 'linkedin', 'github'], false],
-    ['Condições do aluno', ['aprendiz', 'deficit', 'bolsa', 'qp', 'representante'], false],
+    ['Condições do aluno', ['aprendiz', 'deficit', 'bolsa', 'qp', 'representante', 'condicoes'], false],
     ['Observações pedagógicas', ['avaliacao_diagnostica', 'laudo', 'informacoes_restritas'], Boolean(reg && (reg.deficit || reg.laudo))],
   ];
   // sem permissão de edição das informações restritas, o campo não é enviado

@@ -28,6 +28,22 @@ const PADROES = {
     titulo: 'Tipos de ocorrência do aluno', usos: [['aluno_ocorrencias', 'tipo']],
     itens: ['Pedagógica', 'Faltas e atrasos', 'Contato com o aluno', 'Contato com o responsável', 'Saúde', 'Disciplinar', 'Elogio', 'Outro'],
   },
+  tipo_parceiro: {
+    titulo: 'Tipos de parceiro', usos: [['parceiros', 'tipo']],
+    itens: ['Empresa', 'Instituição de ensino', 'Órgão público', 'ONG / associação', 'Outro'],
+  },
+  condicao_aluno: {
+    titulo: 'Condições do aluno (marcadores extras)', usos: [['alunos', 'condicoes', 'set']],
+    itens: ['Trabalhador', 'Estrangeiro', 'Transferido de outra unidade', 'Egresso do Senac', 'Gratuidade (PSG)', 'Programa social', 'Atleta', 'Gestante ou lactante', 'Necessita adaptação de prova', 'Menor de idade'],
+  },
+  tipo_feedback: {
+    titulo: 'Tipos de modelo de feedback', usos: [['feedbacks', 'tipo']],
+    itens: ['Avaliativo', 'Construtivo', 'Formativo', 'Positivo', 'Negativo', 'Geral', 'Outro'],
+  },
+  tipo_local_estoque: {
+    titulo: 'Tipos de local de estoque', fixos: ['Almoxarifado', 'Laboratório', 'Outro'], usos: [['locais_estoque', 'tipo']],
+    itens: ['Almoxarifado', 'Laboratório', 'Outro'],
+  },
   tipo_sala: {
     titulo: 'Tipos de sala e laboratório', usos: [['salas', 'tipo']],
     itens: ['Laboratório', 'Sala Teórica', 'Auditório', 'Externa', 'Outro'],

@@ -54,6 +54,7 @@ async function main() {
   await coluna('preferencias', 'menu_layout', 'TEXT NULL');
   await coluna('funcionarios', 'coordenador_id', 'INT NULL');
   await coluna('aulas', 'uc_id', 'INT NULL AFTER conteudo_id');
+  await coluna('alunos', 'condicoes', 'VARCHAR(500) NULL');
   await coluna('preferencias', 'alerta_email', 'TINYINT(1) NOT NULL DEFAULT 0');
   await q("ALTER TABLE atividades_externas MODIFY computa VARCHAR(20) NOT NULL DEFAULT 'Conteúdo'");
   await coluna('turmas', 'id_ss', 'VARCHAR(30)'); await coluna('turmas', 'qtd_alunos_inicio', 'INT');
@@ -111,6 +112,15 @@ async function main() {
       if (g) await q('INSERT IGNORE INTO grupo_permissoes VALUES ?', [[[g.id, 'gprojetos', n]]]);
     }
     await q("INSERT INTO migracoes (nome) VALUES ('perm-gprojetos-2.6')");
+  }
+  // v2.8: Quadro de Avisos (coordenação publica e gerencia; apoio publica; os demais leem)
+  if (!await um("SELECT nome FROM migracoes WHERE nome='perm-avisos-2.8'")) {
+    const NIV = { Administrador: 3, 'Coordenação': 3, Docente: 1, 'Secretaria e Apoio': 2, 'Recepção': 1 };
+    for (const [grupo, n] of Object.entries(NIV)) {
+      const g = await um('SELECT id FROM grupos WHERE nome=?', [grupo]);
+      if (g) await q('INSERT IGNORE INTO grupo_permissoes VALUES ?', [[[g.id, 'avisos', n]]]);
+    }
+    await q("INSERT INTO migracoes (nome) VALUES ('perm-avisos-2.8')");
   }
   if (!await um('SELECT id FROM documentos LIMIT 1')) {
     await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES ?', [DOCS]);
@@ -307,6 +317,12 @@ async function main() {
     ['Sistema', 'E-mail (SMTP) e alertas por e-mail', 'Em Configurações > E-mail da unidade informe servidor SMTP, porta, segurança (Nenhuma, STARTTLS ou SSL/TLS), usuário, senha e remetente. A senha é guardada cifrada e nunca volta para a tela. Use "Enviar e-mail de teste" antes de ativar. Para receber o resumo dos alertas, ligue "Resumo automático" nos parâmetros e cada pessoa marca "Alertas por e-mail" em Meu perfil. O resumo traz só os alertas que a pessoa já veria no sino, no nível escolhido (só urgentes, ou urgentes e de atenção), sem repetir o mesmo alerta. "Enviar resumo agora" dispara na hora. A chave que cifra a senha fica no arquivo .chave-segredos (ou na variável CHAVE_SEGREDOS): faça backup junto com o .env.'],
     ['Painel', 'Painel do coordenador', 'No menu, Painel do coordenador reúne o que precisa de atenção: turmas em andamento, aulas sem docente ou sala, aulas sem fechamento, conflitos, carga dos docentes das próximas semanas e os alertas importantes. Aparece para quem coordena (permissão em Aulas nível 3).'],
     ['Aulas', 'Atividade externa na carga horária e aviso de feriado', 'Toda atividade externa entra na carga horária do curso e conta como dia de aula. Escolha o que ela computa: um Conteúdo, uma UC inteira ou o Projeto Integrador (a UC precisa ser de projeto). Sempre há um docente que acompanha: o do conteúdo ou da UC, ou outro que você informar. Ao cadastrar um feriado (também em lote e nas sugestões), o sistema avisa quantas aulas planejadas e quantas turmas foram afetadas e quais; ajuste em Aulas e Agenda.'],
+  );
+  NOVOS_DOCS.push(
+    ['Comunicação', 'Quadro de Avisos', 'No menu Comunicação, o Quadro de Avisos traz os comunicados da coordenação e do apoio para toda a equipe: informações da instituição, das turmas e das aulas. Para publicar (coordenação e apoio), clique em Novo aviso: título, texto, imagem opcional, "Entra no ar em" e "Sai do ar em" (data e hora). Marque Importante para destacar e gerar alerta de atenção. Cada aviso no ar também chega como alerta no sino. Quem lê clica em "Li e estou ciente"; quem publicou vê, em Leituras, quem já leu e quem falta. Depois que o aviso sai do ar (por data ou por Encerrar agora) ele some para a equipe e fica só no Registro, visível a quem publicou e à coordenação, para conferir depois. Avisos nunca são apagados.'],
+    ['Pessoas', 'Afinidades em lote', 'Em Afinidades, o botão "Aplicar em lote" marca o mesmo nível para vários docentes e várias UCs de uma vez: escolha os docentes, marque as UCs (ou use "da UC 1 até a UC 8") e o nível (Básico, Intermediário, Avançado ou Sem afinidade para remover). Com "Só onde ainda não há afinidade" o que já foi marcado não muda. Depois ajuste as exceções na matriz. O docente comum só aplica em lote para si mesmo.'],
+    ['Cursos', 'Exportar o curso em JSON e excluir curso ou turma', 'Na tela do curso, "Exportar JSON" baixa o curso inteiro (saídas, UCs, conteúdos e indicadores) no mesmo formato da importação: guarde como cópia de segurança e restaure com Importar PO/PC (JSON) se o curso for excluído por engano. "Copiar para Outra Unidade" leva o curso para outra unidade. Para excluir uma turma não pode haver alunos nela; para excluir um curso não pode haver turmas. O sistema diz quais impedem. Se só terminou, mude a situação para Encerrada ou Encerrado em vez de excluir.'],
+    ['Sistema', 'Novas listas: tipo de parceiro, condições do aluno, feedback e local de estoque', 'Em Listas Personalizadas há mais listas editáveis: Tipos de parceiro, Condições do aluno (marcadores extras, como Trabalhador ou Estrangeiro, escolhidos no cadastro do aluno), Tipos de modelo de feedback e Tipos de local de estoque. Itens em uso não podem ser removidos. Em Reservas de Espaços, a lista de equipamentos do Inventário agora tem busca, filtro por tipo e por espaço.'],
   );
   // v2.0.2: horas do dia = 4 h por período completo da jornada (manhã, tarde, noite): recalcula as escalas já gravadas (uma única vez)
   if (!await um("SELECT nome FROM migracoes WHERE nome='escala-periodos-2.0.2'")) {

@@ -472,6 +472,15 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.8.0 - Checklist de 31/12 e Quadro de Avisos
+
+- **Quadro de Avisos** (módulo `avisos`, `src/rotas/avisos.js`, `public/js/avisos.js`, tabelas `avisos` e `aviso_leitura`): coordenação e apoio publicam texto e imagem com data/hora de entrada e saída; cada aviso no ar vira alerta; "Li e estou ciente" e relatório de leituras para quem publicou; encerrados ficam só como registro (nada é apagado). Permissões padrão: coordenação 3, apoio 2, demais 1.
+- **Afinidades em lote** (`PUT /api/afinidades/lote`).
+- **Curso**: exportar em JSON (`GET /api/cursos/:id/exportar`), fechar a janela após importar, botão "Copiar para Outra Unidade"; exclusão de curso e turma volta para a lista e explica o que impede (alunos/turmas).
+- **Listas personalizadas** novas: `tipo_parceiro`, `condicao_aluno` (campo `alunos.condicoes`), `tipo_feedback`, `tipo_local_estoque`.
+- **Feriados** com anos de 2024 a 2040; **Alunos** com filtro "Todos" por padrão e sem duplicidade Ativo/Ativos.
+- **Reservas**: formulário em blocos e seletor de equipamentos com busca, tipo e espaço. **Projetos**: telas de novo/editar/ver reorganizadas. Itens novos do menu entram no grupo padrão mesmo com menu personalizado.
+
 ## Versão 2.7.0 - Retenção de logs, e-mail, Painel do coordenador e atividade externa
 
 - **Retenção dos logs** (Configurações; `src/lib/retencao.js`, `/api/admin/retencao`): guarda mínima de 5 anos (LGPD), contada por ano; CSV antes de limpar; execução manual com confirmação ou automática (`log_retencao_auto`); a limpeza fica registrada.

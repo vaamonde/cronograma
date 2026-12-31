@@ -67,6 +67,8 @@ router.put('/cursos/:id', async (req, res) => {
 router.delete('/cursos/:id', async (req, res) => {
   exigir(req.u, 'cursos', 3);
   const c = await cursoDe(req.params.id, req.u);
+  const tur = await q('SELECT codigo FROM turmas WHERE curso_id=? ORDER BY codigo', [c.id]);
+  if (tur.length) throw new Erro(`Não é possível excluir o curso ${c.acronimo}: ele tem ${tur.length} turma(s) (${tur.slice(0, 5).map((t) => t.codigo).join(', ')}${tur.length > 5 ? '…' : ''}). Exclua as turmas primeiro ou mude a situação do curso para Encerrado.`, 409);
   const pdfs = await q('SELECT arquivo FROM curso_arquivos WHERE curso_id=?', [c.id]);
   await q('DELETE FROM cursos WHERE id=?', [c.id]); // apaga junto UCs, conteúdos e indicadores
   for (const a of pdfs) await require('../lib/arquivos').apagar('cursos', a.arquivo); // só depois de excluir de fato
@@ -435,6 +437,28 @@ async function importar(corpo, u, simular) {
   } catch (e) { if (e !== SIMULACAO) throw e; }
   return { simulado: simular, resumo, avisos: estruturaFinal.avisos };
 }
+// Exporta o curso inteiro no mesmo formato da importação (cópia de segurança de um curso, ou levar para outra instalação)
+router.get('/cursos/:id/exportar', async (req, res) => {
+  exigir(req.u, 'cursos', 1);
+  const c = await cursoDe(req.params.id, req.u);
+  const pick = (lin, campos) => Object.fromEntries(campos.map((f) => f.nome).filter((n) => lin[n] !== null && lin[n] !== undefined).map((n) => [n, lin[n]]));
+  const saidas = await q('SELECT * FROM saidas_intermediarias WHERE curso_id=? ORDER BY ordem', [c.id]);
+  const ucs = await q('SELECT * FROM ucs WHERE curso_id=? ORDER BY numero', [c.id]);
+  const out = { formato: FORMATO, exportado_em: new Date().toISOString().slice(0, 19), curso: pick(c, E.cursos.campos),
+    saidas: saidas.map((x) => pick(x, E.saidas.campos)), ucs: [] };
+  for (const uc of ucs) {
+    const cont = await q('SELECT * FROM conteudos WHERE uc_id=? ORDER BY numero', [uc.id]);
+    const ind = await q('SELECT i.*, k.numero conteudo_numero FROM indicadores i LEFT JOIN conteudos k ON k.id=i.conteudo_id WHERE i.uc_id=? ORDER BY i.numero', [uc.id]);
+    const sd = saidas.find((x) => x.id === uc.saida_id);
+    out.ucs.push({ ...pick(uc, sem(E.ucs.campos, 'saida_id')), ...(sd ? { saida: sd.ordem } : {}),
+      conteudos: cont.map((k) => pick(k, sem(E.conteudos.campos, 'docente_id'))),
+      indicadores: ind.map((i) => ({ ...pick(i, sem(E.indicadores.campos, 'conteudo_id')), ...(i.conteudo_numero ? { conteudo: i.conteudo_numero } : {}) })) });
+  }
+  await auditar(req, 'exportar', 'cursos', c.id);
+  res.setHeader('Content-Disposition', `attachment; filename="curso-${c.acronimo}-v${c.versao}.json"`);
+  res.type('application/json').send(JSON.stringify(out, null, 1));
+});
+
 router.post('/cursos/importar', async (req, res) => {
   exigir(req.u, 'cursos', 2);
   for (const m of ['ucs', 'conteudos', 'indicadores']) exigir(req.u, m, 2);

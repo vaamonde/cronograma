@@ -11,10 +11,14 @@ const ent = (n) => ctx.eu.entidades[n];
 const dec = (n) => Math.round(Number(n) * 10);
 const fmt = (n) => (n === null || n === undefined ? '' : String(Number(n)).replace('.', ','));
 const COR = { Completo: 'success', Incompleto: 'danger', Excedente: 'warning', 'Sem conteúdos': 'secondary' };
+// Depois de excluir o registro que está aberto, volta para a lista (e a recarrega se já estiver nela)
+export function voltarPara(hash) {
+  if (window.location.hash === hash) recarregar(); else window.location.hash = hash;
+}
 const selo = (t, cor) => h('span', { class: `badge text-bg-${cor}` }, t);
 
 // Janela de edição genérica: salvar, excluir e ajustes específicos
-export function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExcluir, depois, extra, secoes }) {
+export function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExcluir, depois, aposExcluir, extra, secoes }) {
   let m;
   const fechar = () => { m.hide(); (depois || recarregar)(); };
   const corpo = secoes
@@ -32,7 +36,7 @@ export function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExc
         if (!window.confirm(podeExcluir)) return;
         await api(url, { method: 'DELETE' });
         aviso('Registro excluído.');
-        fechar();
+        if (aposExcluir) { m.hide(); aposExcluir(); } else fechar();
       }) }, icone('trash'), ' Excluir') : null,
       h('button', { class: 'btn btn-primary' }, 'Salvar'))));
   if (extra) lugarExtra.replaceWith(extra(form));
@@ -80,6 +84,7 @@ function formCurso(reg, e = ent('cursos')) {
     existe: Boolean(reg), nivel: 'cursos', secoes: SECOES_CURSO,
     podeExcluir: 'Excluir o curso apaga também UCs, conteúdos, indicadores e saídas dele. Confirma?',
     depois: () => { if (reg && !window.location.hash.endsWith(String(reg.id))) window.location.hash = '#/cursos'; recarregar(); },
+    aposExcluir: () => voltarPara('#/cursos'),
   });
   // presencial = total - EAD, enquanto o usuário não digitar outro valor
   const { ch_total: t, ch_ead: ea, ch_presencial: p } = form.elements;
@@ -106,7 +111,7 @@ function importacao() {
         `${simular ? 'Prévia (nada foi gravado): ' : 'Importado: '}curso ${x.curso}, ${x.saidas} saída(s), ${x.ucs} UC(s), ${x.conteudos} conteúdo(s), ${x.indicadores} indicador(es).`),
       r.avisos.length ? h('ul', { class: 'small' }, r.avisos.map((a) => h('li', {}, a.texto))) : null,
     ].filter(Boolean));
-    if (!simular) { aviso('Importação concluída.'); recarregar(); }
+    if (!simular) { aviso('Importação concluída.'); m.hide(); recarregar(); }
   });
   const copiarPrompt = tentar(async () => {
     const r = await fetch('/modelos/prompt-ia.txt');
@@ -141,6 +146,13 @@ async function curso(id, aba) {
         aviso('Curso copiado. Troque de unidade para vê-lo.'); m.hide();
       }) }, 'Copiar'))));
   };
+  const exportar = tentar(async () => {
+    const r = await fetch(`/api/cursos/${c.id}/exportar`, { headers: { 'X-Requested-With': 'cronograma' } });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'Não foi possível exportar.');
+    const a = h('a', { href: URL.createObjectURL(await r.blob()), download: `curso-${c.acronimo}-v${c.versao}.json` });
+    document.body.append(a); a.click(); a.remove();
+    aviso('Curso exportado. Para restaurar, use Importar PO/PC (JSON).');
+  });
   const alertas = d.avisos.filter((a) => a.nivel !== 'info');
   const infos = d.avisos.filter((a) => a.nivel === 'info');
   return h('section', {},
@@ -148,7 +160,8 @@ async function curso(id, aba) {
       h('a', { href: '#/cursos', class: 'btn btn-sm btn-outline-secondary' }, icone('arrow-left'), ' Cursos'),
       h('h1', { class: 'h4 mb-0 me-auto' }, `${c.acronimo} - ${c.nome}`),
       pode('cursos', 2) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => formCurso(c) }, icone('pencil-square'), ' Dados do curso') : null,
-      pode('cursos', 2) && unidades.length > 1 ? h('button', { class: 'btn btn-outline-secondary', onclick: copiar }, icone('copy'), ' Copiar') : null),
+      pode('cursos', 2) && unidades.length > 1 ? h('button', { class: 'btn btn-outline-secondary', onclick: copiar }, icone('copy'), ' Copiar para Outra Unidade') : null,
+      pode('cursos', 1) ? h('button', { class: 'btn btn-outline-secondary', onclick: exportar }, icone('download'), ' Exportar JSON') : null),
     h('p', { class: 'text-muted' }, [c.tipo, `versão ${c.versao}`, c.situacao, `${fmt(c.ch_total)}h (${fmt(c.ch_presencial)}h presencial + ${fmt(c.ch_ead)}h EAD)`,
       `${fmt(c.horas_dia_diurno)}h/dia manhã e tarde, ${fmt(c.horas_dia_noturno)}h/dia noite`, `frequência mínima ${c.frequencia_minima}%`, `arredonda ${c.arredondamento.toLowerCase()}`].join(' · ')),
     await blocoPdf(c, pode('cursos', 2)),

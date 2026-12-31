@@ -5,7 +5,7 @@ import { lista } from './lista.js';
 import { cartaoUc, barraRecolher } from './recolher.js';
 import { assistenteNova, montar, copiar as copiarTurma, copiarPlanoDe, importarCsv } from './turma-assistente.js';
 import { ctx, pode, editar } from './telas.js';
-import { editor, recarregar } from './cursos.js';
+import { editor, recarregar, voltarPara } from './cursos.js';
 import { conferirCarga } from './carga-turma.js';
 
 const ent = (n) => ctx.eu.entidades[n];
@@ -24,7 +24,8 @@ async function formTurma(reg) {
     ? { ...x, tipo: 'enum', opcoes: cursos.filter((c) => c.situacao !== 'Encerrado' || c.id === reg?.curso_id).map((c) => ({ valor: c.id, texto: `${c.acronimo} - ${c.nome} (v${c.versao})` })) } : x));
   return editor({ titulo: reg ? `Editar turma ${reg.codigo}` : 'Nova turma', defs, valores: reg || {}, url: reg ? `/turmas/${reg.id}` : '/turmas',
     existe: Boolean(reg), nivel: 'turmas', podeExcluir: 'Excluir a turma apaga também o Plano Coletivo dela. Confirma?',
-    depois: () => { if (reg && !window.location.hash.endsWith(String(reg.id))) window.location.hash = '#/turmas'; recarregar(); } });
+    depois: () => { if (reg && !window.location.hash.endsWith(String(reg.id))) window.location.hash = '#/turmas'; recarregar(); },
+    aposExcluir: () => voltarPara('#/turmas') });
 }
 async function listaTurmas() {
   const linhas = await api('/turmas');
@@ -183,8 +184,46 @@ export async function afinidades(cursoId, visao = 'matriz') {
       h('tfoot', {}, h('tr', {}, h('th', { class: 'position-sticky start-0 bg-white' }, 'Docentes aptos'),
         ucs.flatMap((u) => d.conteudos.filter((k) => k.uc_id === u.id).map((k) => h('td', { class: 'text-center' }, h('span', { id: `apt${k.id}`, class: k.aptos ? '' : 'text-danger fw-bold' }, k.aptos))))))));
   }
+  const lote = () => {
+    const ucsCom = d.ucs.filter((u) => d.conteudos.some((k) => k.uc_id === u.id));
+    const docs = d.docentes.filter((x) => d.pode_todos || x.id === d.eu);
+    const marca = (nome, itens, rotulo, marcados) => h('div', { class: 'border rounded p-2 mb-2', style: 'max-height:14rem;overflow:auto' },
+      itens.map((i) => h('div', { class: 'form-check' }, h('input', { type: 'checkbox', class: 'form-check-input', name: nome, value: i.id, id: `${nome}${i.id}`, checked: marcados(i) }),
+        h('label', { class: 'form-check-label', for: `${nome}${i.id}` }, rotulo(i)))));
+    const ate = (ini, fim) => { for (const c of form.querySelectorAll('input[name=uc]')) { const n = Number(c.dataset.n); c.checked = n >= ini && n <= fim; } };
+    const de = h('input', { type: 'number', class: 'form-control form-control-sm', min: 1, 'aria-label': 'UC inicial', style: 'width:5rem' });
+    const ateI = h('input', { type: 'number', class: 'form-control form-control-sm', min: 1, 'aria-label': 'UC final', style: 'width:5rem' });
+    const nivelSel = h('select', { class: 'form-select', name: 'nivel', 'aria-label': 'Nível' }, NIVEIS.map((n, i) => h('option', { value: i, selected: i === 3 }, i === 0 ? 'Sem afinidade (remover)' : n)));
+    let m;
+    const form = h('form', { onsubmit: tentar(async (ev) => {
+      ev.preventDefault();
+      const pega = (n) => [...form.querySelectorAll(`input[name=${n}]:checked`)].map((x) => Number(x.value));
+      const r = await api('/afinidades/lote', { method: 'PUT', body: { funcionario_ids: pega('doc'), uc_ids: pega('uc'), nivel: Number(nivelSel.value), so_vazias: form.elements.so_vazias.checked } });
+      aviso(`${r.docentes} docente(s) x ${r.conteudos} conteúdo(s): ${r.alterados} afinidade(s) gravada(s).`);
+      m.hide(); recarregar();
+    }) },
+    h('p', { class: 'small text-muted' }, 'Aplica o mesmo nível a vários docentes e várias UCs de uma vez. Depois ajuste só as exceções na matriz.'),
+    h('div', { class: 'fw-semibold mb-1' }, '1. Docentes'),
+    docs.length > 1 ? h('div', { class: 'mb-1 small' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); form.querySelectorAll('input[name=doc]').forEach((c) => { c.checked = true; }); } }, 'marcar todos'), ' · ',
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); form.querySelectorAll('input[name=doc]').forEach((c) => { c.checked = false; }); } }, 'limpar')) : null,
+    marca('doc', docs, (x) => x.nome, (x) => docs.length === 1 || x.id === d.eu && !d.pode_todos),
+    h('div', { class: 'fw-semibold mb-1' }, '2. UCs'),
+    h('div', { class: 'd-flex flex-wrap gap-2 align-items-center small mb-1' }, 'Da UC', de, 'até a UC', ateI,
+      h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => ate(Number(de.value) || 0, Number(ateI.value) || 9999) }, 'Marcar faixa'),
+      h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => ate(0, 9999) }, 'Todas'),
+      h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => ate(1, 0) }, 'Limpar')),
+    h('div', { class: 'border rounded p-2 mb-2', style: 'max-height:14rem;overflow:auto' }, ucsCom.map((u) => h('div', { class: 'form-check' },
+      h('input', { type: 'checkbox', class: 'form-check-input', name: 'uc', value: u.id, id: `uc${u.id}`, 'data-n': u.numero }),
+      h('label', { class: 'form-check-label', for: `uc${u.id}` }, `${u.chave} ${u.nome} `, h('span', { class: 'text-muted' }, `(${d.conteudos.filter((k) => k.uc_id === u.id).length} conteúdo(s))`))))),
+    h('div', { class: 'fw-semibold mb-1' }, '3. Nível'), nivelSel,
+    h('div', { class: 'form-check mt-2' }, h('input', { type: 'checkbox', class: 'form-check-input', name: 'so_vazias', id: 'so_vazias' }),
+      h('label', { class: 'form-check-label', for: 'so_vazias' }, 'Só onde ainda não há afinidade (não muda o que já foi marcado)')),
+    h('div', { class: 'text-end mt-3' }, h('button', { class: 'btn btn-primary' }, 'Aplicar')));
+    m = modal('Aplicar afinidades em lote', form, { largo: true });
+  };
   return h('section', {}, h('h1', { class: 'h4' }, 'Afinidades dos docentes'),
-    h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3' }, cursoSel, abas), legenda, corpo);
+    h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3' }, cursoSel, abas,
+      d.conteudos.length && pode('afinidades', 2) ? h('button', { class: 'btn btn-outline-primary ms-auto', onclick: lote }, icone('stack'), ' Aplicar em lote') : null), legenda, corpo);
 }
 
 // ---------- Modelos de Feedback ----------

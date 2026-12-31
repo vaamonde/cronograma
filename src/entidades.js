@@ -75,7 +75,7 @@ module.exports = {
     tabela: 'parceiros', titulo: 'Parceiros', ordem: 'nome', escopo: 'unidade_id',
     campos: [
       c('nome', 'Nome da empresa / instituição', 'texto', { obrig: true, max: 160, lista: true, col: 8 }),
-      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 4, inicial: 'Empresa', opcoes: ['Empresa', 'Instituição de ensino', 'Órgão público', 'ONG / associação', 'Outro'] }),
+      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 4, inicial: 'Empresa', dinamica: 'tipo_parceiro', opcoes: [] }),
       c('documento', 'CNPJ / documento', 'texto', { max: 30, col: 4 }),
       c('contato', 'Pessoa de contato', 'texto', { max: 120, lista: true, col: 4 }),
       c('telefone', 'Telefone', 'texto', { max: 30, lista: true, col: 4 }),
@@ -232,7 +232,7 @@ module.exports = {
   feedbacks: {
     tabela: 'feedbacks', titulo: 'Modelos de Feedback', ordem: 'tipo, titulo',
     campos: [
-      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 4, opcoes: ['Avaliativo', 'Construtivo', 'Formativo', 'Positivo', 'Negativo', 'Geral', 'Outro'] }),
+      c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 4, dinamica: 'tipo_feedback', opcoes: [] }),
       c('titulo', 'Título do modelo', 'texto', { obrig: true, max: 120, lista: true, col: 8 }),
       c('descricao', 'Texto do feedback', 'area', { obrig: true, max: 5000, dica: 'Use [colchetes] onde o docente deve completar: [conteúdo da UC], [indicador]...' }),
       c('ativo', 'Ativo', 'bool', { inicial: 1 }),
@@ -257,6 +257,7 @@ module.exports = {
       c('bolsa', 'Bolsista', 'bool', { col: 3 }),
       c('qp', 'QP (cursa só algumas UCs)', 'bool', { col: 3, dica: 'Qualificação profissional: marque abaixo as UCs que o aluno cursa.' }),
       c('representante', 'Representante de sala', 'bool', { col: 3 }),
+      c('condicoes', 'Outras condições do aluno', 'set', { dinamica: 'condicao_aluno', opcoes: [], dica: 'Marcadores extras; a lista é personalizável em Listas Personalizadas.' }),
       c('situacao', 'Situação', 'enum', { obrig: true, col: 3, lista: true, inicial: 'Ativo', dinamica: 'situacao_aluno', opcoes: [] }),
       c('motivo_saida', 'Motivo / observação da situação', 'texto', { max: 255, col: 6 }),
       c('avaliacao_diagnostica', 'Avaliação diagnóstica (observações do docente)', 'area', { max: 5000 }),
@@ -313,7 +314,7 @@ module.exports = {
     tabela: 'locais_estoque', titulo: 'Locais de estoque',
     campos: [
       c('nome', 'Nome do local', 'texto', { obrig: true, max: 100, col: 6, lista: true }),
-      c('tipo', 'Tipo', 'enum', { obrig: true, col: 3, lista: true, inicial: 'Almoxarifado', opcoes: ['Almoxarifado', 'Laboratório', 'Outro'] }),
+      c('tipo', 'Tipo', 'enum', { obrig: true, col: 3, lista: true, inicial: 'Almoxarifado', dinamica: 'tipo_local_estoque', opcoes: [] }),
       c('acesso', 'Acesso', 'enum', { obrig: true, col: 3, lista: true, inicial: 'Livre', opcoes: ['Livre', 'Mediante solicitação'], dica: 'Mediante solicitação: só o Almoxarifado movimenta; os demais pedem.' }),
       c('sala_id', 'Laboratório vinculado', 'int', { col: 6, min: 0, maxv: 2147483647 }), // lista montada na tela
       c('responsavel', 'Responsável', 'texto', { max: 120, col: 6 }),

@@ -103,7 +103,9 @@ router.put('/turmas/:id', async (req, res) => {
 router.delete('/turmas/:id', async (req, res) => {
   exigir(req.u, 'turmas', 3);
   const t = await turmaDe(req.params.id, req.u);
-  await q('DELETE FROM turmas WHERE id=?', [t.id]); // apaga junto o Plano Coletivo da turma
+  const al = (await um('SELECT COUNT(*) n FROM alunos WHERE turma_id=?', [t.id])).n;
+  if (al) throw new Erro(`Não é possível excluir a turma ${t.codigo}: ela tem ${al} aluno(s) cadastrado(s). Exclua os alunos em Alunos (ou mude a situação da turma para Encerrada) e tente de novo.`, 409);
+  await q('DELETE FROM turmas WHERE id=?', [t.id]); // apaga junto o Plano Coletivo e as aulas da turma
   await auditar(req, 'excluir', 'turmas', t.id);
   res.json({ ok: true });
 });

@@ -369,6 +369,7 @@ CREATE TABLE IF NOT EXISTS alunos (
   bolsa TINYINT(1) NOT NULL DEFAULT 0,
   qp TINYINT(1) NOT NULL DEFAULT 0,
   representante TINYINT(1) NOT NULL DEFAULT 0,
+  condicoes VARCHAR(500) NULL,
   situacao VARCHAR(40) NOT NULL DEFAULT 'Ativo',
   data_situacao DATE,
   motivo_saida VARCHAR(255),
@@ -1035,3 +1036,32 @@ CREATE TABLE IF NOT EXISTS alerta_email_envio (
   FOREIGN KEY (alerta_id) REFERENCES alertas(id) ON DELETE CASCADE,
   FOREIGN KEY (usuario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
 );
+
+-- Quadro de Avisos (v2.8): comunicados da coordenação/apoio, com publicação e remoção programadas. Nunca são apagados.
+CREATE TABLE IF NOT EXISTS avisos (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL,
+  titulo VARCHAR(160) NOT NULL,
+  texto TEXT NOT NULL,
+  imagem VARCHAR(80) NULL,
+  importante TINYINT(1) NOT NULL DEFAULT 0,
+  publicar_em DATETIME NOT NULL,
+  expirar_em DATETIME NULL,
+  encerrado_em DATETIME NULL,
+  encerrado_por INT NULL,
+  criado_por INT NULL,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY (unidade_id, publicar_em),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (criado_por) REFERENCES funcionarios(id) ON DELETE SET NULL,
+  FOREIGN KEY (encerrado_por) REFERENCES funcionarios(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS aviso_leitura (
+  aviso_id INT NOT NULL,
+  usuario_id INT NOT NULL,
+  lido_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (aviso_id, usuario_id),
+  FOREIGN KEY (aviso_id) REFERENCES avisos(id) ON DELETE CASCADE,
+  FOREIGN KEY (usuario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

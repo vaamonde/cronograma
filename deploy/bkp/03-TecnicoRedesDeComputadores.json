@@ -1,0 +1,683 @@
+{
+ "formato": "cronograma-curso/1",
+ "curso": {
+  "nome": "Técnico em Redes de Computadores",
+  "acronimo": "TRC",
+  "versao": "3",
+  "tipo": "Habilitação Técnica",
+  "situacao": "Em cadastro",
+  "formato_oferta": "Presencial",
+  "ch_total": 1000,
+  "ch_ead": 0,
+  "qtd_ucs": 16,
+  "qtd_pi": 3,
+  "qtd_saidas": 3,
+  "numero_plano": "296",
+  "ficha_tecnica": "17204",
+  "cbo": "3171-10",
+  "area_negocio": "Tecnologia da Informação",
+  "subarea": "Redes e Infraestrutura",
+  "eixo": "Informação e Comunicação",
+  "resolucao": "Resolução nº 07/2021 de 06/04/2021, Conselho Regional do Senac São Paulo",
+  "vigencia_inicio": "2021-08-01",
+  "escolaridade_minima": "Cursando, no mínimo, o 2º ano do Ensino Médio",
+  "estagio": "Opcional",
+  "curso_experimental": false,
+  "horas_dia_diurno": 4,
+  "horas_dia_noturno": 3.5,
+  "frequencia_minima": 75,
+  "arredondamento": "Por conteúdo",
+  "tolerancia_excesso": 3.5,
+  "requisitos_acesso": "Para matrícula na Habilitação Profissional Técnica, o(a) candidato(a) deve estar cursando, no mínimo, o 2º ano do Ensino Médio.\nDocumentos:\n• RG e CPF ou outro documento de identificação que comprove a numeração destes registros (apresentação);\n• Certificado ou Histórico Escolar de conclusão do Ensino Médio ou outros documentos educacionais que comprovem a conclusão do Ensino Médio (entregar cópia simples); ou\n• Declaração de escola, comprovando estar cursando a escolaridade mínima exigida (entregar cópia simples).\nAs inscrições e as matrículas devem ser efetuadas conforme cronograma estabelecido pela Unidade, atendidos os requisitos de acesso e nos termos regimentais.\nPara matrícula na(s) Qualificação(ões) Profissional(is) Técnicas, quando realizadas de forma independente da habilitação, o(a) candidato(a) deve ter no mínimo o Ensino Fundamental completo.\nDocumentos:\n• RG e CPF ou outro documento de identificação que comprove a numeração destes registros (apresentação);\n• Certificado ou Histórico Escolar de conclusão do Ensino Fundamental ou outros documentos educacionais que comprovem a conclusão do Ensino Fundamental (entregar cópia simples).\nAs inscrições e as matrículas devem ser efetuadas conforme cronograma estabelecido pela Unidade, atendidos os requisitos de acesso e nos termos regimentais.",
+  "perfil_profissional": "O Técnico em Redes de Computadores é o profissional que projeta e supervisiona a implantação dos ativos e passivos da infraestrutura física e lógica de uma rede cliente/servidor, visando a confiabilidade, integridade e disponibilidade dos dados na rede. Também realiza a instalação, configuração e manutenção dos dispositivos de rede, como roteadores, switches, dispositivos de redes sem fio e demais equipamentos de rede. Faz a implementação e administração de sistemas operacionais em redes cliente/servidor alinhado com os planos de negócios da empresa, obedecendo as regras das políticas de segurança da empresa, legislações vigentes e preservação ambiental.\nO profissional habilitado pelo Senac tem como marcas formativas: domínio técnico-científico, visão crítica, atitude empreendedora, sustentável e colaborativa, com foco em resultados. Essas marcas reforçam o compromisso da instituição com a formação integral do ser humano, considerando aspectos relacionados ao mundo do trabalho e ao exercício da cidadania. Essa perspectiva propicia o comprometimento do aluno com a qualidade do trabalho, o desenvolvimento de uma visão ampla e consciente sobre sua atuação profissional e sobre sua capacidade de transformação da sociedade.\nA ocupação está situada no Eixo Tecnológico Informação e Comunicação.\nA seguir estão as competências que compõem o perfil do Técnico em Redes de Computadores:\n• Planejar e executar a instalação de redes locais de computadores.\n• Planejar e executar a manutenção de redes locais de computadores.\n• Planejar e executar a instalação, a configuração e o monitoramento de sistemas operacionais de redes locais (servidores).\n• Implementar protocolos de rede em roteadores e switches.\n• Implementar roteamento e switching.\n• Planejar e executar a manutenção de servidores.\n• Implementar cabeamento estruturado e telefonia IP.\n• Implementar política de administração de redes e serviços de disponibilidade.\n• Planejar e implementar a segurança física e lógica em redes de computadores\n• Planejar e implementar a segurança em redes sem fio.\n• Planejar e implementar a criptografia de dados e certificados digitais\n• Planejar e implementar a segurança em servidores Windows e Linux.\n• Implantar etapas de gerenciamento de projetos e governança de processos em TI.",
+  "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+  "instalacoes": "• Laboratório de informática com acesso à internet e computadores com suporte à virtualização.\n• Laboratório de hardware com a seguinte configuração:\n▪ Kit morto: computador completo com gabinete e todas as peças internas. Não precisa estar funcionando.\n▪ Kit troubleshooting: computador completo com gabinete e todas as peças internas. Tudo deve estar funcionando para práticas de troubleshooting.\n▪ Kit instalação: computador completo com gabinete e todas as peças internas. Tudo deve estar funcionando para práticas de instalação e configuração de softwares.\n▪ Kit virtualização: computador completo core i5 ou i7 com suporte a virtualização. Tudo deve estar funcionando para práticas de servidores e programação.\n▪ Mobiliário: armários para armazenamento de materiais e bancadas para trabalhar com a montagem, a instalação e a manutenção de computadores.\n▪ Componentes de hardware: gabinetes com fontes compatíveis, memórias RAM, placa de vídeo off-board, discos rígidos, adaptador de som off-board, adaptador de rede com fio, adaptador de rede sem fio, adaptador de i/o, placa-mãe com processador compatível (Pentium, AMD, Cyrix, Intel, entre outros e com alguns modelos de 32 e de 64 bits), cooler, adaptador acelerador gráfico 3D, teclado USB, mouse USB, drive de CD-ROM/DVD-ROM, gravadora de DVD, adaptador diagnóstico, adaptador USB wireless, caixas de som, monitores de vídeo LED; dispositivos de áudio.\n▪ Ferramentas: luminárias, multímetros com sinalizador sonoro, pulseiras de aterramento antiestáticas, mantas antiestáticas ESD para bancada, pinças para manutenção de computadores, kits de ferramentas (chaves teste tipo fenda, chaves teste digital, chaves Philips 3/16x5’, alicates de corte rente, alicates de bico fino, alicates de bico serrilhado, alicates decapador, alicates de crimpar cabo UTP), ferramentas de inserção (punchdown), testadores de cabo, aspirador de pó manual.\n▪ Insumos: abraçadeiras, pincel para limpeza, álcool isopropílico, pasta térmica, conectores RJ45, conectores Jack Fêmea RJ 45, caixa de cabo categoria 5 ou 6. Opcional: ferros de solda, estanho para solda, sugadores de solda, cuba ultrassônica, rotuladores eletrônico, fitas para rotulador eletrônico, velcros dupla face.\n▪ Equipamentos de rede: roteador, switch, Access Point, roteador wireless, patch panel, rack para equipamentos de rede, organizador de cabo de 1U, bloco IDC110, régua elétrica, conectores/terminadores IDC110, alicate de crimpagem.\n▪ Impressora: jato de tinta para manutenção de impressoras. Impressora para impressão local com conexão à rede, pode ser: jato de tinta ou laser.\n• Softwares: windows desktop mais atual, Pacote Office, utilitários de antivírus, diagnóstico, sistemas operacionais de código aberto, software de gerenciamento de projetos, navegadores web, virtualização, emulador de servidor, emulador de roteadores e switches, sistema operacional de redes, storage para backup, análise de protocolos, anti-malware, firewall, snnifer, port scanner e honeypot, conexões wireless (software de monitoramento e administração de redes, versão livre e proprietária)."
+ },
+ "saidas": [
+  {
+   "ordem": 1,
+   "nome": "Assistente de Operação de Redes de Computadores",
+   "ch_prevista": 308
+  },
+  {
+   "ordem": 2,
+   "nome": "Assistente de Implantação e Administração de Infraestrutura de Redes de Computadores",
+   "ch_prevista": 402
+  },
+  {
+   "ordem": 3,
+   "nome": "Assistente de Segurança em Redes de Computadores",
+   "ch_prevista": 290
+  }
+ ],
+ "ucs": [
+  {
+   "numero": 1,
+   "tipo": "Competência",
+   "ch": 96,
+   "ch_ead": 0,
+   "nome": "Planejar e executar a instalação de redes locais de computadores",
+   "saida": 1,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 8,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno irá realizar o planejamento e a instalação de uma rede LAN. Conhecerá os fundamentos de topologia de rede, cabeamento estruturado e equipamentos que compõe a implantação de rede.",
+   "habilidades": "Comunicar-se de maneira assertiva.\nElaborar documentos técnicos.\nInterpretar textos técnicos.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.\nOrganizar materiais, ferramentas, instrumentos, documentos e local de trabalho.\nAdministrar as etapas do processo de instalação e os recursos disponíveis.\nMediar conflitos nas situações de trabalho.\nAnalisar as etapas do processo de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "SOUSA, L. B. Redes de computadores: guia total. São Paulo: Érica, 2014.",
+   "bibliografia_complementar": "COMER, D. E. Redes de computadores e internet. Porto Alegre: Bookman, 2016.\nMARIN, P. S. Cabeamento estruturado: desvendando cada passo: do projeto à instalação. São Paulo: Érica, 2013.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Planeja redes locais conforme as condições do ambiente.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes",
+     "correlacao": "1, 3, 4, 5, 6, 7"
+    },
+    {
+     "numero": 2,
+     "descricao": "Interpreta requisitos pré-estabelecidos de acordo com projetos de rede.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes",
+     "correlacao": "1, 3, 4, 5"
+    },
+    {
+     "numero": 3,
+     "descricao": "Instala fisicamente redes locais de acordo com as normas e os padrões dos fabricantes.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes",
+     "correlacao": "4, 5, 6, 7"
+    },
+    {
+     "numero": 4,
+     "descricao": "Configura equipamentos de redes locais de computadores, de acordo com projeto ou documentação pré-definida.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes",
+     "correlacao": "4, 5, 6, 7"
+    },
+    {
+     "numero": 5,
+     "descricao": "Configura a segurança da rede local de acordo com a política de segurança da organização.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes",
+     "correlacao": ""
+    },
+    {
+     "numero": 6,
+     "descricao": "Testa e realiza correções no funcionamento dos equipamentos de redes locais utilizando ferramentas de diagnóstico de redes específicos conforme recomendação técnica.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes",
+     "correlacao": "1, 3, 4, 5, 6"
+    },
+    {
+     "numero": 7,
+     "descricao": "Instala e configura as ferramentas de monitoramento de redes conforme as especificações dos fabricantes.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes",
+     "correlacao": "4, 6, 7"
+    },
+    {
+     "numero": 8,
+     "descricao": "Realiza as etapas do processo de instalação de redes locais de computadores de acordo com as normas e os procedimentos técnicos.",
+     "conhecimentos": "1. Eletricidade aplicada a redes\n2. Sistema operacional\n3. Arquiteturas de redes\n4. Planejamento de redes\n5. Cabeamento\n6. Configurações de redes locais\n7. Segurança de redes",
+     "correlacao": "4, 6, 7"
+    }
+   ]
+  },
+  {
+   "numero": 2,
+   "tipo": "Competência",
+   "ch": 96,
+   "ch_ead": 0,
+   "nome": "Planejar e executar a manutenção de redes locais de computadores",
+   "saida": 1,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 4,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno irá realizar o diagnóstico, manutenção, ajustes e homologação das redes de computadores, tanto da parte física quanto da parte lógica. Ampliará os conhecimentos para executar a avaliação geral do computador, configurar o ambiente em rede e reparar o cabeamento para que a rede funcione conforme as recomendações dos fabricantes.",
+   "habilidades": "Comunicar-se de maneira assertiva.\nElaborar documentos técnicos.\nInterpretar textos técnicos.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.\nOrganizar materiais, ferramentas, instrumentos, documentos e local de trabalho.\nAdministrar as etapas do processo de instalação e os recursos disponíveis.\nMediar conflitos nas situações de trabalho.\nAnalisar as etapas do processo de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "COMER, D. E. Redes de computadores e internet. Porto Alegre: Bookman, 2016.",
+   "bibliografia_complementar": "HAYAMA, M. M. Montagem de redes locais: prático e didático. São Paulo: Érica, 2011.\nRUFINO, N. M. de O. Segurança em redes sem fio. São Paulo: Novatec, 2015.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Realiza diagnóstico de funcionalidade da rede local conforme recomendações técnicas de software de monitoramento.",
+     "conhecimentos": "1. Manuais de fabricantes de equipamentos de redes\n2. Fundamentos de segurança da rede\n3. Legislação de Segurança da Informação\n4. Ferramentas de monitoramento de segurança de redes locais\n5. Monitoramento de tráfego de redes locais\n6. Infraestrutura de redes locais\n7. Manutenção de cabeamento\n8. Homologação do funcionamento da rede local\n9. Sustentabilidade\n10. Normas técnicas de segurança do trabalho\n11. Normas técnicas de operação para reparo e manutenção",
+     "correlacao": "1, 2, 6, 8, 9, 10, 11"
+    },
+    {
+     "numero": 2,
+     "descricao": "Substitui os componentes de rede local, conforme o diagnóstico realizado e as recomendações técnicas dos fabricantes.",
+     "conhecimentos": "1. Manuais de fabricantes de equipamentos de redes\n2. Fundamentos de segurança da rede\n3. Legislação de Segurança da Informação\n4. Ferramentas de monitoramento de segurança de redes locais\n5. Monitoramento de tráfego de redes locais\n6. Infraestrutura de redes locais\n7. Manutenção de cabeamento\n8. Homologação do funcionamento da rede local\n9. Sustentabilidade\n10. Normas técnicas de segurança do trabalho\n11. Normas técnicas de operação para reparo e manutenção",
+     "correlacao": "1, 2, 6, 8, 9, 10, 11"
+    },
+    {
+     "numero": 3,
+     "descricao": "Repara cabeamento de redes locais conforme as recomendações técnicas dos fabricantes.",
+     "conhecimentos": "1. Manuais de fabricantes de equipamentos de redes\n2. Fundamentos de segurança da rede\n3. Legislação de Segurança da Informação\n4. Ferramentas de monitoramento de segurança de redes locais\n5. Monitoramento de tráfego de redes locais\n6. Infraestrutura de redes locais\n7. Manutenção de cabeamento\n8. Homologação do funcionamento da rede local\n9. Sustentabilidade\n10. Normas técnicas de segurança do trabalho\n11. Normas técnicas de operação para reparo e manutenção",
+     "correlacao": "2, 3, 4, 5, 7, 8"
+    },
+    {
+     "numero": 4,
+     "descricao": "Testa e realiza correções na rede local de computadores conforme as recomendações técnicas dos fabricantes.",
+     "conhecimentos": "1. Manuais de fabricantes de equipamentos de redes\n2. Fundamentos de segurança da rede\n3. Legislação de Segurança da Informação\n4. Ferramentas de monitoramento de segurança de redes locais\n5. Monitoramento de tráfego de redes locais\n6. Infraestrutura de redes locais\n7. Manutenção de cabeamento\n8. Homologação do funcionamento da rede local\n9. Sustentabilidade\n10. Normas técnicas de segurança do trabalho\n11. Normas técnicas de operação para reparo e manutenção",
+     "correlacao": "2, 3, 4, 5, 7, 8"
+    }
+   ]
+  },
+  {
+   "numero": 3,
+   "tipo": "Competência",
+   "ch": 96,
+   "ch_ead": 0,
+   "nome": "Planejar e executar a instalação, a configuração e o monitoramento de sistemas operacionais de redes locais (servidores)",
+   "saida": 1,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 6,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno realizará o planejamento e a execução do hardware e software de servidores e a configuração de serviços de redes de computadores.\nNo desenvolvimento dessas etapas, efetuará procedimentos de checagem geral antes da configuração do setup e instalação do Windows, Office e antivírus. Além disso, atualizará os softwares e a BIOS do computador para que a entrega final atenda aos padrões técnicos definidos.",
+   "habilidades": "Comunicar-se de maneira assertiva.\nElaborar documentos técnicos.\nInterpretar textos técnicos.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.\nOrganizar materiais, ferramentas, instrumentos, documentos e local de trabalho.\nAnalisar as etapas do processo de trabalho.\nAdministrar as etapas do processo de instalação e os recursos disponíveis.\nMediar conflitos nas situações de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nAtitude colaborativa com membros da equipe, parceiros e clientes.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "THOMPSON, M. A. Microsoft Windows Server 2016: fundamentos. São Paulo: Érika, 2017",
+   "bibliografia_complementar": "FEY, A. F.; GAUER, R. R. Solucionando Problemas de Comunicação em Redes Lan e Wan. São Paulo: Clube dos Autores, 2016.\nMARTINI, L. A.; MAIEVES, G. T. Linux para servidores: da instalação à virtualização. Santa Cruz do Rio Pardo: Viena, 2013.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Elabora plano de trabalho de instalação e configuração do equipamento de gerenciamento da rede local (servidor), conforme as necessidades do cliente e de acordo com as recomendações de fabricantes.",
+     "conhecimentos": "1. Planejamento e implementação de servidores para redes locais\n2. Gerenciamento de interoperabilidade de servidores\n3. Virtualização\n4. Tecnologias de redes emergentes",
+     "correlacao": "1, 3"
+    },
+    {
+     "numero": 2,
+     "descricao": "Instala equipamento de gerenciamento da rede local (servidor) de acordo com as normas e procedimentos técnicos.",
+     "conhecimentos": "1. Planejamento e implementação de servidores para redes locais\n2. Gerenciamento de interoperabilidade de servidores\n3. Virtualização\n4. Tecnologias de redes emergentes",
+     "correlacao": "1, 3"
+    },
+    {
+     "numero": 3,
+     "descricao": "Instala sistema operacional de rede local (servidor) de acordo com as normas e procedimentos técnicos.",
+     "conhecimentos": "1. Planejamento e implementação de servidores para redes locais\n2. Gerenciamento de interoperabilidade de servidores\n3. Virtualização\n4. Tecnologias de redes emergentes",
+     "correlacao": "1, 2, 3, 4"
+    },
+    {
+     "numero": 4,
+     "descricao": "Configura os serviços de gerenciamento da rede local (servidor) de acordo com o planejamento e as recomendações de fabricantes.",
+     "conhecimentos": "1. Planejamento e implementação de servidores para redes locais\n2. Gerenciamento de interoperabilidade de servidores\n3. Virtualização\n4. Tecnologias de redes emergentes",
+     "correlacao": "1, 2, 3, 4"
+    },
+    {
+     "numero": 5,
+     "descricao": "Realiza o monitoramento de redes com software de segurança e gera relatórios de atividades na rede conforme recomendações técnicas.",
+     "conhecimentos": "1. Planejamento e implementação de servidores para redes locais\n2. Gerenciamento de interoperabilidade de servidores\n3. Virtualização\n4. Tecnologias de redes emergentes",
+     "correlacao": "1, 2, 3, 4"
+    },
+    {
+     "numero": 6,
+     "descricao": "Configura máquinas virtuais por meio de ferramentas de virtualização de acordo com as normas e procedimentos técnicos.",
+     "conhecimentos": "1. Planejamento e implementação de servidores para redes locais\n2. Gerenciamento de interoperabilidade de servidores\n3. Virtualização\n4. Tecnologias de redes emergentes",
+     "correlacao": "1, 2, 3, 4"
+    }
+   ]
+  },
+  {
+   "numero": 4,
+   "tipo": "Projeto Integrador",
+   "ch": 20,
+   "ch_ead": 0,
+   "nome": "Projeto Integrador Assistente de Operação de Redes de Computadores",
+   "saida": 1,
+   "correquisito": "1, 2 e 3",
+   "controla_frequencia": false,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins."
+  },
+  {
+   "numero": 5,
+   "tipo": "Competência",
+   "ch": 96,
+   "ch_ead": 0,
+   "nome": "Implementar protocolos de rede em roteadores e switches",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 5,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nessa UC, o aluno realizará a instalação e configuração de roteadores e switches da Cisco. Irá utilizar o Packet Tracer e será preparado para a certificação CCNA.\nNo desenvolvimento das configurações, efetuará procedimentos de checagem da configuração com o auxílio do Packet Tracer e fará a interligação entre equipamentos de redes com o roteador e o switch, fazendo a integração e a comunicação interna de uma rede de computadores.",
+   "habilidades": "Comunicar-se de maneira assertiva.\nCalcular números entre sistemas decimal e binário.\nTestar conectividade, cabos e interface.\nCalcular esquema de sub-redes IPv4 e IPv6 para segmentar a rede.\nElaborar documentos técnicos.\nInterpretar textos técnicos.\nMediar conflitos nas situações de trabalho.\nUtilizar termos técnicos nas rotinas de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "FILIPPETTI, M. A. CCNA 6.0: guia completo de estudo. Rio de Janeiro: Alta Books, 2019.",
+   "bibliografia_complementar": "BRITO, S. B. Laboratórios de tecnologias Cisco em infraestrutura de redes. São Paulo: Novatec, 2014.\nSILVA, C. F. G. Configurando switches e roteadores Cisco. Rio de Janeiro: Brasport, 2013.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Configura protocolos de interconexão de rede de acordo com o modelo do roteador ou switch em uso e considerando camadas do Modelo OSI e TCP/IP.",
+     "conhecimentos": "1. Plataforma de redes Cisco\n2. Protocolos de comunicação Cisco\n3. Redes LAN e WAN\n4. Modelo de rede OSI e TCP/IP\n5. Endereçamento de rede IPv4 e IPv6 e sub-redes\n6. Segurança de rede",
+     "correlacao": ""
+    },
+    {
+     "numero": 2,
+     "descricao": "Elabora mapa de distribuição de endereçamento IP de acordo com as necessidades de conectividade e segurança da rede.",
+     "conhecimentos": "1. Plataforma de redes Cisco\n2. Protocolos de comunicação Cisco\n3. Redes LAN e WAN\n4. Modelo de rede OSI e TCP/IP\n5. Endereçamento de rede IPv4 e IPv6 e sub-redes\n6. Segurança de rede",
+     "correlacao": ""
+    },
+    {
+     "numero": 3,
+     "descricao": "Configura endereçamento de rede IPv4 e IPv6 de acordo com o planejamento e segmentação de redes com endereçamento lógico.",
+     "conhecimentos": "1. Plataforma de redes Cisco\n2. Protocolos de comunicação Cisco\n3. Redes LAN e WAN\n4. Modelo de rede OSI e TCP/IP\n5. Endereçamento de rede IPv4 e IPv6 e sub-redes\n6. Segurança de rede",
+     "correlacao": ""
+    },
+    {
+     "numero": 4,
+     "descricao": "Documenta as configurações de ativos de rede de acordo com as especificidades do projeto.",
+     "conhecimentos": "1. Plataforma de redes Cisco\n2. Protocolos de comunicação Cisco\n3. Redes LAN e WAN\n4. Modelo de rede OSI e TCP/IP\n5. Endereçamento de rede IPv4 e IPv6 e sub-redes\n6. Segurança de rede",
+     "correlacao": ""
+    },
+    {
+     "numero": 5,
+     "descricao": "Configura a segurança de acesso aos roteadores e switches Cisco de acordo com as recomendações dos fabricantes.",
+     "conhecimentos": "1. Plataforma de redes Cisco\n2. Protocolos de comunicação Cisco\n3. Redes LAN e WAN\n4. Modelo de rede OSI e TCP/IP\n5. Endereçamento de rede IPv4 e IPv6 e sub-redes\n6. Segurança de rede",
+     "correlacao": ""
+    }
+   ]
+  },
+  {
+   "numero": 6,
+   "tipo": "Competência",
+   "ch": 96,
+   "ch_ead": 0,
+   "nome": "Implementar roteamento e switching",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 5,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno realizará a implementação de rotas seguras para as informações da rede seguirem por caminhos curtos e com autenticidade. Irá utilizar o Packet Tracer e será preparado para a certificação CCNA.\nNo desenvolvimento das implementações de rotas, efetuará procedimentos de checagem da configuração com o auxílio do Packet Tracer e fará a interligação segura entre equipamentos de redes com o roteador e o switch, fazendo a integração e a comunicação interna de uma rede de computadores em uma LAN ou WAN.",
+   "habilidades": "Comunicar-se de maneira assertiva.\nElaborar documentos técnicos.\nInterpretar textos técnicos.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.\nOrganizar materiais, ferramentas, instrumentos, documentos e local de trabalho.\nAdministrar as etapas do processo de instalação e os recursos disponíveis.\nMediar conflitos nas situações de trabalho.\nAnalisar as etapas do processo de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "FILIPPETTI, M. A. CCNA 6.0: Guia Completo de Estudo. Rio de Janeiro: Alta Books, 2019.",
+   "bibliografia_complementar": "BRITO, S. H. B. Laboratórios de tecnologias Cisco em infraestrutura de redes. São Paulo: Novatec, 2014.\nSOUSA, Li. B. de. Protocolos e serviços de redes. São Paulo: Saraiva, 2014.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Verifica o roteamento estático e o roteamento padrão de acordo com as características das configurações dos equipamentos.",
+     "conhecimentos": "1. Modelos de protocolos de rede e endereçamento IP\n2. Roteamento\n3. Monitoramento de recursos de redes\n4. Ambiente comutado\n5. Switch\n6. VLAN\n7. WLAN\n8. ACL\n9. Protocolo de configuração de endereços dinâmicos\n10. Protocolo de tradução de endereços (NAT)\n11. Descoberta, gerenciamento e manutenção de dispositivos Cisco",
+     "correlacao": ""
+    },
+    {
+     "numero": 2,
+     "descricao": "Configura operações básicas de roteadores de acordo com a rede roteada e de switches.",
+     "conhecimentos": "1. Modelos de protocolos de rede e endereçamento IP\n2. Roteamento\n3. Monitoramento de recursos de redes\n4. Ambiente comutado\n5. Switch\n6. VLAN\n7. WLAN\n8. ACL\n9. Protocolo de configuração de endereços dinâmicos\n10. Protocolo de tradução de endereços (NAT)\n11. Descoberta, gerenciamento e manutenção de dispositivos Cisco",
+     "correlacao": ""
+    },
+    {
+     "numero": 3,
+     "descricao": "Monitora o desempenho dos recursos de redes de acordo com recomendações técnicas.",
+     "conhecimentos": "1. Modelos de protocolos de rede e endereçamento IP\n2. Roteamento\n3. Monitoramento de recursos de redes\n4. Ambiente comutado\n5. Switch\n6. VLAN\n7. WLAN\n8. ACL\n9. Protocolo de configuração de endereços dinâmicos\n10. Protocolo de tradução de endereços (NAT)\n11. Descoberta, gerenciamento e manutenção de dispositivos Cisco",
+     "correlacao": ""
+    },
+    {
+     "numero": 4,
+     "descricao": "Configura redes WLAN de acordo com as especificações do fabricante.",
+     "conhecimentos": "1. Modelos de protocolos de rede e endereçamento IP\n2. Roteamento\n3. Monitoramento de recursos de redes\n4. Ambiente comutado\n5. Switch\n6. VLAN\n7. WLAN\n8. ACL\n9. Protocolo de configuração de endereços dinâmicos\n10. Protocolo de tradução de endereços (NAT)\n11. Descoberta, gerenciamento e manutenção de dispositivos Cisco",
+     "correlacao": ""
+    },
+    {
+     "numero": 5,
+     "descricao": "Configura redes VLAN de acordo com as especificações do fabricante.",
+     "conhecimentos": "1. Modelos de protocolos de rede e endereçamento IP\n2. Roteamento\n3. Monitoramento de recursos de redes\n4. Ambiente comutado\n5. Switch\n6. VLAN\n7. WLAN\n8. ACL\n9. Protocolo de configuração de endereços dinâmicos\n10. Protocolo de tradução de endereços (NAT)\n11. Descoberta, gerenciamento e manutenção de dispositivos Cisco",
+     "correlacao": ""
+    }
+   ]
+  },
+  {
+   "numero": 7,
+   "tipo": "Competência",
+   "ch": 48,
+   "ch_ead": 0,
+   "nome": "Planejar e executar a manutenção de servidores",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 4,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno irá planejar e executar a manutenção de servidores, utilizando recursos de backup, compactação e softwares para verificar a parte de hardware e software do computador, além de testes de conexão em uma rede. Ampliará os conhecimentos na utilização de softwares para detectar falhas de hardware e software, em backup e compactação de informações do usuário, implantação e manutenção de hardware de servidores.",
+   "habilidades": "Comunicar-se de maneira assertiva.\nElaborar documentos técnicos.\nInterpretar textos técnicos.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.\nOrganizar materiais, ferramentas, instrumentos, documentos e local de trabalho.\nAdministrar as etapas do processo de instalação e os recursos disponíveis.\nMediar conflitos nas situações de trabalho.\nAnalisar as etapas do processo de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nResponsabilidade no cumprimento das normas de segurança do trabalho.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "SCHORSCH, M.; LACERDA, I. M. Manutenção de microcomputadores na prática. São Paulo: Senac, 2016.",
+   "bibliografia_complementar": "LACERDA, I. M. F.; OLIVEIRA, J. de B. Rede de computadores: um guia para instalação e reparação. Rio de Janeiro: Senac Nacional, 2013.\nSILVA, C. C. da. Manutenção completa em computadores. Santa Cruz do Rio Pardo: Viena, 2014.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Elabora plano de trabalho de manutenção do equipamento de gerenciamento da rede local - servidor, conforme as necessidades do cliente e as recomendações de fabricantes.",
+     "conhecimentos": "1. Eletricidade\n2. Multímetros\n3. Aterramento aplicado à proteção eletrostática\n4. Fundamentos de arquitetura de computadores desktop e servidores\n5. Componentes de hardware para desktop e servidores\n6. Gabinetes\n7. Unidades de armazenamento\n8. Técnicas de montagem\n9. Homologação do funcionamento do computador, servidor, periféricos e conectividade\n10. Organização e saúde no trabalho",
+     "correlacao": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10"
+    },
+    {
+     "numero": 2,
+     "descricao": "Seleciona servidor e componentes de acordo com a funcionalidade e aplicação dos modelos de componentes de hardware.",
+     "conhecimentos": "1. Eletricidade\n2. Multímetros\n3. Aterramento aplicado à proteção eletrostática\n4. Fundamentos de arquitetura de computadores desktop e servidores\n5. Componentes de hardware para desktop e servidores\n6. Gabinetes\n7. Unidades de armazenamento\n8. Técnicas de montagem\n9. Homologação do funcionamento do computador, servidor, periféricos e conectividade\n10. Organização e saúde no trabalho",
+     "correlacao": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10"
+    },
+    {
+     "numero": 3,
+     "descricao": "Realiza montagem e desmontagem de computadores ou servidores conforme as características de cada arquitetura.",
+     "conhecimentos": "1. Eletricidade\n2. Multímetros\n3. Aterramento aplicado à proteção eletrostática\n4. Fundamentos de arquitetura de computadores desktop e servidores\n5. Componentes de hardware para desktop e servidores\n6. Gabinetes\n7. Unidades de armazenamento\n8. Técnicas de montagem\n9. Homologação do funcionamento do computador, servidor, periféricos e conectividade\n10. Organização e saúde no trabalho",
+     "correlacao": "2, 8, 9, 10"
+    },
+    {
+     "numero": 4,
+     "descricao": "Realiza reparação de computadores e servidores de acordo com o diagnóstico feito a partir de testes de funcionamento.",
+     "conhecimentos": "1. Eletricidade\n2. Multímetros\n3. Aterramento aplicado à proteção eletrostática\n4. Fundamentos de arquitetura de computadores desktop e servidores\n5. Componentes de hardware para desktop e servidores\n6. Gabinetes\n7. Unidades de armazenamento\n8. Técnicas de montagem\n9. Homologação do funcionamento do computador, servidor, periféricos e conectividade\n10. Organização e saúde no trabalho",
+     "correlacao": "2, 8, 9, 10"
+    }
+   ]
+  },
+  {
+   "numero": 8,
+   "tipo": "Competência",
+   "ch": 72,
+   "ch_ead": 0,
+   "nome": "Implementar cabeamento estruturado e telefonia IP",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 3,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno irá implementar cabeamento estruturado para uma rede de computadores e também irá realizar a instalação e a configuração de telefonia IP, utilizando recursos próprios da rede, fazendo a ligação entre o cabeamento estruturado para computadores com a telefonia IP.",
+   "habilidades": "Identificar as etapas do processo de trabalho.\nAnalisar as etapas do processo de trabalho.\nTestar e corrigir funcionamento de telefonia.\nComunicar-se de maneira assertiva.\nInterpretar textos técnicos.\nOrganizar materiais, ferramentas, instrumentos, documentos e local de trabalho.\nRealizar terminação de cabos de rede.\nMediar conflitos nas situações de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "MARIN, P. S. Cabeamento estruturado. São Paulo: Érica, 2014.",
+   "bibliografia_complementar": "MARIN, Paulo Sérgio. Cabeamento estruturado: desvendando cada passo: do projeto à instalação. 4. ed. São Paulo: Érica, 2013.\nNETO, V. S. Sistemas de telefonia: fundamentos, tecnologias e funcionamento de redes. São Paulo: Érica, 2014.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Planeja e instala fisicamente cabeamento estruturado para redes convergentes de acordo com as normas de cabeamento estruturado.",
+     "conhecimentos": "1. Telefonia IP\n2. Arquiteturas de redes\n3. Projeto de telefonia IP\n4. Cabeamento estruturado\n5. Tecnologia FTTx\n6. Configuração lógica de telefonia IP",
+     "correlacao": "1, 2, 3, 4, 5, 6"
+    },
+    {
+     "numero": 2,
+     "descricao": "Configura serviços de telefonia IP em redes convergentes, conforme tecnologia do dispositivo e protocolos de telefonia VoIP.",
+     "conhecimentos": "1. Telefonia IP\n2. Arquiteturas de redes\n3. Projeto de telefonia IP\n4. Cabeamento estruturado\n5. Tecnologia FTTx\n6. Configuração lógica de telefonia IP",
+     "correlacao": "1, 2, 3, 6"
+    },
+    {
+     "numero": 3,
+     "descricao": "Realiza diagnóstico e repara os serviços de telefonia IP de acordo com a conectividade dos equipamentos instalados.",
+     "conhecimentos": "1. Telefonia IP\n2. Arquiteturas de redes\n3. Projeto de telefonia IP\n4. Cabeamento estruturado\n5. Tecnologia FTTx\n6. Configuração lógica de telefonia IP",
+     "correlacao": "1, 2, 3, 6"
+    }
+   ]
+  },
+  {
+   "numero": 9,
+   "tipo": "Competência",
+   "ch": 60,
+   "ch_ead": 0,
+   "nome": "Implementar política de administração de redes e serviços de disponibilidade",
+   "saida": 2,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 3,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno irá implementar uma política de administração de redes, onde deverá criar rotinas para gerenciar os usuários, computadores e servidores. Além de realizar esse gerenciamento na rede, também irá implementar vários serviços onde os usuários utilizam em suas tarefas do dia a dia, de forma que tenha disponibilidade total aos funcionários.",
+   "habilidades": "Elaborar documentos técnicos.\nComunicar-se de maneira assertiva.\nInterpretar textos técnicos.\nMediar conflitos nas situações de trabalho.\nUtilizar termos técnicos nas rotinas de trabalho.\nAnalisar as etapas do processo de trabalho.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "FILHO, J. E. M. Análise de tráfego em redes TCP/IP. São Paulo: Novatec, 2013.",
+   "bibliografia_complementar": "SOUSA, L. B. de. Projetos e implementação de redes. São Paulo: Érica, 2013.\nSOUSA, L. B. Redes de computadores: guia total. São Paulo: Érica, 2014.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Realiza o monitoramento de desempenho de rede, de acordo com a análise de protocolos de comunicação e throughput da rede.",
+     "conhecimentos": "1. Controle de tráfego\n2. Política de administração de redes\n3. Sistemas RAID, NAS e SAN\n4. Clusterização e balanceamento de carga de rede",
+     "correlacao": ""
+    },
+    {
+     "numero": 2,
+     "descricao": "Elabora políticas de administração e de uso de redes de acordo com as necessidades do ambiente.",
+     "conhecimentos": "1. Controle de tráfego\n2. Política de administração de redes\n3. Sistemas RAID, NAS e SAN\n4. Clusterização e balanceamento de carga de rede",
+     "correlacao": ""
+    },
+    {
+     "numero": 3,
+     "descricao": "Configura os serviços de RAID, SAN e NAS em sistema operacional de redes considerando as características do ambiente.",
+     "conhecimentos": "1. Controle de tráfego\n2. Política de administração de redes\n3. Sistemas RAID, NAS e SAN\n4. Clusterização e balanceamento de carga de rede",
+     "correlacao": ""
+    }
+   ]
+  },
+  {
+   "numero": 10,
+   "tipo": "Projeto Integrador",
+   "ch": 30,
+   "ch_ead": 0,
+   "nome": "Projeto Integrador Assistente de Implantação e Administração de Infraestrutura de Redes de Computadores",
+   "saida": 2,
+   "correquisito": "5, 6, 7, 8 e 9",
+   "controla_frequencia": false,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins."
+  },
+  {
+   "numero": 11,
+   "tipo": "Competência",
+   "ch": 72,
+   "ch_ead": 0,
+   "nome": "Planejar e implementar a segurança física e lógica em redes de computadores",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 3,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno irá planejar e implementar medidas de segurança em uma rede de computadores, minimizando os riscos físicos e lógicos e maximizando a disponibilidade das informações tanto interna quanto externa à rede.",
+   "habilidades": "Elaborar documentos técnicos.\nComunicar-se de maneira assertiva.\nInterpretar textos técnicos.\nMediar conflitos nas situações de trabalho.\nUtilizar termos técnicos nas rotinas de trabalho.\nAnalisar as etapas do processo de trabalho.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "FRAGA, B. Técnicas de invasão: aprenda as técnicas usadas por hackers em invasões reais. São Paulo: Labrador, 2019.",
+   "bibliografia_complementar": "BASTA, A.; BASTA, N.; BROWN, M. Segurança de computadores e teste de invasão. São Paulo: Cengage Learning, 2014.\nPRUTEANU, A. Manual do hacker: aprenda a proteger aplicações web conhecendo as técnicas de pentest utilizadas pelos hackers. São Paulo: Novatec, 2019.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Propõe política de segurança em redes de computadores de acordo com as necessidades da empresa.",
+     "conhecimentos": "1. Segurança em redes\n2. Política de Segurança da Informação\n3. Crimes cibernéticos\n4. Riscos de segurança da informação\n5. Monitoramento de perímetro físico e lógico\n6. Ataques e contramedidas\n7. Compliance (conformidade)\n8. Tecnologias de segurança",
+     "correlacao": ""
+    },
+    {
+     "numero": 2,
+     "descricao": "Instala e configura arquitetura de segurança considerando o perímetro físico e lógico em uma rede de computadores.",
+     "conhecimentos": "1. Segurança em redes\n2. Política de Segurança da Informação\n3. Crimes cibernéticos\n4. Riscos de segurança da informação\n5. Monitoramento de perímetro físico e lógico\n6. Ataques e contramedidas\n7. Compliance (conformidade)\n8. Tecnologias de segurança",
+     "correlacao": ""
+    },
+    {
+     "numero": 3,
+     "descricao": "Configura protocolos de segurança no ambiente de rede, considerando a confidencialidade dos dados.",
+     "conhecimentos": "1. Segurança em redes\n2. Política de Segurança da Informação\n3. Crimes cibernéticos\n4. Riscos de segurança da informação\n5. Monitoramento de perímetro físico e lógico\n6. Ataques e contramedidas\n7. Compliance (conformidade)\n8. Tecnologias de segurança",
+     "correlacao": ""
+    }
+   ]
+  },
+  {
+   "numero": 12,
+   "tipo": "Competência",
+   "ch": 36,
+   "ch_ead": 0,
+   "nome": "Planejar e implementar a segurança em redes sem fio",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 4,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno irá implementar e configurar a segurança de redes sem fio, independente ou integrada a uma rede de computadores. Também irá criar um layout de rede sem fio e a documentação completa da rede.",
+   "habilidades": "Elaborar documentos técnicos.\nComunicar-se de maneira assertiva.\nInterpretar textos técnicos.\nMediar conflitos nas situações de trabalho.\nUtilizar termos técnicos nas rotinas de trabalho.\nAnalisar as etapas do processo de trabalho.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "RUFINO, N. M. de O. Segurança em redes sem fio. São Paulo: Novatec, 2015.",
+   "bibliografia_complementar": "BASTA, A.; BASTA, N.; BROWN, M. Segurança de computadores e teste de invasão. São Paulo: Cengage Learning, 2014.\nFRAGA, B. Técnicas de invasão: aprenda as técnicas usadas por hackers em invasões reais. São Paulo: Labrador, 2019.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Elabora plano trabalho de configuração de segurança em redes sem fio, conforme as necessidades do cliente e de acordo com as recomendações de fabricantes.",
+     "conhecimentos": "1. Dispositivos de redes sem fio\n2. Normatização de frequências indoor/outdoor\n3. Arquiteturas de redes sem fio\n4. Segurança e autenticação de redes sem fio\n5. Equipamentos e componentes de rede sem fio",
+     "correlacao": ""
+    },
+    {
+     "numero": 2,
+     "descricao": "Realiza interligação de redes sem fio, considerando o alcance do sinal e as especificações tecnológicas do ambiente.",
+     "conhecimentos": "1. Dispositivos de redes sem fio\n2. Normatização de frequências indoor/outdoor\n3. Arquiteturas de redes sem fio\n4. Segurança e autenticação de redes sem fio\n5. Equipamentos e componentes de rede sem fio",
+     "correlacao": ""
+    },
+    {
+     "numero": 3,
+     "descricao": "Configura Access Point e estações de trabalho em redes sem fio de acordo com o funcionamento e a estabilidade do sinal.",
+     "conhecimentos": "1. Dispositivos de redes sem fio\n2. Normatização de frequências indoor/outdoor\n3. Arquiteturas de redes sem fio\n4. Segurança e autenticação de redes sem fio\n5. Equipamentos e componentes de rede sem fio",
+     "correlacao": ""
+    },
+    {
+     "numero": 4,
+     "descricao": "Realiza diagnóstico de funcionamento da rede sem fio conforme a conectividade dos equipamentos instalados.",
+     "conhecimentos": "1. Dispositivos de redes sem fio\n2. Normatização de frequências indoor/outdoor\n3. Arquiteturas de redes sem fio\n4. Segurança e autenticação de redes sem fio\n5. Equipamentos e componentes de rede sem fio",
+     "correlacao": ""
+    }
+   ]
+  },
+  {
+   "numero": 13,
+   "tipo": "Competência",
+   "ch": 44,
+   "ch_ead": 0,
+   "nome": "Planejar e implementar a criptografia de dados e certificados digitais",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 4,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno irá planejar e implementar a criptografia de dados em arquivos e pastas em computadores e servidores, além de configurar certificados digitais.",
+   "habilidades": "Comunicar-se de maneira assertiva.\nInterpretar textos técnicos.\nMediar conflitos nas situações de trabalho.\nUtilizar termos técnicos nas rotinas de trabalho.\nAnalisar as etapas do processo de trabalho.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "STALLINGS, W. Criptografia e segurança de redes: princípios e práticas. Rio de Janeiro: Pearson Universidades, 2014.",
+   "bibliografia_complementar": "ALENCAR, M. S. Informação, codificação e segurança de redes. Rio de Janeiro: Campus, 2015.\nPRUTEANU, A. Manual do hacker: aprenda a proteger aplicações web conhecendo as técnicas de pentest utilizadas pelos hackers. São Paulo: Novatec, 2019.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Elabora plano de implementação de criptografia de dados e certificados digitais, de acordo com as recomendações de fabricantes.",
+     "conhecimentos": "1. Criptografia\n2. Certificados digitais\n3. Certificados digitais em sistemas operacionais",
+     "correlacao": ""
+    },
+    {
+     "numero": 2,
+     "descricao": "Realiza criptografia de arquivos digitais de acordo com as necessidades de segurança do usuário.",
+     "conhecimentos": "1. Criptografia\n2. Certificados digitais\n3. Certificados digitais em sistemas operacionais",
+     "correlacao": ""
+    },
+    {
+     "numero": 3,
+     "descricao": "Configura autoridade certificadora em sistemas operacionais de redes de acordo o ambiente computacional.",
+     "conhecimentos": "1. Criptografia\n2. Certificados digitais\n3. Certificados digitais em sistemas operacionais",
+     "correlacao": ""
+    },
+    {
+     "numero": 4,
+     "descricao": "Instala certificados digitais em sistemas operacionais, considerando a solicitação, emissão e revogação de certificados.",
+     "conhecimentos": "1. Criptografia\n2. Certificados digitais\n3. Certificados digitais em sistemas operacionais",
+     "correlacao": ""
+    }
+   ]
+  },
+  {
+   "numero": 14,
+   "tipo": "Competência",
+   "ch": 72,
+   "ch_ead": 0,
+   "nome": "Planejar e implementar a segurança em servidores Windows e Linux",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 5,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nesta UC, o aluno irá aprender a configurar e a implementar a segurança dos dois principais servidores que são utilizados dentro das empresas, o Windows Server e o Linux Server.",
+   "habilidades": "Comunicar-se de maneira assertiva.\nIdentificar as etapas do trabalho.\nAnalisar as etapas do trabalho.\nElaborar documentos técnicos de segurança da informação.\nSelecionar informações necessárias ao desenvolvimento do seu trabalho.\nMediar conflitos nas situações de trabalho.\nElaborar diagnóstico de redes de computadores.\nUtilizar termos técnicos nas rotinas de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "BINNIE, C. Segurança em servidores Linux. São Paulo: Novatec, 2017.",
+   "bibliografia_complementar": "BASTA, A.; BASTA, N.; BROWN, Mary. Segurança de computadores e teste de invasão. São Paulo: Cengage Learning, 2014.\nMARTINi, L. A.; MAIEVES, G. T. Linux para servidores: da instalação à virtualização. Santa Cruz do Rio Pardo: Viena, 2013.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Elabora plano de implementação de segurança em servidores Windows e Linux, conforme as necessidades do cliente e de acordo com as recomendações de fabricantes.",
+     "conhecimentos": "1. Sistema operacional de redes\n2. Arquiteturas de redes\n3. Windows Server para configuração de redes locais\n4. Planejamento de segurança em redes\n5. Principais ataques a servidores de redes\n6. Tecnologias de segurança\n7. Configurações de redes locais baseadas na política de segurança\n8. Configuração de virtualização do Windows Server",
+     "correlacao": "1, 2, 3, 4, 5, 6, 7, 8"
+    },
+    {
+     "numero": 2,
+     "descricao": "Instala e configura a segurança do servidor Linux de acordo com as especificações de funcionamento da rede, de proteção de dados, e da política de segurança da organização.",
+     "conhecimentos": "1. Sistema operacional de redes\n2. Arquiteturas de redes\n3. Windows Server para configuração de redes locais\n4. Planejamento de segurança em redes\n5. Principais ataques a servidores de redes\n6. Tecnologias de segurança\n7. Configurações de redes locais baseadas na política de segurança\n8. Configuração de virtualização do Windows Server",
+     "correlacao": "1, 5, 6, 7, 8"
+    },
+    {
+     "numero": 3,
+     "descricao": "Instala e configura a segurança do servidor Windows de acordo com as especificações de funcionamento da rede, de proteção de dados, e da política de segurança da organização.",
+     "conhecimentos": "1. Sistema operacional de redes\n2. Arquiteturas de redes\n3. Windows Server para configuração de redes locais\n4. Planejamento de segurança em redes\n5. Principais ataques a servidores de redes\n6. Tecnologias de segurança\n7. Configurações de redes locais baseadas na política de segurança\n8. Configuração de virtualização do Windows Server",
+     "correlacao": "1, 2, 3, 4, 5, 6, 7, 8"
+    },
+    {
+     "numero": 4,
+     "descricao": "Configura ferramentas de monitoramento de redes segundo as especificações dos fabricantes.",
+     "conhecimentos": "1. Sistema operacional de redes\n2. Arquiteturas de redes\n3. Windows Server para configuração de redes locais\n4. Planejamento de segurança em redes\n5. Principais ataques a servidores de redes\n6. Tecnologias de segurança\n7. Configurações de redes locais baseadas na política de segurança\n8. Configuração de virtualização do Windows Server",
+     "correlacao": "1, 2, 3, 4, 5, 6, 7, 8"
+    },
+    {
+     "numero": 5,
+     "descricao": "Documenta topologia, ativos de redes e as configurações de segurança de acordo com a política de segurança do ambiente.",
+     "conhecimentos": "1. Sistema operacional de redes\n2. Arquiteturas de redes\n3. Windows Server para configuração de redes locais\n4. Planejamento de segurança em redes\n5. Principais ataques a servidores de redes\n6. Tecnologias de segurança\n7. Configurações de redes locais baseadas na política de segurança\n8. Configuração de virtualização do Windows Server",
+     "correlacao": "1, 2, 3, 4, 5, 6, 7, 8"
+    }
+   ]
+  },
+  {
+   "numero": 15,
+   "tipo": "Competência",
+   "ch": 36,
+   "ch_ead": 0,
+   "nome": "Implantar etapas de gerenciamento de projetos e governança de processos em TI",
+   "saida": 3,
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 4,
+   "controla_frequencia": true,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins.",
+   "apresentacao": "Nessa UC, o aluno irá aprender sobre as etapas de gerenciamento de projetos para uma empresa na qual trabalha com TI. Também irá implementar a governança de processos baseada em negócios de TI, o que é importantíssimo para as empresas na atualidade.",
+   "habilidades": "Utilizar ferramentas de gerenciamento de projetos.\nImplementar práticas da governança de processos.\nUtilizar métricas para acompanhamento dos processos administrativos no ambiente de TI.\nComunicar-se de maneira assertiva.\nElaborar documentos técnicos de segurança da informação.\nMediar conflitos nas situações de trabalho.\nUtilizar termos técnicos nas rotinas de trabalho.",
+   "atitudes": "Zelo na apresentação pessoal e postura profissional.\nSigilo no tratamento de dados e informações.\nZelo pela segurança e pela integridade dos dados.\nProatividade na resolução de problemas.\nColaboração no desenvolvimento do trabalho em equipe.\nCordialidade no trato com as pessoas.\nZelo pela higiene, limpeza e conservação na utilização dos equipamentos, instrumentos e ferramentas.\nResponsabilidade no uso dos recursos organizacionais e no descarte de lixo eletrônico.",
+   "bibliografia_basica": "FERNANDES, A. A. Implantando a governança de TI: da estratégia à gestão de processos e serviços. Rio de Janeiro: Brasport, 2014.",
+   "bibliografia_complementar": "MANSUR, R. Governança da nova TI: a revolução. Rio de Janeiro: Ciência Moderna, 2013.\nMANSUR, R. Governança de TI verde: o ouro verde da nova TI. Rio de Janeiro: Ciência Moderna, 2011.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Elabora documentação de projetos de acordo com as regras de negócio da organização.",
+     "conhecimentos": "1. ITIL\n2. COBIT\n3. GREEN IT\n4. Estratégias de TI\n5. Ferramentas para planejamento, gerenciamento e análise de projetos",
+     "correlacao": ""
+    },
+    {
+     "numero": 2,
+     "descricao": "Executa governança de processos em TI de acordo com a metodologia utilizada.",
+     "conhecimentos": "1. ITIL\n2. COBIT\n3. GREEN IT\n4. Estratégias de TI\n5. Ferramentas para planejamento, gerenciamento e análise de projetos",
+     "correlacao": ""
+    },
+    {
+     "numero": 3,
+     "descricao": "Elabora métricas de acordo com as regras de negócio da organização.",
+     "conhecimentos": "1. ITIL\n2. COBIT\n3. GREEN IT\n4. Estratégias de TI\n5. Ferramentas para planejamento, gerenciamento e análise de projetos",
+     "correlacao": ""
+    },
+    {
+     "numero": 4,
+     "descricao": "Aplica técnicas e ferramentas de gestão de acordo com a metodologia de gerenciamento utilizada.",
+     "conhecimentos": "1. ITIL\n2. COBIT\n3. GREEN IT\n4. Estratégias de TI\n5. Ferramentas para planejamento, gerenciamento e análise de projetos",
+     "correlacao": ""
+    }
+   ]
+  },
+  {
+   "numero": 16,
+   "tipo": "Projeto Integrador",
+   "ch": 30,
+   "ch_ead": 0,
+   "nome": "Projeto Integrador Assistente de Segurança em Redes de Computadores",
+   "saida": 3,
+   "correquisito": "11, 12, 13, 14 e 15",
+   "controla_frequencia": false,
+   "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com experiência profissional em operação de redes de computadores, administração de redes, certificação CCNA e CCAI e formação superior ou técnica na área de tecnologia da informação ou afins."
+  }
+ ]
+}

@@ -27,6 +27,7 @@ const verAlerta = (u) => {
   const p = pode(u, 'aulas', 3) ? [] : [u.id];
   if (pode(u, 'reservas', 3)) partes.push("a.modulo='reservas'");
   partes.push("(a.modulo='reservas-resp' AND a.docente_id=?)"); p.push(u.id);
+  if (pode(u, 'avisos')) partes.push("a.modulo='avisos'");
   if (pode(u, 'gprojetos', 3)) partes.push("a.modulo='projetos'");
   partes.push("(a.modulo='projetos-resp' AND a.docente_id=?)"); p.push(u.id);
   if (pode(u, 'inventario', 2)) partes.push("a.modulo='inventario'");
@@ -282,4 +283,4 @@ router.delete('/chat/mensagens/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-module.exports = { listarAlertas, router, enviarMensagem, usuarios, texto, inteiros };
+module.exports = { listarAlertas, atualizarAlertas, router, enviarMensagem, usuarios, texto, inteiros };

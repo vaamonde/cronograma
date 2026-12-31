@@ -11,7 +11,7 @@ export const LAYOUT_PADRAO = [
   { g: 'Ensino', id: 'ens', aberto: true, itens: ['cursos', 'turmas', 'aulas', 'salas', 'reservas', 'projetos', 'parceiros'] },
   { g: 'Recursos', id: 'rec', aberto: true, itens: ['inventario', 'estoque'] },
   { g: 'Acompanhamento', id: 'acomp', aberto: true, itens: ['relatorios', 'alertas', 'logs'] },
-  { g: 'Comunicação', id: 'com', aberto: true, itens: ['mensagens', 'chat'] },
+  { g: 'Comunicação', id: 'com', aberto: true, itens: ['avisos', 'mensagens', 'chat'] },
   { g: 'Sistema', id: 'sis', aberto: true, itens: ['listas', 'configuracoes', 'grupos', 'aparencia', 'documentos', 'perfil'] },
 ];
 
@@ -27,7 +27,13 @@ export function resolver(layout, rotas) {
     itens.forEach((x) => usados.add(x));
     out.push({ g: e.g, id: e.id, aberto: e.aberto !== false, itens });
   }
-  for (const r of rotas) if (!usados.has(r)) out.push({ i: r });
+  // item novo do sistema: entra no grupo padrão dele (se o grupo ainda existe no menu da pessoa); senão, no fim
+  for (const r of rotas) {
+    if (usados.has(r)) continue;
+    const gp = LAYOUT_PADRAO.find((e) => e.itens?.includes(r));
+    const alvo = gp && out.find((e) => e.id === gp.id);
+    if (alvo) alvo.itens.push(r); else out.push({ i: r });
+  }
   return out;
 }
 

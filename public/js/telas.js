@@ -198,7 +198,7 @@ export async function feriados(ano) {
     m = modal(`Sugestão de feriados de ${atual}`, corpo, { largo: true });
   };
   const seletor = h('select', { class: 'form-select w-auto', 'aria-label': 'Ano', onchange: (ev) => { window.location.hash = `#/feriados/${ev.target.value}`; } },
-    Array.from({ length: 8 }, (_, i) => new Date().getFullYear() - 3 + i).map((a) => h('option', { value: a, selected: a === atual }, a)));
+    [...new Set([...Array.from({ length: 17 }, (_, i) => new Date().getFullYear() - 2 + i), atual])].sort().map((a) => h('option', { value: a, selected: a === atual }, a)));
   return lista({
     titulo: `Feriados e dias sem aula - ${atual}`, arquivo: `feriados-${atual}`, colunas: cols, linhas,
     novo: pode('feriados', 2) ? () => editar('feriados') : null, abrir: (l) => editar('feriados', l),

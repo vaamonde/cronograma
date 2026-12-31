@@ -273,8 +273,15 @@ async function candidatosProjetos(un) {
   return out;
 }
 
+// Quadro de Avisos: cada aviso no ar vira um alerta para toda a equipe (some quando o aviso é encerrado ou expira)
+async function candidatosAvisos(un) {
+  const r = await q(`SELECT id, titulo, texto, importante FROM avisos a WHERE a.unidade_id=? AND a.encerrado_em IS NULL AND a.publicar_em <= NOW() AND (a.expirar_em IS NULL OR a.expirar_em > NOW())`, [un]);
+  return r.map((x) => ({ chave: `aviso:${x.id}`, modulo: 'avisos', tipo: 'aviso', nivel: x.importante ? 'warning' : 'info', rota: 'avisos', docente_id: null,
+    titulo: `Aviso: ${x.titulo}`.slice(0, 200), texto: String(x.texto).replace(/\s+/g, ' ').slice(0, 300) }));
+}
+
 async function gerar(unidadeId, conflitos) {
-  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId), ...await candidatosProjetos(unidadeId)];
+  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId), ...await candidatosProjetos(unidadeId), ...await candidatosAvisos(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
   for (const c of lista) {
     const ex = atuais.get(c.chave);

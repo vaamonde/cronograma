@@ -1,0 +1,75 @@
+{
+ "formato": "cronograma-curso/1",
+ "curso": {
+  "nome": "FCP - Furukawa Certified Professional",
+  "acronimo": "FCP",
+  "versao": "2",
+  "tipo": "Aperfeiçoamento",
+  "situacao": "Em cadastro",
+  "formato_oferta": "Presencial",
+  "ch_total": 40,
+  "ch_ead": 0,
+  "qtd_ucs": 1,
+  "qtd_pi": 0,
+  "qtd_saidas": 0,
+  "numero_plano": "",
+  "ficha_tecnica": "21515",
+  "cbo": "",
+  "area_negocio": "Tecnologia da Informação",
+  "subarea": "Redes e Infraestrutura",
+  "eixo": "Informação e Comunicação",
+  "resolucao": "",
+  "vigencia_inicio": "2020-01-01",
+  "escolaridade_minima": "Ensino Fundamental Completo",
+  "estagio": "Não tem",
+  "curso_experimental": false,
+  "horas_dia_diurno": 4,
+  "horas_dia_noturno": 3.5,
+  "frequencia_minima": 75,
+  "arredondamento": "Por conteúdo",
+  "tolerancia_excesso": 3.5,
+  "requisitos_acesso": "Para matrícula no curso de FCP - Furukawa Certified Professional, o (a) candidato (a) deve ter, no mínimo, 16 anos de idade e Ensino Fundamental Completo.\nDocumentos exigidos para matrícula:\nRG e CPF ou outro documento de identificação que comprove a numeração destes registros (apresentação).\nObs.: A participação do aluno nas atividades requer conhecimentos de Windows, gerenciamento de arquivos e pastas, instalação e desinstalação de programas, edição de textos, criação de planilhas e apresentações.",
+  "perfil_profissional": "Este curso visa ao desenvolvimento da seguinte competência:\nInstalar e configurar componentes de Cabeamento Estruturado.\nPara profissionais da área de redes, como: administradores de redes, coordenadores de infraestrutura, analista de suporte técnico e estudantes que desejam obter a certificação FCP Professional Furukawa.\nO profissional formado pelo Senac tem como marcas formativas: domínio técnico-científico, visão crítica, atitude empreendedora, sustentável, colaborativa, atuando com foco em resultados. Estas marcas formativas reforçam o compromisso da instituição com a formação integral do ser humano, considerando aspectos relacionados ao mundo do trabalho e ao exercício da cidadania. Esta perspectiva propicia o comprometimento do aluno com a qualidade do trabalho, o desenvolvimento de uma visão ampla e consciente sobre sua atuação profissional e sobre sua capacidade de transformação da sociedade.",
+  "perfil_docente": "O desenvolvimento da oferta ora proposta requer docentes com certificação Furukawa Certified Professional (FCP Professional) e sólidos conhecimentos em cabeamento estruturado e Redes de Computadores, imprescindível ter participado do treinamento FCP – Furukawa Certified Professional pela educação coorporativa e ter sido aprovado na prova de certificação do respectivo curso.",
+  "instalacoes": "A rede de Unidades Escolares do Senac São Paulo tem a infraestrutura necessária para a realização dos cursos propostos, contando com dependências para acolhimento dos alunos, salas de aula devidamente mobiliadas com cadeiras móveis e armário para organização dos materiais, sala de atendimento, salas para Direção, Secretaria, Equipe Técnica e Docentes, laboratórios de informática, bibliotecas com o acervo contendo os títulos da bibliografia básica indicada no correspondente Plano de Curso, computadores conectados à Internet, data show e outros equipamentos.\nInstalações e Equipamentos específicos:\nLaboratório de hardware ou de software, com Computador Core i5 com 8GB RAM e 10GB livres de HD ou superior.\nWindows 10 com o Office instalados.\nRack móvel: Patch panel, bloco de conexão 110idc, alicate de crimpagem RJ-45, punch down, alicate de corte para cabeamento.\nGabarito Trident modelo E-7 e Mini escalímetro 15cm.\nRecursos didáticos específicos:\nMaterial didático a ser entregue aos alunos, conforme página do curso na Intranet."
+ },
+ "saidas": [],
+ "ucs": [
+  {
+   "numero": 1,
+   "tipo": "Competência",
+   "ch": 40,
+   "ch_ead": 0,
+   "nome": "Instalar e configurar componentes de Cabeamento Estruturado",
+   "correquisito": "Nenhum",
+   "qtd_indicadores": 3,
+   "controla_frequencia": true,
+   "perfil_docente": "",
+   "apresentacao": "",
+   "habilidades": "Elaborar propostas técnicas e documentos técnicos de projetos de cabeamento estruturado.\nInterpretar textos técnicos sobre projeto de redes cabeadas.\nAplicar as normas técnicas em projeto de cabeamento estruturado em redes.\nInstalar cabeamento estruturado.\nMedir e certificar cabeamento em redes estruturadas.",
+   "atitudes": "Atuação com foco em resultado.\nVisão empreendedora.\nPostura profissional no ambiente de trabalho.",
+   "bibliografia_basica": "MARIN, P. S. Cabeamento Estruturado – Desvendando cada passo: Do projeto à Instalação. São Paulo: Érica, 2014.",
+   "bibliografia_complementar": "ENNE, A. J.; WANDERLEY, B. L.; FERRAZ, C. H. Novas tecnologias de redes ethernet. São Paulo: Bookman, 2017.\nSERAGGI, M. R.; CABRAL, A. L. Redes de Computadores – Teoria e Prática. São Paulo: Senac, 2017.",
+   "indicadores": [
+    {
+     "numero": 1,
+     "descricao": "Instala e configura dispositivos de Tecnologia de Redes de Computadores.",
+     "conhecimentos": "1. Princípios de telecomunicações\n2. Redes de computadores e Modelo OSI\n3. Redes Wireless, LAN e WAN\n4. Equipamentos para redes e suas aplicações\n5. Switches de camada 2, 3 e 4 e acessórios\n6. LANs: clusters, storage e gerenciamento\n7. Projetos redundantes e hierárquicos\n8. Cabeamento estruturado metálico\n9. Normas de cabeamento estruturado\n10. Instalação de cabeamento metálico\n11. Certificação de cabeamento estruturado\n12. Conceitos de fibras ópticas\n13. Fontes, fabricação e cabos ópticos\n14. FTTx e redes PON\n15. Instalação de cabos ópticos",
+     "correlacao": ""
+    },
+    {
+     "numero": 2,
+     "descricao": "Instala e certifica pontos de rede e infraestrutura de telecomunicações.",
+     "conhecimentos": "1. Princípios de telecomunicações\n2. Redes de computadores e Modelo OSI\n3. Redes Wireless, LAN e WAN\n4. Equipamentos para redes e suas aplicações\n5. Switches de camada 2, 3 e 4 e acessórios\n6. LANs: clusters, storage e gerenciamento\n7. Projetos redundantes e hierárquicos\n8. Cabeamento estruturado metálico\n9. Normas de cabeamento estruturado\n10. Instalação de cabeamento metálico\n11. Certificação de cabeamento estruturado\n12. Conceitos de fibras ópticas\n13. Fontes, fabricação e cabos ópticos\n14. FTTx e redes PON\n15. Instalação de cabos ópticos",
+     "correlacao": ""
+    },
+    {
+     "numero": 3,
+     "descricao": "Implementa elementos para topologias em cabeamento metálico e óptico.",
+     "conhecimentos": "1. Princípios de telecomunicações\n2. Redes de computadores e Modelo OSI\n3. Redes Wireless, LAN e WAN\n4. Equipamentos para redes e suas aplicações\n5. Switches de camada 2, 3 e 4 e acessórios\n6. LANs: clusters, storage e gerenciamento\n7. Projetos redundantes e hierárquicos\n8. Cabeamento estruturado metálico\n9. Normas de cabeamento estruturado\n10. Instalação de cabeamento metálico\n11. Certificação de cabeamento estruturado\n12. Conceitos de fibras ópticas\n13. Fontes, fabricação e cabos ópticos\n14. FTTx e redes PON\n15. Instalação de cabos ópticos",
+     "correlacao": ""
+    }
+   ]
+  }
+ ]
+}

@@ -8,7 +8,7 @@ const COR_AVISO = { danger: 'danger', warning: 'warning', info: 'info' };
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const somarDias = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-const rotulo = (txt, el, extra) => h('label', { class: `form-label mb-1 ${extra || ''}` }, txt, el);
+const rotulo = (txt, el, extra) => h('label', { class: `form-label d-block w-100 mb-1 ${extra || ''}` }, txt, el);
 const sel = (nome, itens, valor, vazio) => h('select', { class: 'form-select', name: nome }, vazio ? h('option', { value: '' }, vazio) : null,
   itens.map(([v, t]) => h('option', { value: v, selected: String(v) === String(valor ?? '') }, t)));
 
@@ -72,13 +72,38 @@ export async function reservas() {
 
   async function formulario(r) {
     const [equips, turmas] = await Promise.all([api('/reservas/equipamentos'), api('/turmas').catch(() => [])]);
-    const marcados = new Set((r?.equipamentos || []).map((e) => e.id));
+    const marcados = new Set((r?.equipamentos || []).map((e) => Number(e.id)));
     const erro = h('div', { class: 'alert alert-danger py-1 d-none' });
+    // Seletor de equipamentos: busca, tipo e espaço; a seleção continua mesmo quando o filtro esconde o item
+    const busca = h('input', { class: 'form-control form-control-sm', type: 'search', placeholder: 'Buscar por tipo, patrimônio ou modelo', 'aria-label': 'Buscar equipamento' });
+    const tipos = [...new Set(equips.map((e) => e.tipo))].sort();
+    const tipoSel = h('select', { class: 'form-select form-select-sm', 'aria-label': 'Filtrar por tipo' }, h('option', { value: '' }, 'Todos os tipos'), tipos.map((t) => h('option', { value: t }, t)));
+    const soEspaco = h('input', { class: 'form-check-input', type: 'checkbox', id: 'so_espaco', checked: true });
+    const listaEq = h('div', { class: 'list-group list-group-flush border rounded', style: 'max-height:220px;overflow:auto' });
+    const resumoEq = h('div', { class: 'small text-muted' });
+    const chips = h('div', { class: 'd-flex flex-wrap gap-1 mb-2' });
+    const rotuloEq = (e) => `${e.tipo} ${e.patrimonio || ''} ${e.modelo || ''}`.replace(/\s+/g, ' ').trim();
+    const desenharEq = () => {
+      const sala = Number(form.elements.sala_id?.value) || 0;
+      const txt = busca.value.trim().toLowerCase();
+      const visiveis = equips.filter((e) => (!tipoSel.value || e.tipo === tipoSel.value)
+        && (!soEspaco.checked || !sala || e.sala_id === sala)
+        && (!txt || `${e.tipo} ${e.patrimonio || ''} ${e.modelo || ''} ${e.sala || ''}`.toLowerCase().includes(txt)));
+      listaEq.replaceChildren(...(visiveis.length ? visiveis.slice(0, 150).map((e) => h('label', { class: 'list-group-item list-group-item-action py-1 small d-flex gap-2 align-items-center' },
+        h('input', { class: 'form-check-input mt-0', type: 'checkbox', checked: marcados.has(Number(e.id)), onchange: (ev) => { if (ev.target.checked) marcados.add(Number(e.id)); else marcados.delete(Number(e.id)); desenharEq(); } }),
+        h('span', { class: 'me-auto' }, rotuloEq(e)), e.sala ? h('span', { class: 'badge text-bg-light border' }, e.sala) : null))
+        : [h('div', { class: 'list-group-item small text-muted' }, 'Nenhum equipamento com este filtro.')]));
+      resumoEq.textContent = `${visiveis.length} equipamento(s) no filtro${visiveis.length > 150 ? ' (mostrando 150; refine a busca)' : ''} · ${marcados.size} selecionado(s)`;
+      chips.replaceChildren(...equips.filter((e) => marcados.has(Number(e.id))).map((e) => h('span', { class: 'badge text-bg-primary d-inline-flex align-items-center gap-1' }, rotuloEq(e),
+        h('button', { type: 'button', class: 'btn-close btn-close-white', style: 'font-size:.55rem', 'aria-label': `Remover ${rotuloEq(e)}`, onclick: () => { marcados.delete(Number(e.id)); desenharEq(); } }))));
+    };
+    for (const el of [busca, tipoSel, soEspaco]) el.addEventListener(el === busca ? 'input' : 'change', desenharEq);
+    const bloco = (titulo, ...filhos) => h('fieldset', { class: 'col-12 border rounded p-3 mb-1' }, h('legend', { class: 'float-none w-auto px-2 fs-6 fw-semibold mb-2' }, titulo), h('div', { class: 'row g-2' }, ...filhos));
     const form = h('form', { class: 'row g-2', onsubmit: async (ev) => {
       ev.preventDefault(); erro.classList.add('d-none');
       const el = form.elements;
       const corpoPedido = { sala_id: el.sala_id.value, titulo: el.titulo.value, finalidade: el.finalidade.value, data: el.data.value, hora_inicio: el.hora_inicio.value, hora_fim: el.hora_fim.value,
-        participantes: el.participantes.value, turma_id: el.turma_id.value || null, recursos: el.recursos.value, equipamentos: [...form.querySelectorAll('[name=equip]:checked')].map((c) => c.value) };
+        participantes: el.participantes.value, turma_id: el.turma_id.value || null, recursos: el.recursos.value, equipamentos: [...marcados] };
       try {
         const ok = await api(r ? `/reservas/${r.id}` : '/reservas', { method: r ? 'PUT' : 'POST', body: corpoPedido });
         const bloqueio = (ok.avisos || []).filter((a) => a.nivel === 'danger').length;
@@ -86,20 +111,26 @@ export async function reservas() {
         m.hide(); await carregar();
       } catch (e) { erro.textContent = e.message; erro.classList.remove('d-none'); }
     } },
-      h('div', { class: 'col-md-6' }, rotulo('Espaço *', sel('sala_id', espacos.map((s) => [s.id, `${s.acronimo} - ${s.nome}${s.responsavel ? ` (resp.: ${s.responsavel})` : ''}`]), r?.sala_id, 'Selecione...'))),
-      h('div', { class: 'col-md-6' }, rotulo('Título do evento *', h('input', { class: 'form-control', name: 'titulo', maxlength: 160, required: true, value: r?.titulo || '' }))),
-      h('div', { class: 'col-md-4' }, rotulo('Data *', h('input', { class: 'form-control', type: 'date', name: 'data', required: true, min: hojeISO(), value: r?.data || '' }))),
-      h('div', { class: 'col-6 col-md-2' }, rotulo('Início *', h('input', { class: 'form-control', type: 'time', name: 'hora_inicio', required: true, value: r?.hora_inicio || '' }))),
-      h('div', { class: 'col-6 col-md-2' }, rotulo('Fim *', h('input', { class: 'form-control', type: 'time', name: 'hora_fim', required: true, value: r?.hora_fim || '' }))),
-      h('div', { class: 'col-md-4' }, rotulo('Participantes', h('input', { class: 'form-control', type: 'number', min: 0, max: 5000, name: 'participantes', value: r?.participantes ?? '' }))),
-      h('div', { class: 'col-md-6' }, rotulo('Turma (opcional)', sel('turma_id', (Array.isArray(turmas) ? turmas : []).map((t) => [t.id, t.codigo]), r?.turma_id, '-'))),
-      h('div', { class: 'col-md-6' }, rotulo('Recursos necessários', h('input', { class: 'form-control', name: 'recursos', maxlength: 500, value: r?.recursos || '' }))),
-      h('div', { class: 'col-12' }, rotulo('Finalidade', h('textarea', { class: 'form-control', name: 'finalidade', rows: 2, maxlength: 500 }, r?.finalidade || ''))),
-      equips.length ? h('div', { class: 'col-12' }, h('details', {}, h('summary', {}, 'Equipamentos do Inventário (opcional)'),
-        h('div', { class: 'row row-cols-1 row-cols-md-2 g-1 mt-1', style: 'max-height:200px;overflow:auto' }, ...equips.map((e) => h('div', { class: 'col' }, h('label', { class: 'form-check small' },
-          h('input', { class: 'form-check-input', type: 'checkbox', name: 'equip', value: e.id, checked: marcados.has(e.id) }), ` ${e.tipo} ${e.patrimonio || ''} ${e.modelo || ''}${e.sala ? ` - ${e.sala}` : ''}`)))))) : null,
+      bloco('1. Onde e quando',
+        h('div', { class: 'col-12 col-lg-5' }, rotulo('Espaço *', sel('sala_id', espacos.map((s) => [s.id, `${s.acronimo} - ${s.nome}${s.responsavel ? ` (resp.: ${s.responsavel})` : ''}`]), r?.sala_id, 'Selecione...'))),
+        h('div', { class: 'col-12 col-sm-6 col-lg-3' }, rotulo('Data *', h('input', { class: 'form-control', type: 'date', name: 'data', required: true, min: hojeISO(), value: r?.data || '' }))),
+        h('div', { class: 'col-6 col-sm-3 col-lg-2' }, rotulo('Início *', h('input', { class: 'form-control', type: 'time', name: 'hora_inicio', required: true, value: r?.hora_inicio || '' }))),
+        h('div', { class: 'col-6 col-sm-3 col-lg-2' }, rotulo('Fim *', h('input', { class: 'form-control', type: 'time', name: 'hora_fim', required: true, value: r?.hora_fim || '' })))),
+      bloco('2. O evento',
+        h('div', { class: 'col-md-8' }, rotulo('Título do evento *', h('input', { class: 'form-control', name: 'titulo', maxlength: 160, required: true, value: r?.titulo || '' }))),
+        h('div', { class: 'col-6 col-md-2' }, rotulo('Participantes', h('input', { class: 'form-control', type: 'number', min: 0, max: 5000, name: 'participantes', value: r?.participantes ?? '' }))),
+        h('div', { class: 'col-6 col-md-2' }, rotulo('Turma', sel('turma_id', (Array.isArray(turmas) ? turmas : []).map((t) => [t.id, t.codigo]), r?.turma_id, '-'))),
+        h('div', { class: 'col-12' }, rotulo('Finalidade (para que será usado o espaço?)', h('textarea', { class: 'form-control', name: 'finalidade', rows: 3, maxlength: 500 }, r?.finalidade || '')))),
+      bloco('3. Recursos necessários',
+        h('div', { class: 'col-12' }, rotulo('Outros recursos (texto livre)', h('input', { class: 'form-control', name: 'recursos', maxlength: 500, placeholder: 'Ex.: microfone, extensão, 40 cadeiras, café', value: r?.recursos || '' }))),
+        equips.length ? h('div', { class: 'col-12' }, h('div', { class: 'fw-semibold small mb-1' }, 'Equipamentos do Inventário (opcional)'),
+          h('div', { class: 'row g-2 mb-2' }, h('div', { class: 'col-12 col-md-6' }, busca), h('div', { class: 'col-6 col-md-3' }, tipoSel),
+            h('div', { class: 'col-6 col-md-3 d-flex align-items-center' }, h('div', { class: 'form-check mb-0' }, soEspaco, h('label', { class: 'form-check-label small', for: 'so_espaco' }, 'Só deste espaço')))),
+          chips, listaEq, resumoEq) : null),
       h('div', { class: 'col-12' }, erro),
       h('div', { class: 'col-12 text-end' }, h('button', { class: 'btn btn-primary' }, r ? 'Salvar alteração' : 'Enviar pedido')));
+    form.elements.sala_id.addEventListener('change', desenharEq);
+    desenharEq();
     const m = modal(r ? `Alterar pedido #${r.id}` : 'Nova solicitação de uso de espaço', form, { largo: true });
   }
 
