@@ -437,6 +437,13 @@ Itens "Novo" do checklist.
 - **Coordenador direto e Apoios** na ficha do docente (`coordenador_id`, `funcionario_apoios`); lista e ficha mostram coordenador, apoios, cursos e a equipe.
 - **Configurações** (`GET/PUT /api/parametros`, tabela `parametros`): horas por período, padrões de curso novo e janelas de alerta, por unidade, com padrão do sistema. Para criar um parâmetro novo, acrescente uma linha em `CATALOGO` (`src/lib/parametros.js`).
 
+## Versão 2.5.0 - Faltas seguidas, ocorrências e resultado dos cursos livres
+
+- **Faltas seguidas** (`src/lib/frequencia.js`, `faltasSeguidas`): coluna Seguidas na matriz de faltas e alerta por aluno (parâmetro `alerta_faltas_seguidas`, padrão 3).
+- **Ocorrências do aluno** (`aluno_ocorrencias`, `GET/POST /api/alunos/:id/ocorrencias`, `PUT/DELETE /api/ocorrencias/:id`), com tipo personalizável e opção restrita.
+- **Curso livre**: resultado Concluiu / Não concluiu / Em andamento pela frequência do curso todo (`resultadoLivre`).
+- Correções: texto "null" no topo do formulário da aula (e "undefined" em telas com bloco opcional) resolvido na base (`append`/`replaceChildren` ignoram vazios); coluna UCs dos cursos livres; o batimento `/api/sessao/ativa` deixou de ser gravado nos logs.
+
 ## Versão 2.4.0 - Reservas de espaços, parceiros e atividade externa
 
 - **Salas**: `modo_uso` (Aula fixa, Mediante solicitação, Aula e solicitação) e `responsavel_id`.

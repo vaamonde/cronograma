@@ -7,6 +7,7 @@ const { carga } = require('./carga-docente');
 const { calcularTurma } = require('./frequencia');
 const { hojeLocal } = require('./data');
 const parametros = require('./parametros');
+const { faltasSeguidas, gruposDosAlunos } = require('./frequencia');
 
 const ENCERRADAS = ['Encerrada', 'Encerrado', 'Cancelada', 'Cancelado'];
 const SAIDAS = ['Desistente', 'Cancelado', 'Transferido', 'Trancado'];
@@ -211,6 +212,26 @@ async function candidatosContratos(un) {
   return out;
 }
 
+// Alunos: faltas seguidas (quantidade em Configurações)
+async function candidatosAlunos(un) {
+  const out = [];
+  const limite = (await parametros.todos(un)).alerta_faltas_seguidas;
+  const turmas = await q(`SELECT id, codigo FROM turmas WHERE unidade_id=? AND situacao NOT IN (${ENCERRADAS.map(() => '?').join(',')})`, [un, ...ENCERRADAS]);
+  for (const t of turmas) {
+    const alunos = await q(`SELECT id, nome, nome_social, situacao FROM alunos WHERE turma_id=? AND situacao<>'Fila de espera' ORDER BY nome`, [t.id]);
+    if (!alunos.length) continue;
+    const seg = await faltasSeguidas(t.id, alunos, gruposDosAlunos(alunos));
+    const doc = (await um(`SELECT docente_id FROM aulas WHERE turma_id=? AND status='Executada' AND docente_id IS NOT NULL ORDER BY data DESC, id DESC LIMIT 1`, [t.id]))?.docente_id || null;
+    for (const al of alunos) {
+      const x = seg.get(al.id);
+      if (!x || x.n < limite) continue;
+      out.push({ chave: `faltas-seguidas:${al.id}`, modulo: 'aulas', tipo: 'frequencia', nivel: x.n >= limite * 2 ? 'danger' : 'warning', rota: `alunos/${t.id}`, docente_id: doc,
+        titulo: 'Aluno com faltas seguidas', texto: `Turma ${t.codigo}: ${al.nome_social || al.nome} faltou ${plural(x.n, 'dia de aula seguido', 'dias de aula seguidos')} (desde ${br(x.desde)}). Entre em contato e registre a ocorrência.` });
+    }
+  }
+  return out;
+}
+
 // Reservas de espaços e atividades externas
 async function candidatosReservas(un) {
   const out = [];
@@ -234,7 +255,7 @@ async function candidatosReservas(un) {
 }
 
 async function gerar(unidadeId, conflitos) {
-  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId)];
+  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
   for (const c of lista) {
     const ex = atuais.get(c.chave);

@@ -874,3 +874,18 @@ CREATE TABLE IF NOT EXISTS atividade_autorizacoes (
   FOREIGN KEY (aula_id) REFERENCES aulas(id) ON DELETE CASCADE,
   FOREIGN KEY (aluno_id) REFERENCES alunos(id) ON DELETE CASCADE
 );
+
+-- Ocorrências do aluno (pedagógicas, saúde, contato com responsável, elogios...). Restritas só aparecem para quem vê informações restritas.
+CREATE TABLE IF NOT EXISTS aluno_ocorrencias (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  aluno_id INT NOT NULL,
+  data DATE NOT NULL,
+  tipo VARCHAR(60) NOT NULL,
+  descricao TEXT NOT NULL,
+  restrita TINYINT(1) NOT NULL DEFAULT 0,
+  registrado_por INT NULL,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX (aluno_id, data),
+  FOREIGN KEY (aluno_id) REFERENCES alunos(id) ON DELETE CASCADE,
+  FOREIGN KEY (registrado_por) REFERENCES funcionarios(id) ON DELETE SET NULL
+);

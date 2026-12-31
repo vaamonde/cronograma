@@ -15,6 +15,7 @@ const CATALOGO = [
   { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_conflitos_dias', rotulo: 'Conflitos de aula: olhar os próximos (dias)', tipo: 'num', padrao: 30, min: 1, max: 120, passo: 1, inteiro: true },
   { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_sem_docente_dias', rotulo: 'Aulas sem docente ou sala: olhar os próximos (dias)', tipo: 'num', padrao: 14, min: 1, max: 120, passo: 1, inteiro: true },
   { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_formacao_dias', rotulo: 'Formações e certificações: avisar com (dias)', tipo: 'num', padrao: 60, min: 1, max: 365, passo: 1, inteiro: true },
+  { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_faltas_seguidas', rotulo: 'Aluno com faltas seguidas: avisar a partir de (dias de aula seguidos)', tipo: 'num', padrao: 3, min: 2, max: 30, passo: 1, inteiro: true },
   { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_contrato_dias', rotulo: 'Fim de contrato PJ/PF: avisar com (dias)', tipo: 'num', padrao: 30, min: 1, max: 365, passo: 1, inteiro: true },
 ];
 const POR_CHAVE = new Map(CATALOGO.map((p) => [p.chave, p]));

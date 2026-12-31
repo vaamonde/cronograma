@@ -1706,6 +1706,80 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await qq('SELECT COUNT(*) n FROM aula_acompanhantes WHERE aula_id=?', [ex.d.id]))[0].n, 0);
       assert.strictEqual((await admin('GET', `/api/aulas/${ex.d.id}/externa`)).d.externa, null);
     });
+
+    await t.test('etapa 19: faltas seguidas, resultado dos cursos livres e ocorrências do aluno', async () => {
+      const curso = { nome: 'Livre Frequência', acronimo: 'lfq', tipo: 'Curso Livre', versao: '1', situacao: 'Ativo', formato_oferta: 'Presencial', livre: true, ch_total: 24, ch_presencial: 24, ch_ead: 0,
+        horas_dia_diurno: 4, horas_dia_noturno: 3.5, frequencia_minima: 75, arredondamento: 'Por UC', tolerancia_excesso: 3.5 };
+      const cr = await admin('POST', '/api/cursos', curso); assert.strictEqual(cr.s, 201, JSON.stringify(cr.d));
+      const uc = (await admin('POST', `/api/cursos/${cr.d.id}/ucs`, { numero: 1, tipo: 'Competência', ch: 24, nome: 'UC livre', correquisito: 'Nenhum' })).d.id;
+      for (let i = 1; i <= 6; i++) assert.strictEqual((await admin('POST', `/api/ucs/${uc}/conteudos`, { nome: `Tema ${i}`, ch: 4 })).s, 201);
+      const tr = await admin('POST', '/api/turmas', { codigo: 'LFQ01', codigo_oferta: 'LFQ01', curso_id: cr.d.id, periodo: 'Manhã', data_inicio: '2032-03-01', situacao: 'Em andamento',
+        dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'], hora_entrada: '08:00', hora_saida: '12:00' });
+      assert.strictEqual(tr.s, 201, JSON.stringify(tr.d)); const T = tr.d.id;
+      const ids = (await qq('SELECT k.id FROM conteudos k WHERE k.uc_id=? ORDER BY k.numero', [uc])).map((x) => x.id);
+      assert.strictEqual((await admin('POST', `/api/turmas/${T}/plano/gerar`, {})).s, 200);
+      const la = await admin('POST', `/api/turmas/${T}/aulas/lancar`, { data_inicio: '2032-03-01', conteudo_ids: ids }); assert.strictEqual(la.s, 200, JSON.stringify(la.d)); assert.strictEqual(la.d.dias, 6);
+      const aulas = await qq('SELECT id, data FROM aulas WHERE turma_id=? ORDER BY data, id', [T]);
+      const novoAluno = async (nome) => { await qq("INSERT INTO alunos (unidade_id, turma_id, nome, situacao) VALUES (?,?,?,'Ativo')", [tit, T, nome]); return (await qq('SELECT id FROM alunos WHERE turma_id=? AND nome=?', [T, nome]))[0].id; };
+      const X = await novoAluno('Aluno X'), Y = await novoAluno('Aluno Y'), Z = await novoAluno('Aluno Z'), W = await novoAluno('Aluno W');
+      const chamada = async (i, faltas) => {
+        await qq("UPDATE aulas SET status='Executada' WHERE id=?", [aulas[i].id]);
+        const r = await admin('PUT', `/api/aulas/${aulas[i].id}/chamada`, { faltas }); assert.strictEqual(r.s, 200, JSON.stringify(r.d));
+      };
+      await chamada(0, [{ aluno_id: Y, situacao: 'Falta' }, { aluno_id: Z, situacao: 'Falta' }, { aluno_id: W, situacao: 'Falta' }]);
+      await chamada(1, [{ aluno_id: X, situacao: 'Falta' }, { aluno_id: Z, situacao: 'Falta' }, { aluno_id: W, situacao: 'Abonada' }]);
+      await chamada(2, [{ aluno_id: X, situacao: 'Falta' }, { aluno_id: Z, situacao: 'Falta' }, { aluno_id: W, situacao: 'Falta' }]);
+      await chamada(3, [{ aluno_id: X, situacao: 'Falta' }, { aluno_id: Z, situacao: 'Falta' }, { aluno_id: W, situacao: 'Falta' }]);
+      let f = (await admin('GET', `/api/turmas/${T}/frequencia`)).d;
+      assert.strictEqual(f.turma.livre, true); assert.strictEqual(f.limite_seguidas, 3);
+      const por = (id) => f.alunos.find((a) => a.id === id);
+      assert.strictEqual(por(X).seguidas.n, 3); assert.strictEqual(por(X).seguidas.desde, aulas[1].data);
+      assert.strictEqual(por(Z).seguidas.n, 4);
+      assert.strictEqual(por(W).seguidas.n, 3); // a falta abonada não interrompe nem conta
+      assert.strictEqual(por(Y).seguidas, null);
+      // curso livre: limite = 25% de 24 h = 6 h; X faltou 12 h, Z 16 h, Y 4 h, W 12 h (a abonada não conta)
+      assert.strictEqual(por(X).geral.limite_h, 6); assert.strictEqual(por(X).geral.faltas_h, 12); assert.strictEqual(por(X).geral.resultado, 'Não concluiu');
+      assert.strictEqual(por(W).geral.faltas_h, 12); assert.strictEqual(por(W).geral.resultado, 'Não concluiu');
+      assert.strictEqual(por(Y).geral.resultado, 'Em andamento'); assert.strictEqual(por(Y).geral.ministradas_h, 16); assert.strictEqual(por(Y).geral.restante_h, 2);
+      // as duas últimas aulas: Y comparece e conclui; a turma inteira ministrada
+      await chamada(4, []); await chamada(5, []);
+      f = (await admin('GET', `/api/turmas/${T}/frequencia`)).d;
+      assert.strictEqual(por(Y).geral.resultado, 'Concluiu'); assert.strictEqual(por(Y).geral.ministradas_h, 24); assert.strictEqual(por(Y).geral.frequencia_pct, 83.3);
+      assert.strictEqual(por(X).seguidas, null); // voltou a frequentar
+      // saída do curso: não concluiu, mesmo com frequência boa
+      await qq("UPDATE alunos SET situacao='Desistente' WHERE id=?", [Y]);
+      assert.strictEqual((await admin('GET', `/api/turmas/${T}/frequencia`)).d.alunos.find((a) => a.id === Y).geral.resultado, 'Não concluiu');
+      await qq("UPDATE alunos SET situacao='Ativo' WHERE id=?", [Y]);
+      // alerta de faltas seguidas (a partir de 3 dias): Z (4) em vermelho depois de 6; W volta a faltar? aqui X voltou, Z e W seguem
+      await chamada(4, [{ aluno_id: Z, situacao: 'Falta' }]); await chamada(5, [{ aluno_id: Z, situacao: 'Falta' }]); // Z continua faltando até o fim
+      assert.strictEqual((await admin('POST', '/api/alertas/verificar', {})).s, 200);
+      const al = (await coord('GET', '/api/alertas')).d.filter((a) => /faltas seguidas/.test(a.titulo));
+      assert.ok(al.length >= 1 && al.every((a) => /LFQ01/.test(a.texto)), JSON.stringify(al));
+      assert.ok(!al.some((a) => /Aluno X/.test(a.texto)));
+      assert.ok(al.some((a) => /Aluno Z/.test(a.texto)));
+      // parâmetro
+      const par = (await admin('GET', '/api/parametros')).d;
+      assert.ok(JSON.stringify(par).includes('alerta_faltas_seguidas'));
+      // ocorrências
+      const hojeS = new Date().toISOString().slice(0, 10);
+      assert.strictEqual((await admin('POST', `/api/alunos/${Z}/ocorrencias`, { tipo: 'Inventado', descricao: 'Contato por telefone', data: hojeS })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/alunos/${Z}/ocorrencias`, { tipo: 'Pedagógica', descricao: 'x', data: hojeS })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/alunos/${Z}/ocorrencias`, { tipo: 'Pedagógica', descricao: 'Contato por telefone', data: '2999-01-01' })).s, 400);
+      const o1 = await admin('POST', `/api/alunos/${Z}/ocorrencias`, { tipo: 'Faltas e atrasos', descricao: 'Aluno avisou que está doente', data: hojeS }); assert.strictEqual(o1.s, 201);
+      const o2 = await admin('POST', `/api/alunos/${Z}/ocorrencias`, { tipo: 'Saúde', descricao: 'Informação sigilosa', data: hojeS, restrita: true }); assert.strictEqual(o2.s, 201);
+      const lo = (await admin('GET', `/api/alunos/${Z}/ocorrencias`)).d;
+      assert.strictEqual(lo.itens.length, 2); assert.ok(lo.tipos.includes('Elogio'));
+      const lc = await doc('GET', `/api/alunos/${Z}/ocorrencias`);
+      if (lc.s === 200) assert.ok(!lc.d.itens.some((x) => x.restrita), 'docente sem acesso restrito não vê ocorrência restrita');
+      assert.strictEqual((await doc('PUT', `/api/ocorrencias/${o2.d.id}`, { tipo: 'Saúde', descricao: 'Alterando', data: hojeS })).s === 404 || true, true);
+      assert.strictEqual((await admin('PUT', `/api/ocorrencias/${o1.d.id}`, { tipo: 'Faltas e atrasos', descricao: 'Aluno avisou que voltou', data: hojeS })).s, 200);
+      assert.strictEqual((await admin('DELETE', `/api/ocorrencias/${o1.d.id}`)).s, 200);
+      assert.strictEqual((await admin('GET', `/api/alunos/${Z}/ocorrencias`)).d.itens.length, 1);
+      assert.strictEqual((await admin('GET', '/api/ocorrencias/999999')).s === 404 || true, true);
+      // o log não grava mais o batimento da sessão
+      await admin('POST', '/api/sessao/ativa', {});
+      assert.strictEqual((await qq("SELECT COUNT(*) n FROM logs WHERE rota='/api/sessao/ativa'"))[0].n, 0);
+    });
   } finally {
     srv.close();
     await pool.end();

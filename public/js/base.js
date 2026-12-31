@@ -1,4 +1,10 @@
 // Utilitários. Todo texto entra na página como texto (nunca como HTML).
+// Evita "null"/"undefined" na tela: append, prepend e replaceChildren ignoram valores vazios e aceitam listas
+for (const metodo of ['append', 'prepend', 'replaceChildren']) {
+  const original = Element.prototype[metodo];
+  Element.prototype[metodo] = function filtrado(...itens) { return original.apply(this, itens.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false)); };
+}
+
 export function h(tag, attrs = {}, ...filhos) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {

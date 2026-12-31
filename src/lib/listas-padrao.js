@@ -24,6 +24,10 @@ const PADROES = {
     titulo: 'Situações da turma', usos: [['turmas', 'situacao']],
     itens: ['Planejada', 'Em andamento', 'Encerrada'],
   },
+  tipo_ocorrencia: {
+    titulo: 'Tipos de ocorrência do aluno', usos: [['aluno_ocorrencias', 'tipo']],
+    itens: ['Pedagógica', 'Faltas e atrasos', 'Contato com o aluno', 'Contato com o responsável', 'Saúde', 'Disciplinar', 'Elogio', 'Outro'],
+  },
   tipo_sala: {
     titulo: 'Tipos de sala e laboratório', usos: [['salas', 'tipo']],
     itens: ['Laboratório', 'Sala Teórica', 'Auditório', 'Externa', 'Outro'],

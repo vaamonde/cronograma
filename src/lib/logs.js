@@ -6,14 +6,14 @@ const FUNCOES = {
   anos: 'Ano Letivo', unidades: 'Unidades', feriados: 'Feriados e Emendas', funcionarios: 'Docentes e Equipe', equipe: 'Docentes e Equipe',
   salas: 'Salas e Laboratórios', documentos: 'Documentação', aparencia: 'Aparência do Login', grupos: 'Grupos e Permissões', usuarios: 'Usuários e Grupos',
   cursos: 'Cursos e UCs', ucs: 'Cursos e UCs', conteudos: 'Cursos e UCs', indicadores: 'Cursos e UCs', turmas: 'Turmas', planos: 'Plano Coletivo',
-  projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades', listas: 'Listas Personalizadas', alunos: 'Alunos', aulas: 'Aulas e Agenda',
+  ocorrencias: 'Alunos', aluno_ocorrencias: 'Alunos', projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades', listas: 'Listas Personalizadas', alunos: 'Alunos', aulas: 'Aulas e Agenda',
   mensagens: 'Mensagens', alertas: 'Alertas', equipamentos: 'Equipamentos', chamados: 'Chamados da Manutenção', materiais: 'Materiais',
   estoque: 'Estoque', frequencia: 'Frequência', formacoes: 'Formações do docente', docentes: 'Docentes e Equipe', tv: 'Programação do Dia (TV)', preferencias: 'Preferências', calendario: 'Calendário', 'locais-estoque': 'Locais de estoque', solicitacoes: 'Solicitações de materiais', logs: 'Logs', eu: 'Meu perfil',
 };
 const ACAO = { POST: 'criar', PUT: 'alterar', PATCH: 'alterar', DELETE: 'excluir' };
 const SENSIVEL = /senha|token|cpf|rg|nascimento|restrit|telefone|celular|email|foto/i;
 // Ações do dia a dia que só fariam barulho no log
-const IGNORAR = [/^\/preferencias$/, /^\/chat\//, /^\/alertas\//, /^\/mensagens\/\d+\/(lida|fixar)$/, /^\/sair$/];
+const IGNORAR = [/^\/preferencias$/, /^\/chat\//, /^\/alertas\//, /^\/mensagens\/\d+\/(lida|fixar)$/, /^\/sair$/, /^\/sessao\/ativa$/];
 
 async function registrar(r) {
   try {

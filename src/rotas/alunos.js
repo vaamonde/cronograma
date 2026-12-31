@@ -133,6 +133,62 @@ router.get('/alunos/:id', async (req, res) => {
   res.json(r);
 });
 
+
+// ---------- ocorrências do aluno ----------
+// Ocorrência "restrita" só aparece para quem vê as informações restritas (coordenação pedagógica).
+router.get('/alunos/:id/ocorrencias', async (req, res) => {
+  exigir(req.u, 'alunos');
+  const a = await alunoDe(req.params.id, req.u);
+  const ver = pode(req.u, 'alunos_restrito', 1);
+  const r = await q(`SELECT o.id, o.data, o.tipo, o.descricao, o.restrita, o.registrado_por, f.nome registrado_por_nome, o.criado_em FROM aluno_ocorrencias o LEFT JOIN funcionarios f ON f.id=o.registrado_por
+    WHERE o.aluno_id=? ${ver ? '' : 'AND o.restrita=0'} ORDER BY o.data DESC, o.id DESC LIMIT 200`, [a.id]);
+  res.json({ itens: r.map((x) => ({ ...x, restrita: Boolean(x.restrita), minha: x.registrado_por === req.u.id })), tipos: await itens('tipo_ocorrencia', req.u.unidade_id) });
+});
+async function dadosOcorrencia(body, u) {
+  const tipos = await itens('tipo_ocorrencia', u.unidade_id);
+  const tipo = String(body?.tipo || '').trim();
+  if (!tipos.includes(tipo)) throw new Erro('Escolha o tipo da ocorrência.');
+  const data = String(body?.data || hoje());
+  if (!dataValida(data) || data > hoje()) throw new Erro('Informe uma data válida, que não seja futura.');
+  const descricao = String(body?.descricao || '').trim();
+  if (descricao.length < 3) throw new Erro('Descreva a ocorrência.');
+  if (descricao.length > 3000) throw new Erro('A descrição passa de 3000 caracteres.');
+  const restrita = Boolean(body?.restrita);
+  if (restrita && !pode(u, 'alunos_restrito', 2)) throw new Erro('Só quem edita informações restritas registra ocorrência restrita.', 403);
+  return { data, tipo, descricao, restrita: restrita ? 1 : 0 };
+}
+router.post('/alunos/:id/ocorrencias', async (req, res) => {
+  exigir(req.u, 'alunos', 2);
+  const a = await alunoDe(req.params.id, req.u);
+  const d = await dadosOcorrencia(req.body, req.u);
+  const r = await q('INSERT INTO aluno_ocorrencias SET ?', [{ ...d, aluno_id: a.id, registrado_por: req.u.id }]);
+  await auditar(req, 'incluir', 'aluno_ocorrencias', r.insertId);
+  res.status(201).json({ id: r.insertId });
+});
+async function ocorrenciaDe(id, u) {
+  const o = await um('SELECT o.*, a.unidade_id FROM aluno_ocorrencias o JOIN alunos a ON a.id=o.aluno_id WHERE o.id=?', [Number(id) || 0]);
+  if (!o || o.unidade_id !== u.unidade_id) throw new Erro('Ocorrência não encontrada.', 404);
+  if (o.restrita && !pode(u, 'alunos_restrito', 1)) throw new Erro('Ocorrência não encontrada.', 404);
+  return o;
+}
+router.put('/ocorrencias/:id', async (req, res) => {
+  exigir(req.u, 'alunos', 2);
+  const o = await ocorrenciaDe(req.params.id, req.u);
+  if (o.registrado_por !== req.u.id && !pode(req.u, 'alunos', 3)) throw new Erro('Só quem registrou (ou a coordenação) altera a ocorrência.', 403);
+  const d = await dadosOcorrencia(req.body, req.u);
+  await q('UPDATE aluno_ocorrencias SET ? WHERE id=?', [d, o.id]);
+  await auditar(req, 'alterar', 'aluno_ocorrencias', o.id);
+  res.json({ ok: true });
+});
+router.delete('/ocorrencias/:id', async (req, res) => {
+  exigir(req.u, 'alunos', 2);
+  const o = await ocorrenciaDe(req.params.id, req.u);
+  if (o.registrado_por !== req.u.id && !pode(req.u, 'alunos', 3)) throw new Erro('Só quem registrou (ou a coordenação) exclui a ocorrência.', 403);
+  await q('DELETE FROM aluno_ocorrencias WHERE id=?', [o.id]);
+  await auditar(req, 'excluir', 'aluno_ocorrencias', o.id);
+  res.json({ ok: true });
+});
+
 router.post('/turmas/:id/alunos', async (req, res) => {
   exigir(req.u, 'alunos', 2);
   const turma = await turmaDe(req.params.id, req.u);

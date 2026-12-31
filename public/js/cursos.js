@@ -55,7 +55,7 @@ async function listaCursos() {
     { chave: 'situacao', rotulo: 'Situação', texto: (l) => l.situacao },
     { chave: 'ch_total', rotulo: 'CH total', texto: (l) => `${fmt(l.ch_total)}h` },
     { chave: 'ch_presencial', rotulo: 'Presencial / EAD', texto: (l) => `${fmt(l.ch_presencial)}h / ${fmt(l.ch_ead)}h` },
-    { chave: 'ucs_cadastradas', rotulo: 'UCs', texto: (l) => `${l.ucs_cadastradas}${l.qtd_ucs === null ? '' : ` de ${l.qtd_ucs}`}` },
+    { chave: 'ucs_cadastradas', rotulo: 'UCs', texto: (l) => `${l.ucs_cadastradas}${l.livre || l.qtd_ucs === null ? '' : ` de ${l.qtd_ucs}`}` },
     { chave: 'pi_cadastrados', rotulo: 'PIs', texto: (l) => `${l.pi_cadastrados}${l.qtd_pi === null ? '' : ` de ${l.qtd_pi}`}` },
     { chave: 'saidas_cadastradas', rotulo: 'Saídas', texto: (l) => `${l.saidas_cadastradas}${l.qtd_saidas === null ? '' : ` de ${l.qtd_saidas}`}` },
   ];

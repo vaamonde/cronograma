@@ -12,8 +12,46 @@ function gruposDosAlunos(alunos) {
   return new Map(ordem.map((a, i) => [a.id, i < corte ? 'A' : 'B']));
 }
 
+// Resultado de curso livre: só frequência. Em horas (décimos) para não errar 3,5 h; o limite de faltas vem da frequência mínima sobre a carga do curso.
+function resultadoLivre({ ch, minima, ministradas, faltas, saiu }) {
+  const limite = dec(ch * (100 - minima) / 100);
+  const min = ministradas, falta = faltas; // já em décimos de hora
+  const pct = min ? Math.round((1 - falta / min) * 1000) / 10 : null;
+  let resultado = 'Em andamento';
+  if (saiu || falta > limite) resultado = 'Não concluiu'; // saiu do curso ou já passou do limite de faltas
+  else if (min >= dec(ch) - 1) resultado = 'Concluiu'; // todas as horas do curso ministradas (tolerância de 0,1 h)
+  return { ministradas_h: horas(min), faltas_h: horas(falta), limite_h: horas(limite), restante_h: horas(Math.max(limite - falta, 0)), frequencia_pct: pct, resultado };
+}
+
+// Faltas seguidas: quantos dias de aula, contando do mais recente para trás, o aluno faltou sem presença no meio.
+// Só entram dias com chamada feita; faltas abonadas não contam nem interrompem a sequência.
+async function faltasSeguidas(turmaId, alunos, grupo) {
+  const aulas = await q(`SELECT id, data, grupo FROM aulas WHERE turma_id=? AND status='Executada' AND chamada_em IS NOT NULL ORDER BY data, id`, [turmaId]);
+  if (!aulas.length) return new Map();
+  const marcas = await q('SELECT aula_id, aluno_id, situacao FROM frequencia WHERE aula_id IN (?)', [aulas.map((a) => a.id)]);
+  const por = new Map(marcas.map((m) => [`${m.aula_id}:${m.aluno_id}`, m.situacao]));
+  const saida = new Map();
+  for (const al of alunos.filter((x) => x.situacao === 'Ativo')) {
+    const dias = new Map(); // data -> 'F' (faltou em tudo), 'P' (esteve em alguma) ou 'A' (só abonada)
+    for (const a of aulas) {
+      if (a.grupo !== 'Todos' && grupo.get(al.id) && a.grupo !== grupo.get(al.id)) continue;
+      const s = por.get(`${a.id}:${al.id}`);
+      const atual = dias.get(a.data);
+      const v = s === 'Falta' ? 'F' : s === 'Abonada' ? 'A' : 'P';
+      dias.set(a.data, atual === 'P' || v === 'P' ? 'P' : atual === 'F' || v === 'F' ? 'F' : 'A');
+    }
+    let n = 0, desde = null;
+    for (const [data, v] of [...dias].reverse()) {
+      if (v === 'P') break;
+      if (v === 'F') { n++; desde = data; }
+    }
+    if (n) saida.set(al.id, { n, desde });
+  }
+  return saida;
+}
+
 async function calcularTurma(turmaId, unidadeId) {
-  const [turma] = await q('SELECT t.*, c.acronimo curso_acronimo, c.frequencia_minima, c.horas_dia_diurno, c.horas_dia_noturno, c.arredondamento, c.tolerancia_excesso FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.id=? AND t.unidade_id=?', [turmaId, unidadeId]);
+  const [turma] = await q('SELECT t.*, c.acronimo curso_acronimo, c.frequencia_minima, c.livre, c.ch_total curso_ch, c.horas_dia_diurno, c.horas_dia_noturno, c.arredondamento, c.tolerancia_excesso FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.id=? AND t.unidade_id=?', [turmaId, unidadeId]);
   if (!turma) return null;
   const ucs = await q('SELECT * FROM ucs WHERE curso_id=? ORDER BY numero', [turma.curso_id]);
   const conteudos = await q('SELECT k.* FROM conteudos k JOIN ucs x ON x.id=k.uc_id WHERE x.curso_id=?', [turma.curso_id]);
@@ -25,6 +63,7 @@ async function calcularTurma(turmaId, unidadeId) {
   const faltaDe = new Map(freq.map((f) => [`${f.aula_id}:${f.aluno_id}`, f.situacao]));
   const saiuDaUc = new Map((await q('SELECT aluno_id, uc_id, status FROM aluno_uc WHERE aluno_id IN (?)', [[0, ...alunos.map((a) => a.id)]])).map((x) => [`${x.aluno_id}:${x.uc_id}`, x.status]));
 
+  const seguidas = await faltasSeguidas(turma.id, alunos, grupo);
   const infoUc = ucs.map((uc) => {
     const calc = calcularUc(uc, conteudos.filter((k) => k.uc_id === uc.id), turma);
     const dela = aulas.filter((a) => a.uc_id === uc.id);
@@ -50,9 +89,20 @@ async function calcularTurma(turmaId, unidadeId) {
         frequencia_pct: min ? Math.round((1 - falta / min) * 1000) / 10 : null, saiu: sair,
         status: sair ? 'Fora da UC' : limite !== null && falta > limite ? 'Excedeu o limite' : usado >= ATENCAO ? 'Atenção' : 'Regular' };
     }
-    return { id: al.id, numero: al.numero, nome: al.nome, nome_social: al.nome_social, situacao: al.situacao, grupo: grupo.get(al.id) || null, ucs: porUc };
+    // Curso livre: sem indicadores, o resultado é só Concluiu / Não concluiu pela frequência do curso todo
+    let geral = null;
+    if (turma.livre) {
+      let min = 0, falta = 0;
+      for (const a of aulas) {
+        if (a.grupo !== 'Todos' && grupo.get(al.id) && a.grupo !== grupo.get(al.id)) continue;
+        min += dec(a.horas);
+        if (faltaDe.get(`${a.id}:${al.id}`) === 'Falta') falta += dec(a.horas);
+      }
+      geral = resultadoLivre({ ch: Number(turma.curso_ch), minima: turma.frequencia_minima, ministradas: min, faltas: falta, saiu: SITUACOES_SAIDA.includes(al.situacao) });
+    }
+    return { id: al.id, numero: al.numero, nome: al.nome, nome_social: al.nome_social, situacao: al.situacao, grupo: grupo.get(al.id) || null, ucs: porUc, geral, seguidas: seguidas.get(al.id) || null };
   });
-  return { turma: { id: turma.id, codigo: turma.codigo, curso: turma.curso_acronimo, frequencia_minima: turma.frequencia_minima, periodo: turma.periodo }, ucs: infoUc, alunos: linhas };
+  return { turma: { id: turma.id, codigo: turma.codigo, curso: turma.curso_acronimo, frequencia_minima: turma.frequencia_minima, periodo: turma.periodo, livre: Boolean(turma.livre) }, ucs: infoUc, alunos: linhas };
 }
 
-module.exports = { calcularTurma, gruposDosAlunos, ATENCAO };
+module.exports = { calcularTurma, gruposDosAlunos, faltasSeguidas, resultadoLivre, ATENCAO };

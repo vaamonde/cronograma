@@ -99,10 +99,14 @@ async function telaTurma(id, abrirAluno) {
       if (!c || c.status === 'Fora da UC') return h('td', { class: 'cel-freq Fora' }, '-');
       return h('td', { class: `cel-freq ${c.status === 'Excedeu o limite' ? 'Excedeu' : c.status === 'Atenção' ? 'Atencao' : ''}`, title: `${c.status}: ${c.faltas_h} h de falta (limite ${c.limite_h} h), ${c.abonadas_h} h abonadas, frequência ${c.frequencia_pct == null ? 'sem aulas ainda' : `${String(c.frequencia_pct).replace('.', ',')}%`}` }, `${c.faltas_h}/${c.limite_h}`);
     };
-    return h('div', {}, h('p', { class: 'small text-muted' }, 'Horas de falta / limite da UC (25%). Amarelo: atenção; vermelho: excedeu o limite. Faltas abonadas não contam. A chamada é lançada na aula executada (Aulas e Agenda).'),
+    const limiteSeg = f.limite_seguidas || 3;
+    const seguidasCel = (x) => h('td', { class: `text-center ${x.seguidas && x.seguidas.n >= limiteSeg ? 'cel-freq Excedeu' : x.seguidas ? 'cel-freq Atencao' : ''}`, title: x.seguidas ? `Faltou ${x.seguidas.n} dia(s) seguido(s), desde ${dataBR(x.seguidas.desde)}` : 'Sem faltas seguidas' }, x.seguidas ? String(x.seguidas.n) : '-');
+    const COR_RES = { Concluiu: 'success', 'Não concluiu': 'danger', 'Em andamento': 'secondary' };
+    const resultadoCel = (x) => (x.geral ? h('td', { title: `${x.geral.faltas_h} h de falta (limite ${x.geral.limite_h} h), frequência ${x.geral.frequencia_pct == null ? 'sem aulas ainda' : `${String(x.geral.frequencia_pct).replace('.', ',')}%`}` }, selo(x.geral.resultado, COR_RES[x.geral.resultado])) : h('td', {}, '-'));
+    return h('div', {}, h('p', { class: 'small text-muted' }, f.turma.livre ? 'Curso livre: o resultado é Concluiu ou Não concluiu pela frequência do curso todo (mínimo de ' + f.turma.frequencia_minima + '%). Horas de falta / limite da UC; amarelo: atenção; vermelho: excedeu.' : 'Horas de falta / limite da UC (25%). Amarelo: atenção; vermelho: excedeu o limite. Faltas abonadas não contam. A chamada é lançada na aula executada (Aulas e Agenda).'),
       ucs.length ? h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-bordered align-middle bg-white matriz-ucs' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Aluno'), ucs.map((u) => h('th', { class: 'text-center', title: u.nome }, `UC ${u.numero}`)))),
-        h('tbody', {}, visiveis().map((a) => mapa.get(a.id)).filter(Boolean).map((x) => h('tr', {}, h('td', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); formAluno(d, d.alunos.find((y) => y.id === x.id)); } }, nome1(x))), ucs.map((u) => cel(x, u))))))) : h('p', { class: 'text-muted' }, 'Nenhuma UC desta turma controla frequência.'));
+        h('thead', {}, h('tr', {}, h('th', {}, 'Aluno'), ucs.map((u) => h('th', { class: 'text-center', title: u.nome }, `UC ${u.numero}`)), h('th', { class: 'text-center', title: 'Dias de aula seguidos com falta' }, 'Seguidas'), f.turma.livre ? h('th', { title: 'Curso livre: só frequência' }, 'Resultado') : null)),
+        h('tbody', {}, visiveis().map((a) => mapa.get(a.id)).filter(Boolean).map((x) => h('tr', {}, h('td', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); formAluno(d, d.alunos.find((y) => y.id === x.id)); } }, nome1(x))), ucs.map((u) => cel(x, u)), seguidasCel(x), f.turma.livre ? resultadoCel(x) : null))))) : h('p', { class: 'text-muted' }, 'Nenhuma UC desta turma controla frequência.'));
   };
   const desenhar = async () => {
     if (visao === 'faltas') { area.replaceChildren(h('p', { class: 'text-muted' }, 'Carregando...')); try { area.replaceChildren(await faltasVisao()); } catch (e) { area.replaceChildren(h('div', { class: 'alert alert-danger' }, e.message)); } return; }
@@ -176,6 +180,7 @@ function formAluno(d, reg) {
               : h('p', { class: 'small text-muted mt-2' }, 'Sem UCs com controle de frequência.'),
               f.faltas.length ? h('ul', { class: 'small' }, f.faltas.map((x) => h('li', {}, `${dataBR(x.data)} · ${x.uc_numero ? `UC ${x.uc_numero}` : 'Evento'} · ${x.situacao} · ${x.horas} h${x.obs ? ` · ${x.obs}` : ''}`))) : null].filter(Boolean));
           }) }, h('summary', { class: 'fw-semibold' }, 'Frequência e faltas')),
+          blocoOcorrencias(reg),
           h('details', {}, h('summary', { class: 'fw-semibold' }, `Histórico de situação (${a.historico.length})`),
             h('table', { class: 'table table-sm mt-2' }, h('tbody', {}, a.historico.map((x) => {
               const uc = d.ucs.find((u) => u.id === x.uc_id);
@@ -212,4 +217,41 @@ function formImportar(d) {
   });
   m = modal('Colar chamada do Sistema SS', h('div', {}, h('p', { class: 'small text-muted' }, 'Todos entram como Ativos e já ficam marcados nas UCs do curso. Quem não tiver ID-SS na lista é cadastrado sem ele. Use "QP" depois, aluno a aluno, quando for o caso.'), texto, saida,
     h('div', { class: 'd-flex gap-2 justify-content-end mt-3' }, h('button', { type: 'button', class: 'btn btn-outline-secondary', onclick: enviar(true) }, 'Prévia'), h('button', { type: 'button', class: 'btn btn-primary', onclick: enviar(false) }, 'Importar'))), { largo: true });
+}
+
+// ---------- ocorrências do aluno ----------
+function blocoOcorrencias(aluno) {
+  const lista = h('div', { class: 'mt-2' });
+  const raiz = h('details', { class: 'mb-2', ontoggle: (ev) => { if (ev.target.open && !raiz.dataset.ok) { raiz.dataset.ok = '1'; carregar(); } } }, h('summary', { class: 'fw-semibold' }, 'Ocorrências'), lista);
+  const podeEditar = pode('alunos', 2);
+  async function carregar() {
+    const { itens, tipos } = await api(`/alunos/${aluno.id}/ocorrencias`);
+    lista.replaceChildren(
+      itens.length ? h('ul', { class: 'list-group mb-2' }, itens.map((o) => h('li', { class: 'list-group-item small' },
+        h('div', { class: 'd-flex flex-wrap gap-2 align-items-center' }, h('strong', {}, dataBR(o.data)), selo(o.tipo, 'secondary'), o.restrita ? selo('Restrita', 'danger') : null,
+          h('span', { class: 'text-muted ms-auto' }, o.registrado_por_nome || ''),
+          podeEditar && (o.minha || pode('alunos', 3)) ? h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger', 'aria-label': 'Excluir ocorrência', onclick: tentar(async () => {
+            if (!window.confirm('Excluir esta ocorrência?')) return;
+            await api(`/ocorrencias/${o.id}`, { method: 'DELETE' }); aviso('Ocorrência excluída.'); await carregar();
+          }) }, icone('trash')) : null),
+        h('div', { class: 'mt-1', style: 'white-space:pre-wrap' }, o.descricao)))) : h('p', { class: 'small text-muted' }, 'Nenhuma ocorrência registrada.'),
+      podeEditar ? formulario(tipos) : null);
+  }
+  function formulario(tipos) {
+    const erro = h('div', { class: 'alert alert-danger py-1 d-none' });
+    const f = h('form', { class: 'row g-2', onsubmit: async (ev) => {
+      ev.preventDefault(); erro.classList.add('d-none');
+      try {
+        await api(`/alunos/${aluno.id}/ocorrencias`, { method: 'POST', body: { data: f.elements.data.value, tipo: f.elements.tipo.value, descricao: f.elements.descricao.value, restrita: f.elements.restrita?.checked || false } });
+        aviso('Ocorrência registrada.'); await carregar();
+      } catch (e) { erro.textContent = e.message; erro.classList.remove('d-none'); }
+    } },
+      h('div', { class: 'col-6 col-md-3' }, h('input', { type: 'date', name: 'data', class: 'form-control form-control-sm', required: true, 'aria-label': 'Data', value: new Date().toISOString().slice(0, 10) })),
+      h('div', { class: 'col-6 col-md-4' }, h('select', { name: 'tipo', class: 'form-select form-select-sm', required: true, 'aria-label': 'Tipo' }, tipos.map((t) => h('option', { value: t }, t)))),
+      pode('alunos_restrito', 2) ? h('div', { class: 'col-12 col-md-5' }, h('label', { class: 'form-check small' }, h('input', { type: 'checkbox', name: 'restrita', class: 'form-check-input' }), ' Restrita (só coordenação pedagógica)')) : null,
+      h('div', { class: 'col-12' }, h('textarea', { name: 'descricao', class: 'form-control form-control-sm', rows: 2, maxlength: 3000, required: true, placeholder: 'O que aconteceu, quem foi contatado, combinados...', 'aria-label': 'Descrição' })),
+      h('div', { class: 'col-12' }, erro), h('div', { class: 'col-12 text-end' }, h('button', { class: 'btn btn-sm btn-outline-primary' }, 'Registrar ocorrência')));
+    return f;
+  }
+  return raiz;
 }

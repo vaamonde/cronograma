@@ -5,6 +5,7 @@ const { exigir, auditar, pode } = require('../auth');
 const { Erro } = require('../lib/validacao');
 const { calcularTurma, gruposDosAlunos } = require('../lib/frequencia');
 const { SITUACOES_SAIDA } = require('../lib/listas-padrao');
+const parametros = require('../lib/parametros');
 
 const nivelAulas = (u) => u.permissoes?.aulas || 0;
 
@@ -73,7 +74,7 @@ router.get('/turmas/:id/frequencia', async (req, res) => {
   exigir(req.u, 'alunos');
   const r = await calcularTurma(Number(req.params.id) || 0, req.u.unidade_id);
   if (!r) throw new Erro('Turma não encontrada.', 404);
-  res.json(r);
+  res.json({ ...r, limite_seguidas: await parametros.valor(req.u.unidade_id, 'alerta_faltas_seguidas') });
 });
 
 // Detalhe de um aluno: faltas por UC e cada falta lançada
