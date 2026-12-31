@@ -1,6 +1,6 @@
-# Sistema de Cronogramas - versão 2.1.0 (23/12/2026)
+# Sistema de Cronogramas - versão 2.6.0 (30/12/2026)
 
-Histórico consolidado das versões 1.0 a 2.1.0. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
+Histórico consolidado das versões 1.0 a 2.6.0. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
 
 ## Ambiente validado em produção (SENAC Lapa Tito)
 Ubuntu Server 26.04.1 LTS, Node.js 26.15.1, MySQL 8.4.13, serviço systemd na porta 20000, Chrome e Firefox funcionando. Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz backup do banco antes). Alternativa em Docker: `docker compose up -d --build` (ainda não executada de fato). `npm audit`: 0 vulnerabilidades.
@@ -30,11 +30,17 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
   - UCs recolhíveis (clique no título; recolher/expandir todas) em Cursos (Conteúdos e Indicadores) e no Plano Coletivo.
   - Manual dentro do sistema atualizado a cada recurso; 30 testes automáticos passando.
 
-- **2.2.0** (24/12/2026; entregue como patch, ainda não aplicada no GitHub nem no servidor): segurança e recuperação de desastres.
+- **2.2.0** (24/12/2026; patch já aplicado no GitHub): segurança e recuperação de desastres.
+  - Depois, `deploy/resetar.sh` (restauração de fábrica mantendo versão e `.env`), entregue como patch separado em 24/12, a aplicar.
   - `deploy/atualizar.sh` (backup antes e volta automática), `recuperar.sh`, `configurar.sh`; guia `deploy/recuperacao-desastres.md`.
   - `backup.sh` corrigido: ignorava `UPLOAD_DIR` e a porta do MySQL com host `localhost`, e falhava com destino relativo; agora inclui `.env` e código, SHA-256, criptografia e cópia externa opcionais.
   - `instalar.sh`: copia o banco antes de migrar (também na reinstalação) e confirma que o sistema respondeu.
   - Testado em Ubuntu 24.04 com MySQL 8.0, Node 26.15.1 e systemd simulado; falta validar no servidor real (Ubuntu 26.04, MySQL 8.4).
+
+- **2.3.0**: carga horária de 3,5 h (arredondamento "Por UC", horas corridas entre conteúdos), conferência e correção da carga da turma, curso livre (modelo simplificado) e reaproveitamento de UC de outro curso.
+- **2.4.0**: espaços por solicitação e **Reservas** (aprovação do responsável pelo espaço e visto da coordenação, conflitos com aulas, reservas e equipamentos), **Parceiros**, **atividade externa** (horas contam como Conteúdo, Curso ou Complementar; acompanhantes; autorização de menores).
+- **2.5.0**: alerta de faltas seguidas, ocorrências do aluno (com opção restrita), resultado Concluiu/Não concluiu nos cursos livres pela frequência; correções (texto "null" na aula, log do heartbeat).
+- **2.6.0**: **Projetos** (módulo `gprojetos`): Projeto Integrador por turma (banco de ideias, individual ou grupo, etapas padrão, orientações com % de evolução, apresentação reservada no Átrio, acervo só com resumo e anexos), Serviço Lab Maker (viabilidade, equipe e horas, material baixado do Estoque, termo de aceite, relatório de horas e custo) e projetos internos, com Gantt em SVG. As horas de projeto entram na regra 70/30 e no aviso de sobrecarga. Correção da cópia de texto em HTTP (`navigator.clipboard`). 36 testes automáticos passando.
 
 ## Decisões
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).
@@ -43,4 +49,4 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 - Foco atual: cadastrar e validar cursos reais e ganhar tempo nos lançamentos, reduzindo falhas humanas.
 
 ## Pendências e ideias adiadas (o usuário avaliará depois da validação de vários cursos)
-Backup agendado e off-site, HTTPS atrás de proxy reverso (antes de expor fora da rede), 2FA/TOTP, política de retenção dos logs, alertas por e-mail, painel do coordenador, avisar no cadastro de feriado quantas turmas foram afetadas, validar a execução real em Docker.
+Backup agendado e off-site, HTTPS atrás de proxy reverso (antes de expor fora da rede; também faz a cópia automática de texto funcionar sem o plano alternativo), unificar os cursos livres duplicados FCP-FO-4H/3.5H (opcional), 2FA/TOTP, política de retenção dos logs, alertas por e-mail, painel do coordenador, avisar no cadastro de feriado quantas turmas foram afetadas, validar a execução real em Docker.
