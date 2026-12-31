@@ -4,6 +4,7 @@ const express = require('express');
 const router = express.Router();
 const { q, um, transacao } = require('../db');
 const { exigir, auditar, pode } = require('../auth');
+const escopo = require('../lib/escopo');
 const { Erro, validar, dataValida } = require('../lib/validacao');
 const { resolver, itens } = require('../lib/listas');
 const { SITUACOES_SAIDA } = require('../lib/listas-padrao');
@@ -28,11 +29,12 @@ const diasParaAniversario = (nasc, ref = new Date()) => {
 async function turmaDe(id, u, run = q) {
   const t = (await run('SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.id=? AND t.unidade_id=?', [Number(id) || 0, u.unidade_id]))[0];
   if (!t) throw new Erro('Turma não encontrada.', 404);
-  return t;
+  return escopo.exigirTurma(u, t, Erro);
 }
 async function alunoDe(id, u, run = q) {
   const a = (await run('SELECT * FROM alunos WHERE id=? AND unidade_id=?', [Number(id) || 0, u.unidade_id]))[0];
   if (!a) throw new Erro('Aluno não encontrado.', 404);
+  await escopo.exigirTurma(u, { id: a.turma_id }, Erro);
   return a;
 }
 // Esconde o que é só da coordenação
@@ -116,8 +118,9 @@ router.get('/alunos/busca', async (req, res) => {
   const t = String(req.query.q || '').trim();
   if (t.length < 2) return res.json([]);
   const like = `%${t.replace(/[\\%_]/g, '\\$&')}%`;
-  res.json((await q(`SELECT a.id, a.nome, a.nome_social, a.id_ss, a.situacao, a.turma_id, t.codigo turma FROM alunos a JOIN turmas t ON t.id=a.turma_id
-    WHERE a.unidade_id=? AND (a.nome LIKE ? OR a.nome_social LIKE ? OR a.id_ss LIKE ? OR a.email_senac LIKE ?) ORDER BY a.nome LIMIT 30`, [req.u.unidade_id, like, like, like, like])));
+  const esc = escopo.turmas(req.u, 't', 'c');
+  res.json((await q(`SELECT a.id, a.nome, a.nome_social, a.id_ss, a.situacao, a.turma_id, t.codigo turma FROM alunos a JOIN turmas t ON t.id=a.turma_id JOIN cursos c ON c.id=t.curso_id
+    WHERE a.unidade_id=? AND (a.nome LIKE ? OR a.nome_social LIKE ? OR a.id_ss LIKE ? OR a.email_senac LIKE ?)${esc.sql} ORDER BY a.nome LIMIT 30`, [req.u.unidade_id, like, like, like, like, ...esc.params])));
 });
 
 router.get('/alunos/:id', async (req, res) => {

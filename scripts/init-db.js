@@ -59,6 +59,7 @@ async function main() {
   await q("ALTER TABLE atividades_externas MODIFY computa VARCHAR(20) NOT NULL DEFAULT 'Conteúdo'");
   await coluna('feriados', 'aplica_a', "VARCHAR(10) NOT NULL DEFAULT 'Todas'");
   await coluna('materiais', 'preco_medio', 'DECIMAL(12,2) NULL'); await coluna('locais_estoque', 'chave_em', 'VARCHAR(120) NULL'); await coluna('locais_estoque', 'baixa_por_contagem', 'TINYINT(1) NOT NULL DEFAULT 0');
+  await coluna('cursos', 'area', 'VARCHAR(60) NULL'); await coluna('alertas', 'curso_id', 'INT NULL'); await coluna('alertas', 'pessoa_id', 'INT NULL');
   await coluna('turmas', 'id_ss', 'VARCHAR(30)'); await coluna('turmas', 'qtd_alunos_inicio', 'INT');
   await coluna('salas', 'externo_local', 'VARCHAR(120)'); await coluna('salas', 'externo_contato', 'VARCHAR(120)'); await coluna('salas', 'externo_endereco', 'VARCHAR(200)');
   if (!await um("SELECT 1 x FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='feriados' AND column_name='turma_id'")) {
@@ -148,6 +149,11 @@ async function main() {
       }
     }
     await q("INSERT INTO migracoes (nome) VALUES ('tipos-feriado-2.10.2')");
+  }
+  // v2.10.6: histórico de áreas (rodízio) começa com as áreas que cada pessoa já tem
+  if (!await um("SELECT nome FROM migracoes WHERE nome='areas-hist-2.10.6'")) {
+    await q('INSERT INTO funcionario_areas_hist (funcionario_id, area, desde) SELECT funcionario_id, area, CURDATE() FROM funcionario_areas');
+    await q("INSERT INTO migracoes (nome) VALUES ('areas-hist-2.10.6')");
   }
   if (!await um('SELECT id FROM documentos LIMIT 1')) {
     await q('INSERT INTO documentos (categoria, titulo, conteudo) VALUES ?', [DOCS]);
@@ -277,7 +283,10 @@ async function main() {
     ['Relatórios', 'Relatório: Horas a compensar', 'Em Relatórios > Gestão da unidade, escolha o mês (e, na coordenação, o docente). Mostra as horas de recesso, dispensa da unidade e emenda que ficam a pagar, o saldo do mês, o saldo estimado e o dia a dia. O docente vê só o seu. Ao cadastrar Recesso, Emenda ou Dispensa em Feriados, o sistema avisa que as horas ficam a pagar. Imprima ou baixe em CSV para a conferência.'],
     ['Estoque', 'Estoque: preço médio e custo dos materiais', 'Em Materiais, o campo Preço médio (R$ por unidade) serve só para ter noção do custo: a lista mostra o valor em estoque e o Painel do Estoque o valor total. Em Relatórios > Gestão da unidade, "Custo estimado dos materiais usados" soma saídas e descartes do período vezes o preço médio, por material e por turma (informe a turma ao dar saída). Materiais sem preço aparecem destacados.'],
     ['Estoque', 'Estoque: local com chave e contagem geral', 'Em Locais, informe onde retirar a chave (ex.: Apoio Técnico) e ligue "Uso livre, baixa por contagem geral" para locais onde o docente retira sem anotar. Quando fizer a contagem, clique em Contar na lista de Locais, informe só o que contou e registre: o sistema ajusta o saldo e deixa a diferença registrada como "Contagem geral". Locais sem contagem há mais de 60 dias ficam em amarelo.'],
-    ['Inventário', 'Chamados para a Manutenção: nova tela', 'Em Chamados, Novo chamado traz título, prioridade, detalhes, sala ou laboratório e equipamento (com filtro por sala, modelo ou patrimônio). A lista mostra o chamado, onde está, prioridade, situação e quem abriu em colunas mais curtas, que se ajustam ao zoom e ao celular.']
+    ['Inventário', 'Chamados para a Manutenção: nova tela', 'Em Chamados, Novo chamado traz título, prioridade, detalhes, sala ou laboratório e equipamento (com filtro por sala, modelo ou patrimônio). A lista mostra o chamado, onde está, prioridade, situação e quem abriu em colunas mais curtas, que se ajustam ao zoom e ao celular.'],
+    ['Configurações', 'Acesso por área (centro de custo)', 'Em Configurações > Parâmetros, grupo Acesso por área, ligue "escopo_por_area". Ligado, cada Coordenador e Docente vê só os cursos, turmas, docentes e apoios das suas áreas (e as turmas em que leciona). Gerentes, Secretaria, Almoxarifado, Manutenção, Apoio e Assistente Social continuam vendo tudo, pois atendem todas as áreas. Cursos sem área ficam visíveis a todos até serem classificados: informe a Área / centro de custo em cada curso.'],
+    ['Equipe', 'Rodízio de áreas e histórico', 'A troca de área de coordenadores e apoios é feita pela Gerência ou administração (em Equipe, campo Áreas), conforme a decisão do RH ou do Gerente Geral. Quem sai de uma área perde o acesso a ela na hora; se voltar, recupera tudo o que aconteceu enquanto esteve fora, pois os dados ficam ligados à área. Cada troca é registrada no histórico de áreas (desde/até e quem alterou).'],
+    ['Geral', 'Barra superior fixa, versão e relógio', 'A barra superior fica congelada ao rolar a tela, como o painel congelado do Excel. Ao lado de Cronograma aparecem a versão e um relógio com data e hora que atualiza a cada segundo, útil para monitorar em tela cheia (F11).']
   );
   NOVOS_DOCS.push(
     ['Aulas', 'Lançar e remanejar aulas', 'Em Aulas e Agenda escolha a turma. Use Lançar para criar as aulas por período (conteúdos na ordem, dias da semana, docente e sala) e confira a pré-visualização. Para mover uma aula, arraste no calendário ou use "Mover para". Para cancelar, informe o motivo e, se quiser, reponha a aula: as seguintes são remanejadas. Remanejar desloca várias aulas de uma vez e Ajustar ao calendário corrige aulas que caíram em feriado lançado depois. Tudo fica no histórico da aula.'],

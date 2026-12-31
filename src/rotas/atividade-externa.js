@@ -105,6 +105,7 @@ async function gravar(run, aulaId, tipo, ext) {
 async function aulaDe(id, u) {
   const a = (await q('SELECT a.*, t.codigo turma FROM aulas a JOIN turmas t ON t.id=a.turma_id WHERE a.id=? AND a.unidade_id=?', [inteiro(id) || 0, u.unidade_id]))[0];
   if (!a) throw new Erro('Aula não encontrada.', 404);
+  await require('../lib/escopo').exigirTurma(u, { id: a.turma_id }, Erro);
   return a;
 }
 
@@ -130,6 +131,7 @@ router.get('/turmas/:id/ucs-externa', async (req, res) => {
   exigir(req.u, 'aulas');
   const t = (await q('SELECT id, curso_id FROM turmas WHERE id=? AND unidade_id=?', [inteiro(req.params.id) || 0, req.u.unidade_id]))[0];
   if (!t) throw new Erro('Turma não encontrada.', 404);
+  await require('../lib/escopo').exigirTurma(req.u, t, Erro);
   res.json(await q('SELECT id, numero, nome, tipo FROM ucs WHERE curso_id=? ORDER BY numero', [t.curso_id]));
 });
 

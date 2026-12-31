@@ -472,6 +472,15 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.6 - Acesso por área (centro de custo) e barra superior fixa
+
+- **Acesso por área** (parâmetro `escopo_por_area`, desligado por padrão): ligado, **Coordenador** e **Docente** enxergam só os cursos, turmas, aulas, alunos, docentes e apoios das suas áreas (mais as turmas em que lecionam). Gerentes, Secretaria, Almoxarifado, Manutenção, Apoio e demais perfis de serviço continuam vendo tudo. Vale para listas, dashboard, painel do coordenador, relatórios, alertas e Banco de Horas.
+- Curso tem agora o campo **Área / centro de custo**; curso sem área fica visível a todos até ser classificado. O coordenador pode ter várias áreas.
+- **Rodízio**: a troca de áreas é feita só pela Gerência/administração; quem perde a área perde o acesso na hora e, se voltar, recupera todo o histórico (os dados ficam ligados à área). Cada troca é registrada em `funcionario_areas_hist`.
+- Com o recurso ligado, o calendário da unidade (feriados, recessos, dias abonados) só é alterado pela Gerência/administração.
+- **Barra superior** congelada na rolagem e, ao lado de "Cronograma", versão e relógio dinâmico (data e hora) para monitoramento em tela cheia (F11).
+- Limitações conhecidas: avisos de conflito e relatórios de ocupação de salas/equipamentos mostram códigos de turmas de outras áreas (recursos compartilhados); a programação pública (TV) não é filtrada.
+
 ## Versão 2.10.4 - Estoque (preço médio, contagem geral), telas e custo
 
 - **Materiais**: campo **Preço médio** (só para noção de custo); a lista mostra preço e valor em estoque, o painel o valor total e as movimentações o custo estimado das saídas e descartes.

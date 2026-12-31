@@ -84,11 +84,12 @@ async function saldoEstimado(un, fid, ate, escala) {
 }
 
 /** Quem a unidade controla: perfil Docente (padrão) ou ligado na configuração, desde que ativo e da unidade. */
-async function controlados(un, fid = null) {
+async function controlados(un, fid = null, u = null) {
+  const esc = u ? require('./escopo').equipe(u, 'f') : { sql: '', params: [] }; // acesso por área: a coordenação só vê o banco de horas da sua equipe
   return q(`SELECT f.id, f.nome, f.perfil, f.matricula, f.ch_semanal, f.foto, COALESCE(c.ativo, f.perfil='Docente') controla
     FROM funcionarios f LEFT JOIN bh_config c ON c.funcionario_id=f.id
     WHERE f.ativo=1 AND (f.todas_unidades=1 OR EXISTS (SELECT 1 FROM funcionario_unidade x WHERE x.funcionario_id=f.id AND x.unidade_id=?))
-      AND COALESCE(c.ativo, f.perfil='Docente')=1 ${fid ? 'AND f.id=?' : ''} ORDER BY f.nome`, fid ? [un, fid] : [un]);
+      AND COALESCE(c.ativo, f.perfil='Docente')=1 ${fid ? 'AND f.id=?' : ''}${esc.sql} ORDER BY f.nome`, [un, ...(fid ? [fid] : []), ...esc.params]);
 }
 
 /** Grava (ou atualiza) um dia já calculado. */

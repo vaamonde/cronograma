@@ -13,6 +13,7 @@ async function aulaDe(id, u) {
   const a = await um(`SELECT a.*, t.codigo turma, t.curso_id, k.uc_id, x.numero uc_numero, x.nome uc_nome, x.controla_frequencia FROM aulas a JOIN turmas t ON t.id=a.turma_id
     LEFT JOIN conteudos k ON k.id=a.conteudo_id LEFT JOIN ucs x ON x.id=k.uc_id WHERE a.id=? AND a.unidade_id=?`, [Number(id) || 0, u.unidade_id]);
   if (!a) throw new Erro('Aula não encontrada.', 404);
+  await require('../lib/escopo').exigirTurma(u, { id: a.turma_id }, Erro);
   return a;
 }
 // A coordenação (Aulas nível 3) faz a chamada de qualquer aula; o docente, só das suas

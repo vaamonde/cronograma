@@ -2303,6 +2303,62 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
     await t.test('assistente de turma sem código: sugere o próximo em vez de dar erro interno', async () => {
       assert.notStrictEqual((await admin('POST', '/api/turmas/assistente?simular=1', { curso_id: (await admin('GET', '/api/cursos')).d[0]?.id, periodo: 'Manhã', data_inicio: '2031-02-03', dias_semana: 'Segunda,Terça,Quarta,Quinta,Sexta' })).s, 500);
     });
+    await t.test('Etapa28: acesso por área (centro de custo), rodízio com histórico e barra superior', async () => {
+      const cursosTodos = (await admin('GET', '/api/cursos')).d;
+      const tei = cursosTodos.find((c) => c.acronimo === 'TEI');
+      const un = (await um('SELECT unidade_id u FROM cursos WHERE id=?', [tei.id])).u;
+      // desligado (padrão): coordenação enxerga como antes
+      assert.strictEqual((await coord('GET', '/api/cursos')).d.length, cursosTodos.length);
+      assert.strictEqual((await admin('PUT', '/api/parametros', { escopo_por_area: 1 })).s, 200);
+      await pool.query("UPDATE funcionarios SET perfil='Coordenador' WHERE id=?", [coordId]);
+      await pool.query('UPDATE aulas SET docente_id=NULL WHERE docente_id=?', [coordId]); // este teste é o último: quem não leciona só vê a própria área
+      await pool.query('UPDATE plano_aulas SET docente_id=NULL WHERE docente_id=?', [coordId]);
+      await pool.query('DELETE FROM funcionario_areas WHERE funcionario_id=?', [coordId]);
+      try {
+        await pool.query("UPDATE cursos SET area='Redes e Infraestrutura' WHERE id=?", [tei.id]);
+        const fid = (await pool.query("INSERT INTO cursos (unidade_id, nome, acronimo, versao, tipo, situacao, area, ch_total, ch_presencial, ch_ead) SELECT unidade_id, 'Fotografia E28', 'FOTO28', 1, tipo, situacao, 'Fotografia', 100, 100, 0 FROM cursos WHERE id=?", [tei.id]))[0].insertId;
+        // coordenação sem área nenhuma: vê só o que não tem área (nada aqui) + onde leciona
+        let lista = (await coord('GET', '/api/cursos')).d;
+        assert.ok(!lista.some((c) => c.id === tei.id) && !lista.some((c) => c.id === fid));
+        assert.strictEqual((await coord('GET', `/api/cursos/${fid}/estrutura`)).s, 404);
+        // gerência define as áreas (coordenação não consegue trocar as próprias)
+        await pool.query("INSERT INTO funcionario_areas (funcionario_id, area) VALUES (?, 'Redes e Infraestrutura')", [coordId]);
+        lista = (await coord('GET', '/api/cursos')).d;
+        assert.ok(lista.some((c) => c.id === tei.id) && !lista.some((c) => c.id === fid));
+        assert.strictEqual((await coord('GET', `/api/cursos/${fid}/estrutura`)).s, 404);
+        assert.strictEqual((await admin('GET', `/api/cursos/${fid}/estrutura`)).s, 200); // gerência/administração vê tudo
+        // rodízio: perde o acesso; volta e recupera tudo
+        await pool.query("DELETE FROM funcionario_areas WHERE funcionario_id=?", [coordId]);
+        assert.ok(!(await coord('GET', '/api/cursos')).d.some((c) => c.id === tei.id));
+        await pool.query("INSERT INTO funcionario_areas (funcionario_id, area) VALUES (?, 'Redes e Infraestrutura')", [coordId]);
+        assert.ok((await coord('GET', '/api/cursos')).d.some((c) => c.id === tei.id));
+        // troca de área feita pelo administrador deixa histórico
+        const f = (await admin('GET', `/api/funcionarios/${coordId}`)).d;
+        const salvar = await admin('PUT', `/api/funcionarios/${coordId}`, { ...f, perfil: 'Coordenador', areas: ['Design e Multimídia'] });
+        assert.strictEqual(salvar.s, 200, JSON.stringify(salvar.d));
+        const hist = (await pool.query('SELECT area, ate FROM funcionario_areas_hist WHERE funcionario_id=?', [coordId]))[0];
+        assert.ok(hist.some((x) => x.area === 'Design e Multimídia' && !x.ate));
+        assert.ok(!(await coord('GET', '/api/cursos')).d.some((c) => c.id === tei.id));
+        // nenhuma tela de consulta pode quebrar com o acesso por área ligado
+        for (const rota of ['/api/dashboard', '/api/relatorios/opcoes', '/api/relatorios/estatisticas', '/api/turmas', '/api/aulas', '/api/alunos/busca?q=a', '/api/funcionarios', '/api/alertas',
+          '/api/painel-coordenador', '/api/docentes/carga', '/api/docentes/formacoes', '/api/banco-horas/panorama', '/api/dashboard-gestao', '/api/feriados']) {
+          const r = await coord('GET', rota);
+          assert.ok(r.s < 500, `${rota} -> ${r.s} ${JSON.stringify(r.d).slice(0, 200)}`);
+        }
+        assert.strictEqual((await coord('POST', '/api/feriados', { data: '2031-05-01', tipo: 'Feriado', descricao: 'Teste E28', periodos: 'Manhã,Tarde,Noite' })).s, 403); // calendário da unidade é da Gerência
+        // coordenação não muda a própria área
+        assert.strictEqual((await coord('PUT', `/api/funcionarios/${coordId}`, { ...f, perfil: 'Coordenador', areas: ['Redes e Infraestrutura'] })).s, 403);
+        // docente sem aulas nem área não vê cursos classificados
+        assert.ok(!(await doc('GET', '/api/cursos')).d.some((c) => c.id === fid));
+        await pool.query('DELETE FROM cursos WHERE id=?', [fid]);
+      } finally {
+        await admin('PUT', '/api/parametros', { escopo_por_area: 0 });
+        await pool.query("UPDATE funcionarios SET perfil='Docente' WHERE id=?", [coordId]);
+        await pool.query('DELETE FROM funcionario_areas WHERE funcionario_id=?', [coordId]);
+        await pool.query("UPDATE cursos SET area=NULL WHERE unidade_id=?", [un]);
+      }
+      assert.strictEqual((await coord('GET', '/api/cursos')).d.length >= 1, true);
+    });
   } finally {
     srv.close();
     await pool.end();

@@ -7,12 +7,14 @@ const entidades = require('../entidades');
 const { resolver } = require('../lib/listas');
 const E = require('../lib/escala');
 const { exigir, pode, auditar } = auth;
+const escopo = require('../lib/escopo');
 
 const DA_UNIDADE = 'EXISTS (SELECT 1 FROM funcionario_unidade x WHERE x.funcionario_id=f.id AND x.unidade_id=?)';
 
 async function buscar(id, u) {
   const f = await um(`SELECT f.* FROM funcionarios f WHERE f.id=? AND (?=1 OR ${DA_UNIDADE})`, [Number(id) || 0, u.todas_unidades, u.unidade_id]);
   if (!f) throw new Erro('Funcionário não encontrado.', 404);
+  await escopo.exigirFuncionario(u, f.id, Erro);
   // Conta de administrador geral só é alterada por outro administrador geral
   return f;
 }
@@ -22,6 +24,7 @@ const protegerAdmin = (alvo, u) => {
 
 router.get('/funcionarios', async (req, res) => {
   exigir(req.u, 'funcionarios');
+  const esc = escopo.equipe(req.u, 'f');
   // ?minhas=1: só quem divide área (centro de custo) com quem está consultando
   // ?minhas=1: quem divide área com você, quem tem você como coordenador direto e quem tem você como apoio
   const minhas = req.query.minhas === '1' ? ' AND (EXISTS (SELECT 1 FROM funcionario_areas a1 JOIN funcionario_areas a2 ON a2.area=a1.area WHERE a1.funcionario_id=f.id AND a2.funcionario_id=?) OR f.coordenador_id=? OR EXISTS (SELECT 1 FROM funcionario_apoios p WHERE p.funcionario_id=f.id AND p.apoio_id=?))' : '';
@@ -33,7 +36,7 @@ router.get('/funcionarios', async (req, res) => {
       COALESCE((SELECT c.vinculo FROM contratos c WHERE c.funcionario_id=f.id ORDER BY (c.inicio<=CURDATE() AND (c.fim IS NULL OR c.fim>=CURDATE())) DESC, c.inicio DESC LIMIT 1), 'CLT') vinculo,
       (SELECT c.fim FROM contratos c WHERE c.funcionario_id=f.id AND c.fim IS NOT NULL AND c.fim>=CURDATE() AND c.inicio<=CURDATE() ORDER BY c.fim LIMIT 1) contrato_fim,
       CASE WHEN f.ativo=0 THEN 'Desativado' WHEN f.bloqueado=1 THEN 'Bloqueado' ELSE 'Ativo' END situacao
-    FROM funcionarios f WHERE (${DA_UNIDADE} OR (f.sistema=1 AND ?=1))${minhas} ORDER BY f.nome`, [req.u.unidade_id, req.u.todas_unidades, ...(minhas ? [req.u.id, req.u.id, req.u.id] : [])]));
+    FROM funcionarios f WHERE (${DA_UNIDADE} OR (f.sistema=1 AND ?=1))${minhas}${esc.sql} ORDER BY f.nome`, [req.u.unidade_id, req.u.todas_unidades, ...(minhas ? [req.u.id, req.u.id, req.u.id] : []), ...esc.params]));
 });
 
 router.get('/funcionarios/:id', async (req, res) => {
@@ -99,6 +102,11 @@ async function salvar(req, atual) {
   delete dados.areas;
   if (areasPedidas) {
     if (!(pode(req.u, 'funcionarios', 2))) throw new Erro('Só a coordenação altera a área.', 403);
+    if (req.u.escopo?.ativo) { // com acesso por área ligado, o rodízio de áreas é da Gerência: o coordenador só mexe dentro das próprias áreas
+      const dele = atual ? (await q('SELECT area FROM funcionario_areas WHERE funcionario_id=?', [atual.id])).map((x) => x.area) : [];
+      const minhas = req.u.escopo.areas;
+      if (![...areasPedidas, ...dele].every((a) => minhas.includes(a))) throw new Erro('A troca de áreas (rodízio) é feita pela Gerência ou pela administração.', 403);
+    }
     if (dados.perfil !== 'Coordenador' && areasPedidas.length > 1) throw new Erro('Docentes e demais perfis pertencem a uma só área; coordenadores podem ter várias.');
   }
 
@@ -196,6 +204,10 @@ async function salvar(req, atual) {
       if (vinc.apoios.length) await tq('INSERT INTO funcionario_apoios (funcionario_id, apoio_id) VALUES ?', [vinc.apoios.map((a) => [id, a])]);
     }
     if (areasPedidas) {
+      // histórico do rodízio: fecha a área que saiu e abre a que entrou
+      const antes = (await tq('SELECT area FROM funcionario_areas WHERE funcionario_id=?', [id])).map((x) => x.area);
+      for (const a of antes.filter((x) => !areasPedidas.includes(x))) await tq('UPDATE funcionario_areas_hist SET ate=CURDATE() WHERE funcionario_id=? AND area=? AND ate IS NULL', [id, a]);
+      for (const a of areasPedidas.filter((x) => !antes.includes(x))) await tq('INSERT INTO funcionario_areas_hist (funcionario_id, area, desde, alterado_por) VALUES (?,?,CURDATE(),?)', [id, a, req.u.id]);
       await tq('DELETE FROM funcionario_areas WHERE funcionario_id=?', [id]);
       if (areasPedidas.length) await tq('INSERT INTO funcionario_areas (funcionario_id, area) VALUES ?', [areasPedidas.map((a) => [id, a])]);
     }

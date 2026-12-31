@@ -9,6 +9,7 @@ const { distribuicaoDaTurma } = require('../lib/plano-turma');
 const { horasGravar } = require('../lib/distribuicao');
 const L = require('../lib/aulas');
 const { aplicaA } = require('../lib/dias-sem-aula');
+const escopo = require('../lib/escopo');
 const EXT = require('./atividade-externa');
 const E = require('../entidades');
 const ESC = require('../lib/escala');
@@ -22,11 +23,12 @@ const hoje = () => new Date().toISOString().slice(0, 10);
 async function turmaDe(id, u, run = q) {
   const t = (await run('SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome, c.livre curso_livre FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.id=? AND t.unidade_id=?', [Number(id) || 0, u.unidade_id]))[0];
   if (!t) throw new Erro('Turma não encontrada.', 404);
-  return t;
+  return escopo.exigirTurma(u, t, Erro);
 }
 async function aulaDe(id, u, run = q) {
   const a = (await run('SELECT * FROM aulas WHERE id=? AND unidade_id=?', [Number(id) || 0, u.unidade_id]))[0];
   if (!a) throw new Erro('Aula não encontrada.', 404);
+  await escopo.exigirTurma(u, { id: a.turma_id }, Erro);
   return a;
 }
 async function bloqueios(turma, de, ate, run = q) {
@@ -260,14 +262,16 @@ router.get('/aulas/agenda', async (req, res) => {
   for (const [chave, col] of [['turma_id', 'a.turma_id'], ['docente_id', 'a.docente_id'], ['sala_id', 'a.sala_id']]) {
     if (fk(req.query[chave])) { filtros.push(`AND ${col}=?`); p.push(fk(req.query[chave])); }
   }
+  const esc = escopo.turmas(req.u, 't', 'c');
   const aulas = await q(`SELECT a.*, t.codigo turma_codigo, c.acronimo curso_acronimo, x.numero uc_numero, k.nome conteudo_nome, f.nome docente_nome, s.acronimo sala_acronimo
     FROM aulas a JOIN turmas t ON t.id=a.turma_id JOIN cursos c ON c.id=t.curso_id LEFT JOIN conteudos k ON k.id=a.conteudo_id LEFT JOIN ucs x ON x.id=k.uc_id
-    LEFT JOIN funcionarios f ON f.id=a.docente_id LEFT JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? ${filtros.join(' ')} ORDER BY a.data, a.periodo, a.id`, p);
+    LEFT JOIN funcionarios f ON f.id=a.docente_id LEFT JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? ${filtros.join(' ')}${esc.sql} ORDER BY a.data, a.periodo, a.id`, [...p, ...esc.params]);
   const avisos = await conflitos(req.u.unidade_id, aulas);
   const fer = await q('SELECT data, periodos, tipo, descricao FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL ORDER BY data', [de, ate, req.u.unidade_id]);
-  const docentes = await q(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador') ORDER BY f.nome`, [req.u.unidade_id]);
+  const escE = escopo.equipe(req.u, 'f');
+  const docentes = await q(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador')${escE.sql} ORDER BY f.nome`, [req.u.unidade_id, ...escE.params]);
   const salas = await q('SELECT id, acronimo, nome FROM salas WHERE unidade_id=? AND ativo=1 ORDER BY acronimo', [req.u.unidade_id]);
-  const turmas = await q(`SELECT id, codigo FROM turmas WHERE unidade_id=? AND situacao<>'Encerrada' ORDER BY codigo`, [req.u.unidade_id]);
+  const turmas = await q(`SELECT t.id, t.codigo FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? AND t.situacao<>'Encerrada'${esc.sql} ORDER BY t.codigo`, [req.u.unidade_id, ...esc.params]);
   res.json({ de, ate, docentes, salas, turmas, aulas: aulas.map((a) => ({ ...a, dia_semana: L.NOMES[L.dow(a.data)], semana_ano: L.semanaAno(a.data), semana_mes: L.semanaMes(a.data),
     uc_chave: a.uc_numero !== null ? `${a.curso_acronimo}-${a.uc_numero}` : null, conflitos: avisos.get(a.id) || [] })), bloqueios: fer });
 });
@@ -480,8 +484,9 @@ router.post('/aulas/ajustar-calendario-lote', async (req, res) => {
   exigir(req.u, 'aulas', 3);
   const simular = req.query.simular === '1';
   const ids = Array.isArray(req.body?.turma_ids) ? new Set(req.body.turma_ids.map(Number)) : null;
-  const turmas = (await q(`SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=?
-    AND EXISTS (SELECT 1 FROM aulas a WHERE a.turma_id=t.id AND a.status NOT IN ('Executada','Cancelada') AND a.excecao_calendario=0) ORDER BY t.codigo`, [req.u.unidade_id])).filter((t) => !ids || ids.has(t.id));
+  const escL = escopo.turmas(req.u, 't', 'c');
+  const turmas = (await q(`SELECT t.*, c.acronimo curso_acronimo, c.nome curso_nome FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=?${escL.sql}
+    AND EXISTS (SELECT 1 FROM aulas a WHERE a.turma_id=t.id AND a.status NOT IN ('Executada','Cancelada') AND a.excecao_calendario=0) ORDER BY t.codigo`, [req.u.unidade_id, ...escL.params])).filter((t) => !ids || ids.has(t.id));
   const itens = [];
   for (const t of turmas) {
     try {

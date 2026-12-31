@@ -3,6 +3,10 @@ body { background: #f5f7fa; }
 .btn-primary { --bs-btn-bg: var(--cor); --bs-btn-border-color: var(--cor); --bs-btn-hover-bg: var(--cor); --bs-btn-hover-border-color: var(--cor); --bs-btn-active-bg: var(--cor); --bs-btn-active-border-color: var(--cor); --bs-btn-disabled-bg: var(--cor); --bs-btn-disabled-border-color: var(--cor); }
 .btn-primary:hover { filter: brightness(1.15); }
 .topo { background: var(--cor); color: #fff; }
+/* Barra superior congelada na rolagem (como o painel congelado do Excel) */
+.topo-fixo { position: sticky; top: 0; z-index: 1030; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.topo-relogio { font-variant-numeric: tabular-nums; opacity: .95; white-space: nowrap; }
+@media (max-width: 575.98px) { .topo-relogio { font-size: .72rem; } .topo-info .badge { display: none; } }
 .menu .nav-link { color: #243; border-radius: .5rem; }
 .menu .nav-link.active { background: var(--cor); color: #fff; }
 @media (min-width: 992px) { .menu { width: 250px; flex-shrink: 0; min-height: calc(100vh - 56px); background: #fff; border-right: 1px solid #dde; } }

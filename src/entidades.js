@@ -116,6 +116,7 @@ module.exports = {
       c('numero_plano', 'Nº do Plano de Curso', 'texto', { max: 20, col: 4 }),
       c('ficha_tecnica', 'Ficha técnica', 'texto', { max: 20, col: 4 }),
       c('cbo', 'Código CBO', 'texto', { max: 20, col: 4 }),
+      c('area', 'Área / centro de custo', 'enum', { lista: true, col: 4, dinamica: 'area_atuacao', opcoes: [], dica: 'Define quem enxerga o curso quando o acesso por área está ligado (Configurações > Acesso por área). Em branco: todos veem.' }),
       c('area_negocio', 'Área de negócio', 'texto', { max: 80, col: 4 }),
       c('subarea', 'Subárea', 'texto', { max: 80, col: 4 }),
       c('eixo', 'Eixo tecnológico', 'texto', { max: 80, col: 4 }),

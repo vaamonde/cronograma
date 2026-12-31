@@ -2,6 +2,7 @@
 // { titulo, resumo: [{ rotulo, valor, tom }], secoes: [{ titulo, nota, colunas, linhas }] }
 // Cada célula é texto/número ou { t: texto, tom: 'danger|warning|success|info|secondary', href }.
 const router = require('express').Router();
+const escopo = require('../lib/escopo');
 const { q, um } = require('../db');
 const { exigir, pode } = require('../auth');
 const { Erro, dataValida } = require('../lib/validacao');
@@ -18,13 +19,14 @@ const cel = (t, tom, href) => ({ t, ...(tom ? { tom } : {}), ...(href ? { href }
 const ENCERRADAS = ['Encerrada', 'Encerrado', 'Cancelada', 'Cancelado'];
 const NOMES_DIA = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-async function turmasDe(un, turmaId, todas = false) {
+async function turmasDe(un, turmaId, todas = false, u = null) {
+  const esc = u ? escopo.turmas(u, 't', 'c') : { sql: '', params: [] };
   if (turmaId) {
-    const t = await um('SELECT t.*, c.acronimo curso_acronimo FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.id=? AND t.unidade_id=?', [turmaId, un]);
+    const t = await um(`SELECT t.*, c.acronimo curso_acronimo FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.id=? AND t.unidade_id=?${esc.sql}`, [turmaId, un, ...esc.params]);
     if (!t) throw new Erro('Turma não encontrada.', 404);
     return [t];
   }
-  return q(`SELECT t.*, c.acronimo curso_acronimo FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? ${todas ? '' : "AND t.situacao NOT IN ('Encerrada','Encerrado','Cancelada','Cancelado')"} ORDER BY t.codigo`, [un]);
+  return q(`SELECT t.*, c.acronimo curso_acronimo FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? ${todas ? '' : "AND t.situacao NOT IN ('Encerrada','Encerrado','Cancelada','Cancelado')"}${esc.sql} ORDER BY t.codigo`, [un, ...esc.params]);
 }
 const intervalo = (req, padraoDias = 30) => {
   const ate = dataValida(req.query.ate) ? req.query.ate : hojeLocal();
@@ -39,7 +41,7 @@ const REL = {};
 // ---------- 1) Carga horária: planejada x lançada x executada ----------
 REL['carga-planejada'] = async (req) => {
   const un = req.u.unidade_id, detalhar = req.query.conteudos === '1';
-  const turmas = await turmasDe(un, fk(req.query.turma_id));
+  const turmas = await turmasDe(un, fk(req.query.turma_id), false, req.u);
   if (!turmas.length) return { resumo: [], secoes: [] };
   const ids = turmas.map((t) => t.id);
   const ag = await q(`SELECT a.turma_id, COALESCE(k.uc_id, a.uc_id) uc_id, a.conteudo_id, a.status, SUM(a.horas) h FROM aulas a LEFT JOIN conteudos k ON k.id=a.conteudo_id
@@ -72,7 +74,7 @@ REL['carga-planejada'] = async (req) => {
 REL['frequencia-risco'] = async (req) => {
   exigir(req.u, 'alunos');
   const un = req.u.unidade_id;
-  const turmas = await turmasDe(un, fk(req.query.turma_id));
+  const turmas = await turmasDe(un, fk(req.query.turma_id), false, req.u);
   const resumoT = [], emRisco = [];
   let nExc = 0, nAt = 0, nAtivos = 0;
   for (const t of turmas) {
@@ -182,7 +184,7 @@ REL['projetos-resumo'] = async (req) => {
       COALESCE((SELECT SUM(h.horas) FROM projeto_horas h WHERE h.projeto_id=p.id),0) horas,
       COALESCE((SELECT SUM(m.horas_alocadas) FROM projeto_membros m WHERE m.projeto_id=p.id AND m.funcionario_id IS NOT NULL),0) alocadas
     FROM projetos p LEFT JOIN turmas t ON t.id=p.turma_id LEFT JOIN funcionarios o ON o.id=COALESCE(p.orientador_id, p.lider_id)
-    WHERE p.unidade_id=? AND (YEAR(COALESCE(p.data_inicio, p.data_fim, p.criado_em))=? OR p.status IN ('Aprovado','Em andamento')) ORDER BY p.tipo, p.status, p.titulo`, [un, ano]);
+    WHERE p.unidade_id=? AND (YEAR(COALESCE(p.data_inicio, p.data_fim, p.criado_em))=? OR p.status IN ('Aprovado','Em andamento'))${escopo.porTurma(req.u, 'p.turma_id').sql.replace(/^ AND (.*)$/, ' AND (p.turma_id IS NULL OR $1)')} ORDER BY p.tipo, p.status, p.titulo`, [un, ano, ...escopo.porTurma(req.u, 'p.turma_id').params]);
   const horasProf = await q(`SELECT f.nome, p.tipo, SUM(h.horas) h, COUNT(DISTINCT p.id) n FROM projeto_horas h JOIN projetos p ON p.id=h.projeto_id JOIN funcionarios f ON f.id=h.funcionario_id
     WHERE p.unidade_id=? AND YEAR(h.data)=? GROUP BY f.id, f.nome, p.tipo ORDER BY f.nome, p.tipo`, [un, ano]);
   const lab = proj.filter((p) => p.tipo === 'Serviço Lab Maker');
@@ -209,7 +211,7 @@ REL['externas-ano'] = async (req) => {
       (SELECT COUNT(*) FROM atividade_autorizacoes z WHERE z.aula_id=a.id AND z.situacao='Pendente') pend,
       (SELECT COUNT(*) FROM atividade_autorizacoes z WHERE z.aula_id=a.id AND z.situacao='Não autorizado') nao
     FROM aulas a JOIN turmas t ON t.id=a.turma_id LEFT JOIN atividades_externas e ON e.aula_id=a.id LEFT JOIN parceiros p ON p.id=e.parceiro_id LEFT JOIN funcionarios d ON d.id=a.docente_id
-    WHERE a.unidade_id=? AND a.tipo='Atividade externa' AND YEAR(a.data)=? AND a.status<>'Cancelada' ORDER BY a.data`, [un, ano]);
+    WHERE a.unidade_id=? AND a.tipo='Atividade externa' AND YEAR(a.data)=? AND a.status<>'Cancelada'${escopo.porTurma(req.u, 'a.turma_id').sql} ORDER BY a.data`, [un, ano, ...escopo.porTurma(req.u, 'a.turma_id').params]);
   const br = (d) => String(d).split('-').reverse().join('/');
   const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const porTurma = new Map();
@@ -229,6 +231,8 @@ REL.evasao = async (req) => {
   const un = req.u.unidade_id;
   const curso = fk(req.query.curso_id);
   const w = ['a.unidade_id=?', "a.situacao<>'Fila de espera'"], p = [un];
+  const eT = escopo.porTurma(req.u, 'a.turma_id');
+  if (eT.sql) { w.push(eT.sql.replace(/^ AND /, '')); p.push(...eT.params); }
   if (curso) { w.push('t.curso_id=?'); p.push(curso); }
   const l = await q(`SELECT t.id, t.codigo, c.acronimo curso, t.situacao tsit, SUM(1) total, SUM(a.situacao='Ativo') ativos, SUM(a.situacao='Concluído') concluidos,
       SUM(a.situacao IN ('Desistente','Cancelado','Transferido','Trancado')) saidas, SUM(a.situacao='Desistente') desist, SUM(a.situacao='Cancelado') cancel, SUM(a.situacao='Transferido') transf, SUM(a.situacao='Trancado') tranc
@@ -250,7 +254,8 @@ REL.evasao = async (req) => {
 // ---------- 8) Cobertura de afinidades ----------
 REL['cobertura-afinidades'] = async (req) => {
   const un = req.u.unidade_id;
-  const cursos = await q('SELECT id, acronimo, versao FROM cursos WHERE unidade_id=? ORDER BY acronimo, versao', [un]);
+  const eC = escopo.cursos(req.u, 'c');
+  const cursos = await q(`SELECT c.id, c.acronimo, c.versao FROM cursos c WHERE c.unidade_id=?${eC.sql} ORDER BY c.acronimo, c.versao`, [un, ...eC.params]);
   const c = fk(req.query.curso_id) ? cursos.find((x) => x.id === fk(req.query.curso_id)) : cursos[0];
   if (!c) return { resumo: [], secoes: [] };
   const k = await q(`SELECT k.id, u.numero uc, k.numero, k.nome, k.ch, d.nome docente,
@@ -295,6 +300,7 @@ REL['agenda-docente'] = async (req) => {
     doc = primeiro?.id;
   }
   const f = doc ? await um('SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.id=?', [un, doc]) : null;
+  if (f) await escopo.exigirFuncionario(req.u, f.id, Erro);
   if (!f) return { resumo: [], secoes: [] };
   const seg = segundaDaSemana(dataValida(req.query.semana) ? req.query.semana : hojeLocal());
   const fim = somar(seg, 5);
@@ -325,7 +331,7 @@ REL['horas-compensar'] = async (req) => {
   const ym = /^\d{4}-\d{2}$/.test(String(req.query.mes || '')) ? req.query.mes : hojeLocal().slice(0, 7);
   const de = `${ym}-01`, ate = D.ultimoDiaDoMes(ym);
   const todos = pode(req.u, 'bancohoras', 3);
-  let pessoas = await D.controlados(un, todos ? fk(req.query.docente_id) : req.u.id);
+  let pessoas = await D.controlados(un, todos ? fk(req.query.docente_id) : req.u.id, req.u);
   if (!todos) pessoas = pessoas.filter((p) => p.id === req.u.id);
   const hoje = hojeLocal();
   const grupos = { Recesso: 'recesso', 'Dispensa da unidade': 'dispensa', 'Emenda de feriado': 'emenda' };

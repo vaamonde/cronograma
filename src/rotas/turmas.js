@@ -15,12 +15,13 @@ const { horariosDaUnidade } = require('./horarios');
 const CSV = require('../lib/csv');
 
 const nivelDe = (u, modulo) => u.permissoes?.[modulo] || 0;
+const escopo = require('./../lib/escopo');
 const fk = (v) => (Number(v) > 0 ? Number(v) : null);
 
 async function turmaDe(id, u, run = q) {
   const t = (await run('SELECT * FROM turmas WHERE id=? AND unidade_id=?', [Number(id) || 0, u.unidade_id]))[0];
   if (!t) throw new Erro('Turma não encontrada.', 404);
-  return t;
+  return escopo.exigirTurma(u, t, Erro);
 }
 async function docenteDaUnidade(id, unidadeId, run = q) {
   const d = (await run(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=?
@@ -34,6 +35,7 @@ async function prepararTurma(corpo, u) {
   const d = validar(await resolver(E.turmas.campos, u.unidade_id), corpo);
   const curso = (await q('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [d.curso_id, u.unidade_id]))[0];
   if (!curso) throw new Erro('Curso não encontrado nesta unidade.');
+  await escopo.exigirCurso(u, curso, Erro);
   d.horas_dia ??= Number(d.periodo === 'Noite' ? curso.horas_dia_noturno : curso.horas_dia_diurno);
   return d;
 }
@@ -76,11 +78,13 @@ async function enriquecer(turmas, unidadeId) {
 }
 router.get('/turmas', async (req, res) => {
   exigir(req.u, 'turmas');
-  res.json(await enriquecer(await q(`${SELECT_TURMA} WHERE t.unidade_id=? ORDER BY t.codigo`, [req.u.unidade_id]), req.u.unidade_id));
+  const esc = escopo.turmas(req.u, 't', 'c');
+  res.json(await enriquecer(await q(`${SELECT_TURMA} WHERE t.unidade_id=?${esc.sql} ORDER BY t.codigo`, [req.u.unidade_id, ...esc.params]), req.u.unidade_id));
 });
 router.get('/turmas/:id', async (req, res) => {
   exigir(req.u, 'turmas');
-  const t = await q(`${SELECT_TURMA} WHERE t.id=? AND t.unidade_id=?`, [Number(req.params.id) || 0, req.u.unidade_id]);
+  const esc = escopo.turmas(req.u, 't', 'c');
+  const t = await q(`${SELECT_TURMA} WHERE t.id=? AND t.unidade_id=?${esc.sql}`, [Number(req.params.id) || 0, req.u.unidade_id, ...esc.params]);
   if (!t.length) throw new Erro('Turma não encontrada.', 404);
   res.json((await enriquecer(t, req.u.unidade_id))[0]);
 });
@@ -219,6 +223,7 @@ router.put('/turmas/:id/plano/docente', async (req, res) => {
 async function aulaDe(id, u) {
   const a = await um(`SELECT a.*, t.unidade_id FROM plano_aulas a JOIN turmas t ON t.id=a.turma_id WHERE a.id=? AND t.unidade_id=?`, [Number(id) || 0, u.unidade_id]);
   if (!a) throw new Erro('Aula não encontrada.', 404);
+  await escopo.exigirTurma(u, { id: a.turma_id }, Erro);
   return a;
 }
 // Nível 3 (coordenação) altera qualquer aula; nível 2 (docente) só as suas
@@ -361,6 +366,7 @@ router.get('/turmas/assistente/sugestao', async (req, res) => {
   exigir(req.u, 'turmas', 2);
   const curso = (await q('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [Number(req.query.curso_id) || 0, req.u.unidade_id]))[0];
   if (!curso) throw new Erro('Curso não encontrado nesta unidade.', 404);
+  await escopo.exigirCurso(req.u, curso, Erro);
   const periodo = ['Manhã', 'Tarde', 'Noite'].includes(req.query.periodo) ? req.query.periodo : 'Manhã';
   const cont = (await um('SELECT COUNT(*) n FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=?', [curso.id])).n;
   res.json({ codigo: await proximoCodigo(curso, req.u.unidade_id), ...await padroesDoCurso(curso, periodo, req.u.unidade_id), conteudos: Number(cont) });
@@ -371,6 +377,7 @@ router.post('/turmas/assistente', async (req, res) => {
   await exigirMontagem(req, o);
   const simular = req.query.simular === '1';
   const curso = (await q('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [Number(o.curso_id) || 0, req.u.unidade_id]))[0];
+  if (curso) await escopo.exigirCurso(req.u, curso, Erro);
   if (!curso) throw new Erro('Escolha o curso.');
   if (!o.codigo) o = { ...o, codigo: await proximoCodigo(curso, req.u.unidade_id) };
   if (!dataValida(o.data_inicio)) throw new Erro('Informe a data de início.');
@@ -485,7 +492,8 @@ router.post('/turmas/importar', async (req, res) => {
   for (const [campo, nomes] of Object.entries(ALIAS)) { const i = cab.findIndex((x) => nomes.includes(x)); if (i >= 0) col[campo] = i; }
   const faltam = ['codigo', 'curso', 'periodo', 'data_inicio', 'dias'].filter((c) => col[c] === undefined);
   if (faltam.length) throw new Erro(`Faltam colunas no cabeçalho: ${faltam.join(', ')}. Baixe o modelo.`);
-  const cursos = new Map((await q('SELECT id, acronimo FROM cursos WHERE unidade_id=?', [req.u.unidade_id])).map((c) => [CSV.norm(c.acronimo), c.id]));
+  const escC = escopo.cursos(req.u, 'c');
+  const cursos = new Map((await q(`SELECT c.id, c.acronimo FROM cursos c WHERE c.unidade_id=?${escC.sql}`, [req.u.unidade_id, ...escC.params])).map((c) => [CSV.norm(c.acronimo), c.id]));
   const salas = new Map((await q('SELECT id, acronimo FROM salas WHERE unidade_id=?', [req.u.unidade_id])).map((c) => [CSV.norm(c.acronimo), c.id]));
   const existentes = new Set((await q('SELECT codigo FROM turmas WHERE unidade_id=?', [req.u.unidade_id])).map((x) => x.codigo.toLowerCase()));
   const vistos = new Set();

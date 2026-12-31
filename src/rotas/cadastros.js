@@ -1,5 +1,6 @@
 // CRUD genérico: anos, unidades, feriados, salas e documentos
 const router = require('express').Router();
+const escopo = require('../lib/escopo');
 const { q, um, transacao } = require('../db');
 const { exigir, auditar, pode } = require('../auth');
 const { Erro, validar, dataValida } = require('../lib/validacao');
@@ -57,8 +58,9 @@ router.get('/anos/:ano/mes/:mes', async (req, res) => {
   d.equipe = equipe;
   // aulas lançadas em dia/período sem aula (não marcadas como exceção)
   if (d.dias.length && pode(req.u, 'aulas')) {
+    const eA = escopo.porTurma(req.u, 'a.turma_id');
     const aulas = await q(`SELECT a.data, COALESCE(a.periodo, t.periodo) periodo, t.codigo FROM aulas a JOIN turmas t ON t.id=a.turma_id
-      WHERE t.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status='Planejada' AND a.excecao_calendario=0 ${equipe ? '' : 'AND a.docente_id=?'}`, equipe ? [req.u.unidade_id, de, ate] : [req.u.unidade_id, de, ate, req.u.id]);
+      WHERE t.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status='Planejada' AND a.excecao_calendario=0 ${equipe ? '' : 'AND a.docente_id=?'}${eA.sql}`, [...(equipe ? [req.u.unidade_id, de, ate] : [req.u.unidade_id, de, ate, req.u.id]), ...eA.params]);
     const porData = new Map(d.dias.map((x) => [x.data, x.periodos]));
     const afetadas = aulas.filter((a) => (porData.get(a.data) || []).includes(a.periodo));
     if (afetadas.length) {
@@ -88,6 +90,7 @@ async function impactoFeriados(unidadeId, linhas) {
 
 router.post('/feriados/lote', async (req, res) => {
   exigir(req.u, 'feriados', 2);
+  await calendarioDaGerencia(req.u, null);
   const b = req.body || {};
   const dados = validar(await resolver(entidades.feriados.campos.filter((c) => c.nome !== 'data'), req.u.unidade_id), b);
   if (!dataValida(b.inicio) || !dataValida(b.fim) || b.fim < b.inicio) throw new Erro('Informe um intervalo de datas válido.');
@@ -133,6 +136,7 @@ router.get('/feriados/sugestoes', async (req, res) => {
 
 router.post('/feriados/sugestoes', async (req, res) => {
   exigir(req.u, 'feriados', 2);
+  await calendarioDaGerencia(req.u, null);
   const ano = anoDaRequisicao(req.body?.ano);
   const ids = new Set(Array.isArray(req.body?.ids) ? req.body.ids.map(String) : []);
   if (!ids.size) throw new Erro('Marque ao menos um feriado.');
@@ -186,11 +190,19 @@ async function preparar(nome, req, atual) {
   return dados;
 }
 
+// Com acesso por área ligado, o calendário da unidade (feriados, recessos, dias abonados) é da Gerência/administração; quem é restrito só lança evento de turma própria
+async function calendarioDaGerencia(u, turmaId) {
+  if (!u.escopo?.ativo) return;
+  if (!turmaId) throw new Erro('O calendário da unidade é decidido pela Gerência. Você pode lançar sem aula apenas para uma turma sua.', 403);
+  await escopo.exigirTurma(u, { id: turmaId }, Erro);
+}
+
 router.post('/:cadastro', async (req, res) => {
   const nome = req.params.cadastro;
   exigir(req.u, nome, 2);
   if (nome === 'unidades' && !req.u.todas_unidades) throw new Erro('Somente o administrador geral cria unidades.', 403);
   const dadosNovos = await preparar(nome, req);
+  if (nome === 'feriados') await calendarioDaGerencia(req.u, dadosNovos.turma_id);
   const r = await q(`INSERT INTO ${entidades[nome].tabela} SET ?`, [dadosNovos]);
   // Primeira unidade: a sessão do administrador passa a usá-la
   if (nome === 'unidades' && !req.u.unidade_id) {
@@ -207,6 +219,7 @@ router.put('/:cadastro/:id', async (req, res) => {
   const atual = await buscar(nome, req.params.id, req.u);
   protegerGlobal(nome, atual, req.u);
   const dadosAlt = await preparar(nome, req, atual);
+  if (nome === 'feriados') { await calendarioDaGerencia(req.u, atual.turma_id); await calendarioDaGerencia(req.u, dadosAlt.turma_id); }
   await q(`UPDATE ${entidades[nome].tabela} SET ? WHERE id=?`, [dadosAlt, atual.id]);
   await auditar(req, 'alterar', nome, atual.id);
   res.json({ id: atual.id, ...(nome === 'feriados' ? { afetadas: await impactoFeriados(req.u.unidade_id, [dadosAlt]) } : {}) });
@@ -217,6 +230,7 @@ router.delete('/:cadastro/:id', async (req, res) => {
   exigir(req.u, nome, 3);
   const atual = await buscar(nome, req.params.id, req.u);
   protegerGlobal(nome, atual, req.u);
+  if (nome === 'feriados') await calendarioDaGerencia(req.u, atual.turma_id);
   if (nome === 'unidades' && (!req.u.todas_unidades || atual.id === req.u.unidade_id)) {
     throw new Erro('Não é possível excluir esta unidade.', 403);
   }

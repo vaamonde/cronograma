@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const router = express.Router();
+const escopo = require('../lib/escopo');
 const { q, um, transacao } = require('../db');
 const config = require('../config');
 const { exigir, pode, auditar, exigirAdministrador, MODULOS } = require('../auth');
@@ -46,25 +47,30 @@ router.get('/painel', async (req, res) => {
   if (pode(u, 'funcionarios', 1)) {
     const equipe = 'JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1';
     const pend = await q(`SELECT f.id, f.nome, v.inicio, v.fim FROM ferias v JOIN funcionarios f ON f.id=v.funcionario_id ${equipe} AND v.situacao='Solicitada' ORDER BY v.inicio LIMIT 10`, [un]);
-    pend.forEach((p) => add('danger', `Férias aguardando aprovação: ${p.nome} (${br(p.inicio)} a ${br(p.fim)}).`, `funcionarios/${p.id}`));
+    const meus = await escopo.idsEquipe(u);
+    const meu = (x) => !meus || meus.has(x.id);
+    pend.filter(meu).forEach((p) => add('danger', `Férias aguardando aprovação: ${p.nome} (${br(p.inicio)} a ${br(p.fim)}).`, `funcionarios/${p.id}`));
     const prox = await q(`SELECT f.id, f.nome, v.inicio, v.fim FROM ferias v JOIN funcionarios f ON f.id=v.funcionario_id ${equipe}
       AND v.situacao='Aprovada' AND v.fim>=CURDATE() AND v.inicio<=CURDATE()+INTERVAL 30 DAY ORDER BY v.inicio LIMIT 10`, [un]);
-    prox.forEach((p) => add('info', `Férias de ${p.nome}: ${br(p.inicio)} a ${br(p.fim)}.`, `funcionarios/${p.id}`));
+    prox.filter(meu).forEach((p) => add('info', `Férias de ${p.nome}: ${br(p.inicio)} a ${br(p.fim)}.`, `funcionarios/${p.id}`));
     const div = await q(`SELECT f.id, f.nome, f.ch_semanal, COALESCE(SUM(j.horas),0) soma FROM funcionarios f
       LEFT JOIN funcionario_jornada j ON j.funcionario_id=f.id ${equipe} AND f.perfil='Docente'
       GROUP BY f.id HAVING f.ch_semanal IS NULL OR ABS(soma - f.ch_semanal) > 0.01 ORDER BY f.nome LIMIT 10`, [un]);
     const longos = await q(`SELECT f.id, f.nome, COUNT(*) dias FROM funcionarios f JOIN funcionario_jornada j ON j.funcionario_id=f.id ${equipe} GROUP BY f.id HAVING dias>5 ORDER BY f.nome LIMIT 10`, [un]);
-    longos.forEach((d) => add('warning', `${d.nome}: escala com ${d.dias} dias trabalhados; a regra 5x2 permite no máximo 5.`, `funcionarios/${d.id}`));
-    div.forEach((d) => add('warning', d.ch_semanal === null ? `${d.nome}: carga horária semanal não informada.`
+    longos.filter(meu).forEach((d) => add('warning', `${d.nome}: escala com ${d.dias} dias trabalhados; a regra 5x2 permite no máximo 5.`, `funcionarios/${d.id}`));
+    div.filter(meu).forEach((d) => add('warning', d.ch_semanal === null ? `${d.nome}: carga horária semanal não informada.`
       : `${d.nome}: jornada diária soma ${d.soma}h, mas a carga semanal é ${d.ch_semanal}h.`, `funcionarios/${d.id}`));
   }
   if (pode(u, 'cursos', 1)) {
     const cursos = require('./cursos');
-    (await cursos.pendencias(un)).forEach((p) => add('warning', `Curso ${p.curso.acronimo} (${p.curso.versao}): ${p.qtd} pendência(s) na estrutura curricular.`, `cursos/${p.curso.id}`));
+    const eC0 = escopo.cursos(u, 'c');
+    const okC = eC0.sql ? new Set((await q(`SELECT c.id FROM cursos c WHERE c.unidade_id=?${eC0.sql}`, [un, ...eC0.params])).map((x) => x.id)) : null;
+    (await cursos.pendencias(un)).filter((p) => !okC || okC.has(p.curso.id)).forEach((p) => add('warning', `Curso ${p.curso.acronimo} (${p.curso.versao}): ${p.qtd} pendência(s) na estrutura curricular.`, `cursos/${p.curso.id}`));
   }
+  const escE = escopo.equipe(u, 'f'), escC = escopo.cursos(u, 'c'), escT = escopo.turmas(u, 't', 'c'), escA = escopo.porTurma(u, 'turma_id');
   const totais = {
-    'Docentes ativos': await n("SELECT COUNT(*) n FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id WHERE x.unidade_id=? AND f.ativo=1 AND f.perfil='Docente'", [un]),
-    'Cursos em oferta': await n("SELECT COUNT(*) n FROM cursos WHERE unidade_id=? AND situacao<>'Encerrado'", [un]),
+    'Docentes ativos': await n(`SELECT COUNT(*) n FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id WHERE x.unidade_id=? AND f.ativo=1 AND f.perfil='Docente'${escE.sql}`, [un, ...escE.params]),
+    'Cursos em oferta': await n(`SELECT COUNT(*) n FROM cursos c WHERE c.unidade_id=? AND c.situacao<>'Encerrado'${escC.sql}`, [un, ...escC.params]),
     'Salas e laboratórios': await n('SELECT COUNT(*) n FROM salas WHERE unidade_id=? AND ativo=1', [un]),
     'Lugares para alunos': await n('SELECT CAST(COALESCE(SUM(capacidade_alunos),0) AS SIGNED) n FROM salas WHERE unidade_id=? AND ativo=1', [un]),
     'Dias sem aula no ano': await n(`SELECT COUNT(DISTINCT data) n FROM feriados WHERE YEAR(data)=? AND ${geral}`, [ano, un]),
@@ -76,7 +82,7 @@ router.get('/painel', async (req, res) => {
       (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao='Ativo') ativos,
       (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao IN ('Desistente','Cancelado','Transferido','Trancado')) saidas,
       (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao<>'Fila de espera') matriculados
-      FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? AND t.situacao<>'Encerrada' ORDER BY t.codigo LIMIT 30`, [un]);
+      FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? AND t.situacao<>'Encerrada'${escT.sql} ORDER BY t.codigo LIMIT 30`, [un, ...escT.params]);
     totais['Turmas ativas'] = turmas.length;
     if (pode(u, 'alunos', 1)) {
       totais['Alunos ativos'] = turmas.reduce((s, t) => s + Number(t.ativos), 0);
@@ -85,7 +91,7 @@ router.get('/painel', async (req, res) => {
         const evasao = base ? Math.round((t.saidas / base) * 100) : 0;
         return { texto: `${t.codigo} (${t.periodo}): ${t.ativos} ativo(s)${base ? ` de ${base}` : ''}${t.saidas ? ` · evasão ${evasao}%` : ''}`, rota: `alunos/${t.id}`, nivel: evasao >= 20 ? 'warning' : 'light' };
       }) });
-      const semEmail = await n(`SELECT COUNT(*) n FROM alunos WHERE unidade_id=? AND situacao='Ativo' AND (email_senac IS NULL OR email_senac='')`, [un]);
+      const semEmail = await n(`SELECT COUNT(*) n FROM alunos WHERE unidade_id=? AND situacao='Ativo' AND (email_senac IS NULL OR email_senac='')${escA.sql}`, [un, ...escA.params]);
       if (semEmail) add('warning', `${semEmail} aluno(s) ativo(s) sem e-mail @senacsp.edu.br.`, 'alunos');
       const semInicio = turmas.filter((t) => !t.qtd_alunos_inicio).length;
       if (semInicio && pode(u, 'turmas', 2)) add('info', `${semInicio} turma(s) sem a quantidade de alunos no início do curso (base do cálculo de evasão).`, 'turmas');

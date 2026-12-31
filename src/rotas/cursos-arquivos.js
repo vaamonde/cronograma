@@ -12,7 +12,7 @@ const TIPOS = ['PO', 'PC'];
 async function cursoDe(id, u) {
   const c = await um('SELECT id, nome FROM cursos WHERE id=? AND unidade_id=?', [Number(id) || 0, u.unidade_id]);
   if (!c) throw new Erro('Curso não encontrado.', 404);
-  return c;
+  return require('../lib/escopo').exigirCurso(u, c, Erro);
 }
 router.get('/cursos/:id/arquivos', async (req, res) => {
   exigir(req.u, 'cursos');

@@ -82,6 +82,7 @@ async function exigirLogin(req, res, next) {
     u.ocioso_s = 0;
   }
   u.permissoes = await permissoesDe(u.id);
+  await require('./lib/escopo').carregar(u);
   req.u = u;
   // Senha provisória: só libera troca de senha e saída
   if (u.trocar_senha && !['/eu', '/eu/senha', '/sair', '/sessao', '/sessao/ativa'].includes(req.path)) {

@@ -1,5 +1,6 @@
 // Alertas internos, mensagens (e-mail interno) e chat. Só quem tem login na unidade participa: alunos não têm acesso.
 const router = require('express').Router();
+const escopo = require('../lib/escopo');
 const { q, um, transacao } = require('../db');
 const { exigir, pode } = require('../auth');
 const { Erro } = require('../lib/validacao');
@@ -33,7 +34,15 @@ const verAlerta = (u) => {
   partes.push("(a.modulo='projetos-resp' AND a.docente_id=?)"); p.push(u.id);
   if (pode(u, 'inventario', 2)) partes.push("a.modulo='inventario'");
   if (pode(u, 'estoque', 2)) partes.push("a.modulo='estoque'");
-  return [`(${partes.join(' OR ')})`, p];
+  let cond = `(${partes.join(' OR ')})`;
+  // Acesso por área: alerta de curso/pessoa fora das áreas do usuário não aparece
+  const ec = escopo.cursos(u, 'c'), ee = escopo.equipe(u, 'f');
+  if (ec.sql) {
+    cond = `(${cond}) AND (a.curso_id IS NULL OR a.curso_id IN (SELECT c.id FROM cursos c WHERE 1=1${ec.sql}))`;
+    cond += ` AND (COALESCE(a.pessoa_id, a.docente_id) IS NULL OR COALESCE(a.pessoa_id, a.docente_id) IN (SELECT f.id FROM funcionarios f WHERE 1=1${ee.sql}))`;
+    p.push(...ec.params, ...ee.params);
+  }
+  return [cond, p];
 };
 async function atualizarAlertas(u, forcar = false) {
   await alertas.garantir(u.unidade_id, conflitos, forcar);

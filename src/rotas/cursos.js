@@ -1,5 +1,6 @@
 // Cursos, saídas intermediárias, unidades curriculares, conteúdos e indicadores (PO/PC)
 const router = require('express').Router();
+const escopo = require('../lib/escopo');
 const { q, um, transacao } = require('../db');
 const { exigir, pode, auditar } = require('../auth');
 const { Erro, validar } = require('../lib/validacao');
@@ -14,7 +15,7 @@ const fk = (v) => (Number(v) > 0 ? Number(v) : null);
 async function cursoDe(id, u, run = q) {
   const c = (await run('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [Number(id) || 0, u.unidade_id]))[0];
   if (!c) throw new Erro('Curso não encontrado.', 404);
-  return c;
+  return escopo.exigirCurso(u, c, Erro);
 }
 const CAMINHO = {
   saidas_intermediarias: 'JOIN cursos c ON c.id=x.curso_id',
@@ -25,7 +26,14 @@ const CAMINHO = {
 async function registro(tabela, id, u) {
   const r = await um(`SELECT x.*, c.id AS _curso FROM ${tabela} x ${CAMINHO[tabela]} WHERE x.id=? AND c.unidade_id=?`, [Number(id) || 0, u.unidade_id]);
   if (!r) throw new Erro('Registro não encontrado.', 404);
+  await escopo.exigirCurso(u, { id: r._curso }, Erro);
   return r;
+}
+
+// Com acesso por área ligado, quem é restrito só cadastra curso numa das próprias áreas (senão perderia o acesso ao que acabou de criar)
+function areaPermitida(u, area) {
+  if (!u.escopo?.ativo) return;
+  if (!area || !u.escopo.areas.includes(area)) throw new Erro('Escolha uma das suas áreas (centros de custo) para o curso.', 403);
 }
 
 // ---------- curso ----------
@@ -44,23 +52,28 @@ function prepararCurso(corpo, campos) {
 
 router.get('/cursos', async (req, res) => {
   exigir(req.u, 'cursos');
+  const esc = escopo.cursos(req.u, 'c');
   res.json(await q(`SELECT c.*,
     (SELECT COUNT(*) FROM ucs WHERE curso_id=c.id) ucs_cadastradas,
     (SELECT COUNT(*) FROM ucs WHERE curso_id=c.id AND tipo='Projeto Integrador') pi_cadastrados,
     (SELECT COUNT(*) FROM saidas_intermediarias WHERE curso_id=c.id) saidas_cadastradas,
     (SELECT COALESCE(SUM(ch),0) FROM ucs WHERE curso_id=c.id) ch_ucs
-    FROM cursos c WHERE c.unidade_id=? ORDER BY c.acronimo, c.versao`, [req.u.unidade_id]));
+    FROM cursos c WHERE c.unidade_id=?${esc.sql} ORDER BY c.acronimo, c.versao`, [req.u.unidade_id, ...esc.params]));
 });
 router.post('/cursos', async (req, res) => {
   exigir(req.u, 'cursos', 2);
-  const r = await q('INSERT INTO cursos SET ?', [{ ...prepararCurso(req.body, await resolver(E.cursos.campos, req.u.unidade_id)), unidade_id: req.u.unidade_id }]);
+  const dados = prepararCurso(req.body, await resolver(E.cursos.campos, req.u.unidade_id));
+  areaPermitida(req.u, dados.area);
+  const r = await q('INSERT INTO cursos SET ?', [{ ...dados, unidade_id: req.u.unidade_id }]);
   await auditar(req, 'incluir', 'cursos', r.insertId);
   res.status(201).json({ id: r.insertId });
 });
 router.put('/cursos/:id', async (req, res) => {
   exigir(req.u, 'cursos', 2);
   const c = await cursoDe(req.params.id, req.u);
-  await q('UPDATE cursos SET ? WHERE id=?', [prepararCurso(req.body, await resolver(E.cursos.campos, req.u.unidade_id)), c.id]);
+  const dados = prepararCurso(req.body, await resolver(E.cursos.campos, req.u.unidade_id));
+  if (dados.area !== c.area) areaPermitida(req.u, dados.area);
+  await q('UPDATE cursos SET ? WHERE id=?', [dados, c.id]);
   await auditar(req, 'alterar', 'cursos', c.id);
   res.json({ id: c.id });
 });
@@ -199,6 +212,7 @@ router.post('/cursos/:id/ucs/reaproveitar', async (req, res) => {
   const destino = await cursoDe(req.params.id, req.u);
   const origem = (await q('SELECT u.*, c.acronimo curso_acronimo FROM ucs u JOIN cursos c ON c.id=u.curso_id WHERE u.id=? AND c.unidade_id=?', [Number(req.body?.uc_id) || 0, req.u.unidade_id]))[0];
   if (!origem) throw new Erro('UC de origem não encontrada nesta unidade.', 404);
+  await escopo.exigirCurso(req.u, { id: origem.curso_id }, Erro);
   const todos = await q('SELECT * FROM conteudos WHERE uc_id=? ORDER BY numero', [origem.id]);
   const pedidos = Array.isArray(req.body?.conteudo_ids) ? req.body.conteudo_ids.map(Number).filter(Boolean) : [];
   const escolhidos = pedidos.length ? todos.filter((k) => pedidos.includes(k.id)) : todos;
@@ -405,6 +419,11 @@ async function importar(corpo, u, simular) {
   try {
     await transacao(async (tq) => {
       const ex = (await tq('SELECT id FROM cursos WHERE unidade_id=? AND acronimo=? AND versao=?', [u.unidade_id, cursoDados.acronimo, cursoDados.versao]))[0];
+      if (u.escopo?.ativo) {
+        if (ex) await escopo.exigirCurso(u, { id: ex.id }, Erro);
+        if (!cursoDados.area && u.escopo.areas.length === 1) cursoDados.area = u.escopo.areas[0];
+        areaPermitida(u, cursoDados.area);
+      }
       let cursoId;
       if (ex) { await tq('UPDATE cursos SET ? WHERE id=?', [cursoDados, ex.id]); cursoId = ex.id; resumo.curso = 'atualizado'; }
       else { cursoId = (await tq('INSERT INTO cursos SET ?', [{ ...cursoDados, unidade_id: u.unidade_id }])).insertId; resumo.curso = 'novo'; }

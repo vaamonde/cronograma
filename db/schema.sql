@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS cursos (
   situacao VARCHAR(60) NOT NULL DEFAULT 'Em cadastro',
   vigencia_inicio DATE,
   numero_plano VARCHAR(20), ficha_tecnica VARCHAR(20), resolucao VARCHAR(160), cbo VARCHAR(20),
+  area VARCHAR(60) NULL,                        -- centro de custo/área (lista Áreas); define quem enxerga o curso quando o acesso por área está ligado
   area_negocio VARCHAR(80), subarea VARCHAR(80), eixo VARCHAR(80),
   formato_oferta VARCHAR(20), curso_experimental TINYINT(1) NOT NULL DEFAULT 0,
   ch_total DECIMAL(7,1) NOT NULL,
@@ -467,6 +468,7 @@ CREATE TABLE IF NOT EXISTS alertas (
   texto VARCHAR(600) NOT NULL,
   rota VARCHAR(120),
   docente_id INT NULL,                    -- se informado, o docente também enxerga o alerta
+  curso_id INT NULL, pessoa_id INT NULL,  -- sobre qual curso/pessoa é o alerta (acesso por área)
   modulo VARCHAR(20) NOT NULL DEFAULT 'aulas',  -- aulas | inventario | estoque (define quem enxerga)
   resolvido TINYINT(1) NOT NULL DEFAULT 0,
   criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -709,6 +711,16 @@ CREATE TABLE IF NOT EXISTS frequencia (
 CREATE TABLE IF NOT EXISTS funcionario_areas (
   funcionario_id INT NOT NULL, area VARCHAR(60) NOT NULL,
   PRIMARY KEY (funcionario_id, area),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+);
+
+-- Histórico de áreas (rodízio): quando cada pessoa entrou e saiu de cada área; o acesso vale só para as áreas atuais
+CREATE TABLE IF NOT EXISTS funcionario_areas_hist (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  funcionario_id INT NOT NULL, area VARCHAR(60) NOT NULL,
+  desde DATE NOT NULL, ate DATE NULL,
+  alterado_por INT NULL,
+  INDEX (funcionario_id, area),
   FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
 );
 

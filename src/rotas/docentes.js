@@ -4,6 +4,7 @@ const { q, um } = require('../db');
 const { exigir, auditar, pode } = require('../auth');
 const { Erro, validar, dataValida } = require('../lib/validacao');
 const { carga } = require('../lib/carga-docente');
+const escopo = require('../lib/escopo');
 const { hojeLocal } = require('../lib/data');
 
 const coordenacao = (u) => (u.permissoes?.aulas || 0) >= 3 || pode(u, 'funcionarios', 2);
@@ -13,6 +14,7 @@ const ATENDE_MEC = ['Licenciatura', 'Pedagogia', 'Pós-graduação em Docência 
 async function pessoa(id, u) {
   const f = await um(`SELECT f.id, f.nome, f.perfil FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.id=?`, [u.unidade_id, Number(id) || 0]);
   if (!f) throw new Erro('Funcionário não encontrado.', 404);
+  await escopo.exigirFuncionario(u, f.id, Erro);
   return f;
 }
 // O próprio docente cuida das suas informações; a coordenação cuida de todos
@@ -24,7 +26,8 @@ router.get('/docentes/carga', async (req, res) => {
   const semanas = Math.min(Math.max(Number(req.query.semanas) || 4, 1), 12);
   const desde = /^\d{4}-\d{2}-\d{2}$/.test(req.query.desde || '') ? req.query.desde : null;
   const so = coordenacao(req.u) ? (Number(req.query.docente) > 0 ? Number(req.query.docente) : null) : req.u.id;
-  const lista = await carga(req.u.unidade_id, { semanas, docenteId: so, desde });
+  const meus = await escopo.idsEquipe(req.u);
+  const lista = (await carga(req.u.unidade_id, { semanas, docenteId: so, desde })).filter((d) => !meus || meus.has(d.id));
   res.json({ margem: 5, semanas, itens: lista });
 });
 
@@ -77,11 +80,12 @@ router.get('/docentes/formacoes', async (req, res) => {
   exigir(req.u, 'funcionarios');
   if (!coordenacao(req.u)) throw new Erro('Relatório da coordenação.', 403);
   const hoje = hojeLocal();
+  const escE = escopo.equipe(req.u, 'f');
   const itens = await q(`SELECT fo.id, fo.funcionario_id, f.nome docente, fo.tipo, fo.titulo, fo.emissor, fo.obtido_em, fo.vence_em, fo.registrado_ss, DATEDIFF(fo.vence_em, ?) dias
-    FROM funcionario_formacoes fo JOIN funcionarios f ON f.id=fo.funcionario_id JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 ORDER BY fo.vence_em IS NULL, fo.vence_em, f.nome`, [hoje, req.u.unidade_id]);
+    FROM funcionario_formacoes fo JOIN funcionarios f ON f.id=fo.funcionario_id JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1${escE.sql} ORDER BY fo.vence_em IS NULL, fo.vence_em, f.nome`, [hoje, req.u.unidade_id, ...escE.params]);
   const docs = await q(`SELECT f.id, f.nome, f.perfil, f.formacao_docencia,
       (SELECT COUNT(*) FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs x ON x.id=k.uc_id JOIN cursos c ON c.id=x.curso_id WHERE a.docente_id=f.id AND c.tipo LIKE '%Técnic%' AND a.data >= CURDATE() - INTERVAL 12 MONTH) aulas_tecnico
-    FROM funcionarios f JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador') ORDER BY f.nome`, [req.u.unidade_id]);
+    FROM funcionarios f JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador')${escE.sql} ORDER BY f.nome`, [req.u.unidade_id, ...escE.params]);
   res.json({
     hoje, formacoes: itens.map((x) => ({ ...x, situacao: x.vence_em === null ? 'Sem validade' : x.dias < 0 ? 'Vencida' : x.dias <= 60 ? 'Vence em até 60 dias' : 'Em dia' })),
     mec: docs.map((d) => ({ id: d.id, nome: d.nome, formacao: d.formacao_docencia || '', leciona_tecnico: Number(d.aulas_tecnico) > 0, atende: String(d.formacao_docencia || '').split(',').some((x) => ATENDE_MEC.includes(x)) })),

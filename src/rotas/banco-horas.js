@@ -31,7 +31,7 @@ async function pessoa(req, soCoord = false) {
   if (soCoord) exigir(req.u, 'bancohoras', 3);
   const id = Number(req.params.fid) || 0;
   if (!todos(req.u) && id !== req.u.id) throw new Erro('Você só acessa o seu próprio banco de horas.', 403);
-  const f = (await D.controlados(req.u.unidade_id, id))[0];
+  const f = (await D.controlados(req.u.unidade_id, id, req.u))[0];
   if (!f) throw new Erro('Esta pessoa não está no controle de banco de horas desta unidade.', 404);
   return f;
 }
@@ -61,7 +61,7 @@ router.get('/banco-horas', async (req, res) => {
   if (!todos(req.u)) return res.json({ proprio: req.u.id });
   const un = req.u.unidade_id, hoje = hojeLocal(), ym = hoje.slice(0, 7);
   const r = await D.regras(un);
-  const lista = await D.controlados(un);
+  const lista = await D.controlados(un, null, req.u);
   const docentes = [];
   for (const f of lista) {
     const escala = await D.escalaDe(f.id);

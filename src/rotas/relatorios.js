@@ -1,6 +1,7 @@
 // Relatórios (mensal, previsões, aulas por UC e por conteúdo, estatísticas) e dados do painel.
 // Todos os relatórios são de consulta: quem lança ou altera aulas continua sendo a coordenação ou o docente (módulo Aulas).
 const router = require('express').Router();
+const escopo = require('../lib/escopo');
 const { q, um } = require('../db');
 const { exigir, pode } = require('../auth');
 const { Erro, dataValida } = require('../lib/validacao');
@@ -32,10 +33,11 @@ async function bloqueiosDe(unidadeId, de, ate, turmaId = null) {
 router.get('/relatorios/opcoes', async (req, res) => {
   exigir(req.u, 'relatorios');
   const un = req.u.unidade_id;
+  const eT = escopo.turmas(req.u, 't', 'c'), eC = escopo.cursos(req.u, 'c'), eE = escopo.equipe(req.u, 'f');
   res.json({
-    turmas: await q(`SELECT t.id, t.codigo, t.periodo, t.situacao, t.data_inicio, c.acronimo curso, c.nome curso_nome FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? ORDER BY (t.situacao='Encerrada'), t.codigo`, [un]),
-    cursos: await q('SELECT id, acronimo, nome, versao, tipo FROM cursos WHERE unidade_id=? ORDER BY acronimo, versao', [un]),
-    docentes: await q(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador') ORDER BY f.nome`, [un]),
+    turmas: await q(`SELECT t.id, t.codigo, t.periodo, t.situacao, t.data_inicio, c.acronimo curso, c.nome curso_nome FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=?${eT.sql} ORDER BY (t.situacao='Encerrada'), t.codigo`, [un, ...eT.params]),
+    cursos: await q(`SELECT c.id, c.acronimo, c.nome, c.versao, c.tipo FROM cursos c WHERE c.unidade_id=?${eC.sql} ORDER BY c.acronimo, c.versao`, [un, ...eC.params]),
+    docentes: await q(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador')${eE.sql} ORDER BY f.nome`, [un, ...eE.params]),
   });
 });
 
@@ -108,6 +110,7 @@ router.get('/relatorios/previsoes', async (req, res) => {
     if (!inicio) throw new Erro('A turma não tem data de início.');
   } else {
     curso = await cursoDe(req.query.curso_id, un);
+    await escopo.exigirCurso(req.u, curso, Erro);
     periodo = ['Manhã', 'Tarde', 'Noite'].includes(req.query.periodo) ? req.query.periodo : null;
     if (!periodo) throw new Erro('Escolha o período.');
     if (!dataValida(req.query.data_inicio)) throw new Erro('Informe a data de início do curso.');
@@ -243,6 +246,8 @@ router.get('/relatorios/estatisticas', async (req, res) => {
   const docenteId = fk(req.query.docente_id);
   const w = ['a.unidade_id=?'], p = [un];
   if (turma) { w.push('a.turma_id=?'); p.push(turma.id); }
+  const eA = escopo.porTurma(req.u, 'a.turma_id');
+  if (eA.sql) { w.push(eA.sql.replace(/^ AND /, '')); p.push(...eA.params); }
   if (de) { w.push('a.data>=?'); p.push(de); }
   if (ate) { w.push('a.data<=?'); p.push(ate); }
   if (docenteId) { w.push('a.docente_id=?'); p.push(docenteId); }
@@ -265,9 +270,11 @@ router.get('/relatorios/estatisticas', async (req, res) => {
   const motivos = await q(`SELECT COALESCE(NULLIF(a.motivo,''),'(sem motivo)') motivo, COUNT(*) total FROM aulas a WHERE ${onde} AND a.status='Cancelada' GROUP BY motivo ORDER BY total DESC LIMIT 12`, p);
   const aw = ['al.unidade_id=?'], ap = [un];
   if (turma) { aw.push('al.turma_id=?'); ap.push(turma.id); }
+  const eAl = escopo.porTurma(req.u, 'al.turma_id');
+  if (eAl.sql) { aw.push(eAl.sql.replace(/^ AND /, '')); ap.push(...eAl.params); }
   const alunos = await q(`SELECT al.situacao, COUNT(*) total FROM alunos al WHERE ${aw.join(' AND ')} GROUP BY al.situacao ORDER BY total DESC`, ap);
   const base = await um(`SELECT COALESCE(SUM(CASE WHEN t.qtd_alunos_inicio>0 THEN t.qtd_alunos_inicio ELSE (SELECT COUNT(*) FROM alunos x WHERE x.turma_id=t.id AND x.situacao<>'Fila de espera') END),0) base
-    FROM turmas t WHERE t.unidade_id=? ${turma ? 'AND t.id=?' : `AND t.situacao NOT IN (${ENCERRADAS.map(() => '?').join(',')})`}`, turma ? [un, turma.id] : [un, ...ENCERRADAS]);
+    FROM turmas t WHERE t.unidade_id=?${escopo.porTurma(req.u, 't.id').sql} ${turma ? 'AND t.id=?' : `AND t.situacao NOT IN (${ENCERRADAS.map(() => '?').join(',')})`}`, turma ? [un, ...escopo.porTurma(req.u, 't.id').params, turma.id] : [un, ...escopo.porTurma(req.u, 't.id').params, ...ENCERRADAS]);
   const saidas = alunos.filter((x) => SAIDAS.includes(x.situacao)).reduce((s, x) => s + n(x.total), 0);
   const evasaoUc = await q(`SELECT u.numero, c.acronimo, u.nome, COUNT(*) saidas FROM aluno_historico hs JOIN alunos al ON al.id=hs.aluno_id JOIN ucs u ON u.id=hs.uc_id JOIN cursos c ON c.id=u.curso_id
     WHERE ${aw.join(' AND ')} AND hs.para_status IN (${SAIDAS.map(() => '?').join(',')}) GROUP BY u.id, u.numero, c.acronimo, u.nome ORDER BY saidas DESC LIMIT 10`, [...ap, ...SAIDAS]);
@@ -310,16 +317,17 @@ router.get('/dashboard', async (req, res) => {
   const seg = L.somar(h0, -((L.dow(h0) + 6) % 7));
   const ano = Number(h0.slice(0, 4));
   const ativasSql = `t.situacao NOT IN (${ENCERRADAS.map(() => '?').join(',')})`;
+  const eT = escopo.turmas(req.u, 't', 'c'), eA = escopo.porTurma(req.u, 'turma_id'), eAt = escopo.porTurma(req.u, 'a.turma_id');
   const k = await um(`SELECT
-      (SELECT COUNT(*) FROM turmas t WHERE t.unidade_id=? AND ${ativasSql}) turmas,
-      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data=? AND status<>'Cancelada') hoje,
-      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data BETWEEN ? AND ? AND status<>'Cancelada') semana,
-      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data<? AND status='Planejada') atrasadas,
-      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data BETWEEN ? AND ? AND status='Planejada' AND tipo='Aula' AND docente_id IS NULL) sem_docente,
-      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data BETWEEN ? AND ? AND status='Planejada' AND tipo='Aula' AND modalidade='Presencial' AND sala_id IS NULL) sem_sala,
-      (SELECT COUNT(*) FROM alunos WHERE unidade_id=? AND situacao='Ativo') alunos`,
-  [un, ...ENCERRADAS, un, h0, un, seg, L.somar(seg, 6), un, h0, un, h0, L.somar(h0, 14), un, h0, L.somar(h0, 14), un]);
-  const prox = await q(`SELECT a.*, t.codigo turma FROM aulas a JOIN turmas t ON t.id=a.turma_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada'`, [un, h0, L.somar(h0, 30)]);
+      (SELECT COUNT(*) FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? AND ${ativasSql}${eT.sql}) turmas,
+      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data=? AND status<>'Cancelada'${eA.sql}) hoje,
+      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data BETWEEN ? AND ? AND status<>'Cancelada'${eA.sql}) semana,
+      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data<? AND status='Planejada'${eA.sql}) atrasadas,
+      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data BETWEEN ? AND ? AND status='Planejada' AND tipo='Aula' AND docente_id IS NULL${eA.sql}) sem_docente,
+      (SELECT COUNT(*) FROM aulas WHERE unidade_id=? AND data BETWEEN ? AND ? AND status='Planejada' AND tipo='Aula' AND modalidade='Presencial' AND sala_id IS NULL${eA.sql}) sem_sala,
+      (SELECT COUNT(*) FROM alunos WHERE unidade_id=? AND situacao='Ativo'${eA.sql}) alunos`,
+  [un, ...ENCERRADAS, ...eT.params, un, h0, ...eA.params, un, seg, L.somar(seg, 6), ...eA.params, un, h0, ...eA.params, un, h0, L.somar(h0, 14), ...eA.params, un, h0, L.somar(h0, 14), ...eA.params, un, ...eA.params]);
+  const prox = await q(`SELECT a.*, t.codigo turma FROM aulas a JOIN turmas t ON t.id=a.turma_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada'${eAt.sql}`, [un, h0, L.somar(h0, 30), ...eAt.params]);
   const conf = await conflitos(un, prox);
   const porTipo = {};
   let abertos = 0;
@@ -328,17 +336,17 @@ router.get('/dashboard', async (req, res) => {
     if (dg.length) abertos++;
     new Set(dg.map((c) => c.tipo)).forEach((t) => { porTipo[t] = (porTipo[t] || 0) + 1; });
   }
-  const meses = await q(`SELECT MONTH(data) mes, SUM(status='Planejada') planejadas, SUM(status='Executada') executadas, SUM(status='Cancelada') canceladas FROM aulas WHERE unidade_id=? AND YEAR(data)=? GROUP BY mes ORDER BY mes`, [un, ano]);
-  const carga = await q(`SELECT f.nome, COALESCE(SUM(a.horas),0) horas FROM aulas a JOIN funcionarios f ON f.id=a.docente_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada' GROUP BY f.id, f.nome ORDER BY horas DESC LIMIT 10`, [un, h0, L.somar(h0, 27)]);
-  const salas = await q(`SELECT s.acronimo, COUNT(DISTINCT a.data) dias, COALESCE(SUM(a.horas),0) horas FROM aulas a JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada' AND a.modalidade='Presencial' GROUP BY s.id, s.acronimo ORDER BY horas DESC LIMIT 10`, [un, h0, L.somar(h0, 27)]);
+  const meses = await q(`SELECT MONTH(data) mes, SUM(status='Planejada') planejadas, SUM(status='Executada') executadas, SUM(status='Cancelada') canceladas FROM aulas WHERE unidade_id=? AND YEAR(data)=?${eA.sql} GROUP BY mes ORDER BY mes`, [un, ano, ...eA.params]);
+  const carga = await q(`SELECT f.nome, COALESCE(SUM(a.horas),0) horas FROM aulas a JOIN funcionarios f ON f.id=a.docente_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada'${eAt.sql} GROUP BY f.id, f.nome ORDER BY horas DESC LIMIT 10`, [un, h0, L.somar(h0, 27), ...eAt.params]);
+  const salas = await q(`SELECT s.acronimo, COUNT(DISTINCT a.data) dias, COALESCE(SUM(a.horas),0) horas FROM aulas a JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada' AND a.modalidade='Presencial'${eAt.sql} GROUP BY s.id, s.acronimo ORDER BY horas DESC LIMIT 10`, [un, h0, L.somar(h0, 27), ...eAt.params]);
   const turmas = await q(`SELECT t.id, t.codigo, c.acronimo curso,
       (SELECT COALESCE(SUM(CEIL(k.ch/t.horas_dia)),0) FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=t.curso_id) previstas,
       (SELECT COUNT(DISTINCT x.data) FROM aulas x WHERE x.turma_id=t.id AND x.status='Executada' AND x.conta_dia=1) executadas,
       (SELECT COUNT(*) FROM aulas x WHERE x.turma_id=t.id AND x.data<CURDATE() AND x.status='Planejada') atrasadas
-    FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? AND ${ativasSql} ORDER BY t.codigo LIMIT 40`, [un, ...ENCERRADAS]);
+    FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? AND ${ativasSql}${eT.sql} ORDER BY t.codigo LIMIT 40`, [un, ...ENCERRADAS, ...eT.params]);
   const meus = await q(`SELECT a.id, a.data, a.periodo, a.status, a.tipo, a.titulo, t.codigo turma, s.acronimo sala, kk.nome conteudo FROM aulas a JOIN turmas t ON t.id=a.turma_id
     LEFT JOIN salas s ON s.id=a.sala_id LEFT JOIN conteudos kk ON kk.id=a.conteudo_id WHERE a.unidade_id=? AND a.docente_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada' ORDER BY a.data, a.periodo LIMIT 8`, [un, req.u.id, h0, L.somar(h0, 14)]);
-  const saidas = await um(`SELECT COUNT(*) n FROM alunos WHERE unidade_id=? AND situacao IN (${SAIDAS.map(() => '?').join(',')})`, [un, ...SAIDAS]);
+  const saidas = await um(`SELECT COUNT(*) n FROM alunos WHERE unidade_id=? AND situacao IN (${SAIDAS.map(() => '?').join(',')})${eA.sql}`, [un, ...SAIDAS, ...eA.params]);
   res.json({
     kpis: { turmas: n(k.turmas), aulas_hoje: n(k.hoje), aulas_semana: n(k.semana), atrasadas: n(k.atrasadas), sem_docente: n(k.sem_docente), sem_sala: n(k.sem_sala), conflitos: abertos, alunos_ativos: n(k.alunos), alunos_saidas: n(saidas.n) },
     conflitos_por_tipo: porTipo,

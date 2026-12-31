@@ -4,6 +4,7 @@ const { q, um, transacao } = require('../db');
 const { exigir, auditar } = require('../auth');
 const { Erro, validar } = require('../lib/validacao');
 const E = require('../entidades');
+const escopo = require('../lib/escopo');
 
 const fk = (v) => (Number(v) > 0 ? Number(v) : null);
 const nivelDe = (u, m) => u.permissoes?.[m] || 0;
@@ -11,11 +12,12 @@ const nivelDe = (u, m) => u.permissoes?.[m] || 0;
 async function cursoDe(id, u) {
   const c = await um('SELECT * FROM cursos WHERE id=? AND unidade_id=?', [Number(id) || 0, u.unidade_id]);
   if (!c) throw new Erro('Curso não encontrado.', 404);
-  return c;
+  return escopo.exigirCurso(u, c, Erro);
 }
 async function ucDe(id, u) {
   const uc = await um('SELECT x.*, c.acronimo FROM ucs x JOIN cursos c ON c.id=x.curso_id WHERE x.id=? AND c.unidade_id=?', [Number(id) || 0, u.unidade_id]);
   if (!uc) throw new Erro('UC não encontrada.', 404);
+  await escopo.exigirCurso(u, { id: uc.curso_id }, Erro);
   return uc;
 }
 
@@ -55,6 +57,7 @@ async function projetoDe(id, u) {
   const p = await um(`SELECT p.*, x.curso_id FROM projetos_integradores p JOIN ucs x ON x.id=p.uc_id JOIN cursos c ON c.id=x.curso_id
     WHERE p.id=? AND c.unidade_id=?`, [Number(id) || 0, u.unidade_id]);
   if (!p) throw new Erro('Projeto não encontrado.', 404);
+  await escopo.exigirCurso(u, { id: p.curso_id }, Erro);
   return p;
 }
 router.put('/projetos/:id', async (req, res) => {
@@ -93,7 +96,9 @@ router.put('/afinidades', async (req, res) => {
   if (!fid || !kid || !Number.isInteger(nivel) || nivel < 0 || nivel > 3) throw new Erro('Dados inválidos.');
   if (nivelDe(req.u, 'afinidades') < 3 && fid !== req.u.id) throw new Erro('Você só altera a sua própria afinidade.', 403);
   if (!await um(`SELECT 1 x FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.id=? AND f.ativo=1`, [req.u.unidade_id, fid])) throw new Erro('Docente inválido.');
-  if (!await um('SELECT 1 x FROM conteudos k JOIN ucs u ON u.id=k.uc_id JOIN cursos c ON c.id=u.curso_id WHERE k.id=? AND c.unidade_id=?', [kid, req.u.unidade_id])) throw new Erro('Conteúdo não encontrado.', 404);
+  const kc = await um('SELECT c.id FROM conteudos k JOIN ucs u ON u.id=k.uc_id JOIN cursos c ON c.id=u.curso_id WHERE k.id=? AND c.unidade_id=?', [kid, req.u.unidade_id]);
+  if (!kc) throw new Erro('Conteúdo não encontrado.', 404);
+  await escopo.exigirCurso(req.u, kc, Erro);
   if (nivel === 0) await q('DELETE FROM afinidades WHERE funcionario_id=? AND conteudo_id=?', [fid, kid]);
   else await q('INSERT INTO afinidades (funcionario_id, conteudo_id, nivel) VALUES (?,?,?) ON DUPLICATE KEY UPDATE nivel=VALUES(nivel)', [fid, kid, nivel]);
   res.json({ ok: true });
@@ -110,7 +115,8 @@ router.put('/afinidades/lote', async (req, res) => {
   if (nivelDe(req.u, 'afinidades') < 3 && (fids.length !== 1 || fids[0] !== req.u.id)) throw new Erro('Você só altera a sua própria afinidade.', 403);
   const docs = await q(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.id IN (?)`, [req.u.unidade_id, fids]);
   if (docs.length !== fids.length) throw new Erro('Docente inválido.');
-  const cont = await q('SELECT k.id FROM conteudos k JOIN ucs u ON u.id=k.uc_id JOIN cursos c ON c.id=u.curso_id WHERE u.id IN (?) AND c.unidade_id=?', [uids, req.u.unidade_id]);
+  const esc = escopo.cursos(req.u, 'c');
+  const cont = await q(`SELECT k.id FROM conteudos k JOIN ucs u ON u.id=k.uc_id JOIN cursos c ON c.id=u.curso_id WHERE u.id IN (?) AND c.unidade_id=?${esc.sql}`, [uids, req.u.unidade_id, ...esc.params]);
   if (!cont.length) throw new Erro('As UCs escolhidas não têm conteúdos cadastrados.');
   const cids = cont.map((k) => k.id);
   let alterados = 0;

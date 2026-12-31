@@ -299,15 +299,30 @@ async function iniciar() {
   pintarMenu();
   conteudo = h('main', { class: 'flex-grow-1 p-3', style: 'min-width:0' });
   app.replaceChildren(
-    h('header', { class: 'topo px-3 d-flex align-items-center gap-2', style: 'height:56px' },
+    h('header', { class: 'topo topo-fixo px-3 d-flex align-items-center gap-2', style: 'height:56px' },
       h('button', { class: 'btn btn-outline-light btn-sm d-lg-none', 'data-bs-toggle': 'offcanvas', 'data-bs-target': '#lateral', 'aria-label': 'Menu' }, icone('list')),
       botaoMenu(),
       ctx.eu.aparencia.logo ? h('img', { src: `/arquivos/publico/${ctx.eu.aparencia.logo}`, alt: '', style: 'height:36px' }) : null,
-      h('strong', { class: 'me-auto text-truncate' }, `Cronograma · ${u.unidade_acronimo}`),
+      h('strong', { class: 'text-truncate' }, `Cronograma · ${u.unidade_acronimo}`),
+      relogioTopo(ver),
+      h('span', { class: 'me-auto' }),
       sino(), ...atalhosTopo(), menuUsuario(sairAcao), sair),
     h('div', { class: 'd-flex' },
       h('aside', { class: 'offcanvas-lg offcanvas-start menu', id: 'lateral', tabindex: '-1' }, menu), conteudo));
   await rota();
+}
+
+// Versão + relógio dinâmico (Data Hora) ao lado do título: útil para monitorar em tela cheia (F11)
+function relogioTopo(ver) {
+  const rel = h('span', { class: 'topo-relogio', title: 'Data e hora do navegador', 'aria-live': 'off' });
+  const pintar = () => {
+    const d = new Date();
+    rel.textContent = `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour12: false })}`;
+  };
+  pintar();
+  const t = setInterval(() => { if (!rel.isConnected) { clearInterval(t); return; } pintar(); }, 1000);
+  return h('span', { class: 'topo-info d-flex align-items-center gap-2 small' },
+    ver ? h('span', { class: 'badge text-bg-light', title: `Versão ${ver.versao}` }, `v${ver.versao}`) : null, rel);
 }
 
 definirExpiracao(() => { if (ctx.eu) { pararSessao(); telaLogin().then(() => aviso('Sua sessão expirou. Entre novamente.', 'warning')); } });

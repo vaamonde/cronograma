@@ -316,11 +316,25 @@ async function candidatosBancoHoras(un) {
 async function gerar(unidadeId, conflitos) {
   const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId), ...await candidatosProjetos(unidadeId), ...await candidatosAvisos(unidadeId), ...await candidatosBancoHoras(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
+  // Sobre qual curso e qual pessoa é cada alerta (o acesso por área usa isso para mostrar cada alerta só a quem enxerga o curso/pessoa)
+  const turmaCurso = new Map((await q('SELECT id, curso_id FROM turmas WHERE unidade_id=?', [unidadeId])).map((x) => [x.id, x.curso_id]));
+  const compFunc = new Map((await q('SELECT id, funcionario_id FROM bh_compensacoes WHERE unidade_id=?', [unidadeId])).map((x) => [x.id, x.funcionario_id]));
+  const derivar = (c) => {
+    let curso = c.curso_id ?? null, pessoa = c.pessoa_id ?? null;
+    const bh = /^bh-(neg|pos|just):(\d+)$/.exec(c.chave), bc = /^bh-(comp|conflito):(\d+)$/.exec(c.chave);
+    if (bh) pessoa = Number(bh[2]); else if (bc) pessoa = compFunc.get(Number(bc[2])) ?? null;
+    const r = /^(aulas|alunos|turmas)\/(\d+)/.exec(c.rota || ''), f = /^funcionarios\/(\d+)/.exec(c.rota || ''), k = /^cursos\/(\d+)/.exec(c.rota || '');
+    if (curso === null && r) curso = turmaCurso.get(Number(r[2])) ?? null;
+    if (curso === null && k) curso = Number(k[1]);
+    if (pessoa === null && f) pessoa = Number(f[1]);
+    return [curso, pessoa];
+  };
   for (const c of lista) {
     const ex = atuais.get(c.chave);
-    if (!ex) await q('INSERT INTO alertas (unidade_id, chave, tipo, nivel, titulo, texto, rota, docente_id, modulo) VALUES (?,?,?,?,?,?,?,?,?)', [unidadeId, c.chave, c.tipo, c.nivel, c.titulo, c.texto.slice(0, 600), c.rota, c.docente_id, c.modulo]);
+    const [cursoId, pessoaId] = derivar(c);
+    if (!ex) await q('INSERT INTO alertas (unidade_id, chave, tipo, nivel, titulo, texto, rota, docente_id, modulo, curso_id, pessoa_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [unidadeId, c.chave, c.tipo, c.nivel, c.titulo, c.texto.slice(0, 600), c.rota, c.docente_id, c.modulo, cursoId, pessoaId]);
     else {
-      await q('UPDATE alertas SET nivel=?, titulo=?, texto=?, rota=?, docente_id=?, resolvido=0, resolvido_em=NULL WHERE id=?', [c.nivel, c.titulo, c.texto.slice(0, 600), c.rota, c.docente_id, ex.id]);
+      await q('UPDATE alertas SET nivel=?, titulo=?, texto=?, rota=?, docente_id=?, curso_id=?, pessoa_id=?, resolvido=0, resolvido_em=NULL WHERE id=?', [c.nivel, c.titulo, c.texto.slice(0, 600), c.rota, c.docente_id, cursoId, pessoaId, ex.id]);
       if (ex.resolvido) await q('DELETE FROM alerta_leitura WHERE alerta_id=? AND lido=1 AND fixado=0', [ex.id]); // voltou a acontecer: reaparece como não lido
     }
   }
