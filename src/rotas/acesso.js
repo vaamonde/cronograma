@@ -57,6 +57,7 @@ publico.post('/entrar', async (req, res) => {
   tentativas.delete(chave);
   const unidadeSessao = semUnidades ? null : unidade;
   await auth.abrirSessao(res, f.id, unidadeSessao);
+  await q('UPDATE funcionarios SET login_anterior=login_em, login_em=NOW() WHERE id=?', [f.id]);
   await auth.auditar({ u: { id: f.id, unidade_id: unidadeSessao }, ip: req.ip }, 'entrar', 'sessao', null);
   res.json({ ok: true });
 });

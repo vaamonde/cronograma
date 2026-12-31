@@ -50,6 +50,8 @@ export function menuUsuario(sair) {
     pode('alertas') ? item('bell', 'Alertas', '#/alertas') : null,
     pode('mensagens') ? item('envelope', 'Mensagens', '#/mensagens') : null,
     pode('chat') ? item('chat-dots', 'Chat', '#/chat') : null,
+    h('li', { class: 'px-3 py-1 small text-muted', title: 'Registro de acesso para auditoria e LGPD' }, icone('clock-history'), ` Último login: ${u.login_anterior ? `${String(u.login_anterior).slice(0, 10).split('-').reverse().join('/')} ${String(u.login_anterior).slice(11, 16)}` : 'primeiro acesso'}`, h('br'),
+      `Este acesso: ${u.login_em ? `${String(u.login_em).slice(0, 10).split('-').reverse().join('/')} ${String(u.login_em).slice(11, 16)}` : '-'}`),
     h('li', {}, h('hr', { class: 'dropdown-divider' })),
     h('li', {}, h('h6', { class: 'dropdown-header' }, 'Aparência')), ...temaItens,
     h('li', {}, h('button', { class: 'dropdown-item d-none d-lg-block', onclick: tentar(async () => { const o = !document.body.classList.contains('menu-oculto'); aplicarMenu(o); await salvarPreferencia({ menu_oculto: o }); }) }, icone('layout-sidebar-inset'), ' Mostrar/ocultar menu lateral')),

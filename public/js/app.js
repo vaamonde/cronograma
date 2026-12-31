@@ -249,6 +249,18 @@ function marcarAtivo() {
   abrirGrupoDe(menu, ativa);
 }
 
+// "Última alteração: quem, data e hora" no canto superior direito de cada tela (auditoria e LGPD)
+const quandoBR = (t) => (t ? `${String(t).slice(0, 10).split('-').reverse().join('/')} ${String(t).slice(11, 16)}` : '');
+async function marcarUltimaAlteracao(tela, el, minha) {
+  try {
+    const r = await api(`/ultima-alteracao/${tela}`, { passivo: true });
+    if (!r || minha !== vez || !el?.isConnected) return;
+    const selo = h('small', { class: 'ultima-alteracao text-muted text-nowrap', title: 'Última criação, alteração ou exclusão registrada nesta tela (auditoria)' }, icone('clock-history'), ` Última alteração: ${r.nome} · ${quandoBR(r.quando)}`);
+    const h1 = el.querySelector?.('h1');
+    if (h1?.parentElement?.classList.contains('d-flex')) { h1.classList.remove('me-auto'); h1.after(h('span', { class: 'ms-auto me-2' }, selo)); } else el.prepend(h('div', { class: 'text-end mb-1' }, selo));
+  } catch { /* sem a informação, a tela segue normal */ }
+}
+
 async function rota() {
   if (!ctx.eu || !conteudo) return;
   const [nome = 'painel', param, extra, extra2] = window.location.hash.replace(/^#\/?/, '').split('/');
@@ -261,7 +273,7 @@ async function rota() {
   try {
     try { ctx.eu.entidades = await api('/entidades'); } catch { /* mantém as listas já carregadas */ }
     const tela = await item[4](param, extra, extra2);
-    if (minha === vez) conteudo.replaceChildren(tela);
+    if (minha === vez) { conteudo.replaceChildren(tela); marcarUltimaAlteracao(item[0], tela, minha); }
   } catch (e) { aviso(e.message, 'danger'); }
 }
 
@@ -294,7 +306,7 @@ async function iniciar() {
     const entradas = resolver(ctx.eu.preferencias?.menu_layout, visiveis.map((m) => m[0]));
     menu.replaceChildren(...itensDoMenu(entradas, info),
       h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary mx-2 mt-3 align-self-start', onclick: () => organizarMenu(entradas, info, () => { pintarMenu(); marcarAtivo(); }) }, icone('layout-text-sidebar-reverse'), ' Organizar menu'),
-      ver ? h('div', { class: 'small text-muted px-2 pt-3 mt-auto' }, `Versão ${ver.versao}`, h('br'), `Atualizado em ${quandoAtualizou(ver)}`) : null);
+      ver ? h('div', { class: 'small text-muted px-2 pt-3 mt-auto' }, `Versão ${ver.versao}`, h('br'), `Atualizado em ${quandoAtualizou(ver)}`, h('br'), `Último login: ${ctx.eu.usuario.login_anterior ? quandoBR(ctx.eu.usuario.login_anterior) : 'primeiro acesso'}`) : null);
   };
   pintarMenu();
   conteudo = h('main', { class: 'flex-grow-1 p-3', style: 'min-width:0' });

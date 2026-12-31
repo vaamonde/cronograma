@@ -102,6 +102,9 @@ test('evento parcial: só a parte da escala que cai nos períodos bloqueados', (
   assert.strictEqual(B.previstoNoEvento(CHEIO, 'Noite'), 236);
   assert.strictEqual(B.previstoNoEvento(NOITE, 'Manhã'), 0);
   assert.strictEqual(B.previstoNoEvento(NOITE, 'Sábado'), 236);
+  assert.strictEqual(B.previstoNoEvento(CHEIO, 'Manhã', null, '14:30'), 60); // horário específico: até 14:30 pega 13:30-14:30
+  assert.strictEqual(B.previstoNoEvento(CHEIO, 'Tarde', '17:00', '18:00'), 30); // 17:00-17:30 dentro da escala
+  assert.strictEqual(B.previstoNoEvento(NOITE, 'Manhã', null, '14:00'), 0);
   assert.strictEqual(B.TIPOS.find((x) => x.nome === 'Dia Abonado').abona, 1);
   assert.strictEqual(B.TIPOS.find((x) => x.nome === 'Recesso').abona, 0);
   assert.ok(B.SEM_TRABALHO.has('Dispensa da unidade'));

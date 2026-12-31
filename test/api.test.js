@@ -2381,6 +2381,25 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       await pool.query('DELETE FROM funcionario_grupo WHERE funcionario_id=? AND grupo_id=?', [docenteId, ga]);
       await pool.query("UPDATE funcionarios SET perfil='Docente' WHERE id=?", [coordId]);
     });
+    await t.test('Etapa30: última alteração, último login, seleção em lote de feriados e horário parcial', async () => {
+      assert.ok((await admin('GET', '/api/eu')).d.usuario.login_em);
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: '2031-03-05', tipo: 'Recesso', descricao: 'Cinzas E30', periodos: 'Manhã', aplica_a: 'Todas', hora_fim: '14:00' })).s, 201);
+      assert.strictEqual((await admin('POST', '/api/feriados', { data: '2031-03-06', tipo: 'Recesso', descricao: 'Parcial inválido', periodos: 'Manhã', aplica_a: 'Todas', hora_ini: '15:00', hora_fim: '14:00' })).s, 400);
+      const ua = (await admin('GET', '/api/ultima-alteracao/feriados')).d;
+      assert.ok(ua && ua.nome && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(ua.quando));
+      assert.strictEqual((await admin('GET', '/api/ultima-alteracao/inexistente')).d, null);
+      const lote = await admin('POST', '/api/feriados/lote', { inicio: '2031-07-07', fim: '2031-07-11', tipo: 'Recesso', descricao: 'Sem querer E30', periodos: ['Manhã', 'Tarde', 'Noite'], aplica_a: 'Todas' });
+      assert.strictEqual(lote.s, 200, JSON.stringify(lote.d));
+      const ids = (await admin('GET', '/api/feriados?ano=2031')).d.filter((x) => x.descricao === 'Sem querer E30').map((x) => x.id);
+      assert.strictEqual(ids.length, 5);
+      const alt = await admin('POST', '/api/feriados/acao-lote', { acao: 'alterar', ids, campos: { tipo: 'Feriado', descricao: 'Corrigido E30' } });
+      assert.strictEqual(alt.s, 200, JSON.stringify(alt.d));
+      assert.strictEqual((await admin('GET', '/api/feriados?ano=2031')).d.filter((x) => x.descricao === 'Corrigido E30' && x.tipo === 'Feriado').length, 5);
+      assert.strictEqual((await admin('POST', '/api/feriados/acao-lote', { acao: 'alterar', ids, campos: {} })).s, 400);
+      assert.strictEqual((await cliente()('POST', '/api/feriados/acao-lote', { acao: 'excluir', ids })).s, 401);
+      assert.strictEqual((await admin('POST', '/api/feriados/acao-lote', { acao: 'excluir', ids })).d.afetados, 5);
+      assert.strictEqual((await admin('GET', '/api/feriados?ano=2031')).d.filter((x) => x.descricao === 'Corrigido E30').length, 0);
+    });
   } finally {
     srv.close();
     await pool.end();

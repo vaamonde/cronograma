@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS feriados (
   descricao VARCHAR(160) NOT NULL,
   periodos SET('Manhã','Tarde','Noite','Sábado') NOT NULL,
   aplica_a VARCHAR(10) NOT NULL DEFAULT 'Todas',
+  hora_ini TIME NULL, hora_fim TIME NULL,        -- opcional: sem aula/expediente só neste horário (ex.: Quarta de Cinzas até 14h)
   INDEX (data),
   FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE RESTRICT
 );
@@ -63,7 +64,8 @@ CREATE TABLE IF NOT EXISTS funcionarios (
   senha_hash VARCHAR(255),
   trocar_senha TINYINT(1) NOT NULL DEFAULT 1,
   todas_unidades TINYINT(1) NOT NULL DEFAULT 0,
-  coordenador_id INT NULL                      -- coordenador direto (funcionário com perfil Coordenador)
+  coordenador_id INT NULL,                     -- coordenador direto (funcionário com perfil Coordenador)
+  login_em DATETIME NULL, login_anterior DATETIME NULL   -- entrada atual e a anterior no sistema (auditoria/LGPD)
 );
 
 CREATE TABLE IF NOT EXISTS funcionario_unidade (

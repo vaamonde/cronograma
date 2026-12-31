@@ -472,6 +472,13 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.8 - Checklist de 31/12 (20:34)
+
+- **Última alteração** (nome, data e hora) no canto superior direito de cada tela com mudanças, a partir da auditoria (`GET /api/ultima-alteracao/:tela`); **último login** no menu do usuário e abaixo da versão no menu lateral (`funcionarios.login_em` e `login_anterior`).
+- **Ano Letivo**: colunas Dias, Semanas, Seg-Sex, Sábados, Úteis manhã (inclui sábado), tarde e noite; quadro do mês redesenhado (resumo do mês e conta de cada período).
+- **Feriados**: seleção de vários dias para alterar ou excluir (`POST /api/feriados/acao-lote`) e **horário parcial** opcional (`hora_ini`/`hora_fim`) usado no banco de horas.
+- **Calendário anual**: seletor de ano de 2024 a 2040.
+
 ## Versão 2.10.7 - Alerta de bloqueio de usuários e membros dos grupos
 
 - Bloquear, desbloquear, desativar ou reativar um usuário gera um alerta (30 dias) para os administradores e para o coordenador direto da pessoa (tabela `acesso_eventos`).

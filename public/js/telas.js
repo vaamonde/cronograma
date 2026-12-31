@@ -84,9 +84,9 @@ export async function anos(ano) {
   const { meses } = await api(`/anos/${atual}/resumo`);
   const reg = regs.find((r) => r.ano === atual);
   const cols = [
-    ['Mês', (m) => h('span', {}, h('button', { type: 'button', class: 'btn btn-link p-0 align-baseline', title: 'Ver como chegou nestes números', onclick: tentar(async () => quadroMes(atual, m.mes)) }, m.nome), m.atipico ? ' ' : null, m.atipico ? h('span', { class: 'badge text-bg-warning', title: `${m.semanas} semanas: o planejamento fica fora do padrão de 5 semanas` }, 'Atípico') : null)], ['Abrev.', (m) => m.abreviado], ['Início', (m) => dataBR(m.inicio)], ['Fim', (m) => dataBR(m.fim)],
-    ['Dias', (m) => m.totalDias], ['Seg-Sex', (m) => m.diasSemana], ['Semanas', (m) => m.semanas],
-    ['Úteis manhã', (m) => m.uteis['Manhã']], ['Úteis tarde', (m) => m.uteis['Tarde']], ['Úteis noite', (m) => m.uteis['Noite']], ['Sábados', (m) => m.uteis['Sábado']],
+    ['Mês', (m) => h('span', {}, h('button', { type: 'button', class: 'btn btn-link p-0 align-baseline', title: 'Ver como chegou nestes números', onclick: tentar(async () => quadroMes(atual, m.mes)) }, m.nome), m.atipico ? ' ' : null, m.atipico ? h('span', { class: 'badge text-bg-warning', title: `${m.semanas} semanas: o planejamento fica fora do padrão de 5 semanas` }, 'Atípico') : null)], ['Início', (m) => dataBR(m.inicio)], ['Fim', (m) => dataBR(m.fim)],
+    ['Dias', (m) => m.totalDias], ['Semanas', (m) => m.semanas], ['Seg-Sex', (m) => m.diasSemana], ['Sábados', (m) => m.uteis['Sábado']],
+    ['Úteis manhã', (m) => m.uteis['Manhã'] + m.uteis['Sábado']], ['Úteis tarde', (m) => m.uteis['Tarde']], ['Úteis noite', (m) => m.uteis['Noite']],
   ];
   const soma = (f) => meses.reduce((s, m) => s + f(m), 0);
   return h('section', {},
@@ -104,7 +104,7 @@ export async function anos(ano) {
     h('table', { class: 'table table-sm table-striped bg-white cartoes' },
       h('thead', {}, h('tr', {}, cols.map(([r]) => h('th', {}, r)))),
       h('tbody', {}, meses.map((m) => h('tr', { class: m.atipico ? 'table-warning' : '' }, cols.map(([r, f]) => h('td', { 'data-r': r }, f(m))))),
-        h('tr', { class: 'fw-bold' }, cols.map(([r, f], i) => h('td', { 'data-r': r }, i === 0 ? 'Total' : i < 4 ? '' : i === 6 ? '' : soma(f)))))),
+        h('tr', { class: 'fw-bold' }, cols.map(([r, f], i) => h('td', { 'data-r': r }, i === 0 ? 'Total' : i < 3 || i === 4 ? '' : soma(f)))))),
     meses.some((m) => m.atipico) ? h('p', { class: 'alert alert-warning py-2' }, icone('exclamation-triangle'), ` Meses atípicos (mais de 5 semanas de aula): ${meses.filter((m) => m.atipico).map((m) => `${m.nome} (${m.semanas} semanas)`).join(', ')}. O planejamento desses meses fica fora do padrão; confira o cronograma das turmas.`) : null,
     h('p', { class: 'small text-muted' }, 'Úteis: segunda a sexta, descontados Feriados, Emendas e Recesso da unidade (a unidade fica fechada; férias das turmas e dias sem aula de curso não entram, pois cursos livres começam antes do retorno das férias dos técnicos). Semanas: semanas de segunda a domingo que têm dias no mês.'));
 }
@@ -114,17 +114,24 @@ async function quadroMes(ano, mes) {
   const d = await api(`/anos/${ano}/mes/${mes}`);
   const P = ['Manhã', 'Tarde', 'Noite', 'Sábado'];
   const fmtH = (n) => String(n).replace('.', ',');
-  const card = (titulo, valor, nota) => h('div', { class: 'col-6 col-md-3' }, h('div', { class: 'card card-body py-2 h-100' }, h('div', { class: 'small text-muted' }, titulo), h('div', { class: 'h5 mb-0' }, String(valor)), nota ? h('div', { class: 'small text-muted' }, nota) : null));
+  const resumo = (titulo, valor, nota, cor) => h('div', { class: 'col-6 col-md-3' }, h('div', { class: `card card-body py-2 h-100 border-0 border-start border-4 border-${cor} shadow-sm` },
+    h('div', { class: 'small text-muted text-uppercase' }, titulo), h('div', { class: 'fs-3 fw-semibold lh-1 my-1' }, String(valor)), h('div', { class: 'small text-muted' }, nota)));
+  const conta = (titulo, valor, equacao, horas, cor) => h('div', { class: 'col-12 col-md-4' }, h('div', { class: `card card-body py-2 h-100 border-0 border-start border-4 border-${cor} shadow-sm` },
+    h('div', { class: 'small text-muted text-uppercase' }, titulo), h('div', { class: 'fs-3 fw-semibold lh-1 my-1' }, `${valor} dias`), h('div', { class: 'small' }, equacao), h('div', { class: 'small text-muted mt-1' }, horas)));
   const dm = (x) => `${x.slice(8)}/${x.slice(5, 7)}`;
   const nivel = { danger: 'danger', warning: 'warning', info: 'info' };
   const corpo = h('div', {},
     d.alertas.length ? h('div', { class: 'mb-3' }, d.alertas.map((a) => h('div', { class: `alert alert-${nivel[a.nivel] || 'info'} py-2 mb-2` }, icone(a.nivel === 'info' ? 'info-circle' : 'exclamation-triangle'), ` ${a.texto}`)))
       : h('div', { class: 'alert alert-success py-2' }, icone('check-circle'), ' Nenhum alerta para este mês.'),
-    h('h3', { class: 'h6' }, 'Como o cálculo foi feito'),
-    h('div', { class: 'row g-2 mb-2' }, card('Dias do mês', d.totalDias, `${d.diasSemana} de segunda a sexta · ${d.sabados} sábado(s) · ${d.domingos} domingo(s)`),
-      ...['Manhã', 'Tarde', 'Noite'].map((p) => card(`Úteis - ${p}`, d.uteis[p], `${d.diasSemana} dias - ${d.bloqueados[p]} sem aula = ${d.uteis[p]} (${fmtH(d.horas[p])} h)`))),
-    h('div', { class: 'row g-2 mb-3' }, card('Sábados com aula', d.uteis['Sábado'], `${d.sabados} sábado(s) - ${d.bloqueados['Sábado']} bloqueado(s) (${fmtH(d.horas['Sábado'])} h)`),
-      card('Semanas tocadas', d.semanas.length, d.atipico ? 'Mês atípico (padrão: 5)' : 'Dentro do padrão (5)')),
+    h('h3', { class: 'h6 mb-2' }, 'O mês em números'),
+    h('div', { class: 'row g-2 mb-3' },
+      resumo('Dias', d.totalDias, 'do mês', 'secondary'), resumo('Semanas', d.semanas.length, d.atipico ? 'mês atípico (padrão: 5)' : 'dentro do padrão (5)', d.atipico ? 'warning' : 'secondary'),
+      resumo('Seg-Sex', d.diasSemana, `${d.domingos} domingo(s) fora da conta`, 'secondary'), resumo('Sábados', d.sabados, `${d.uteis['Sábado']} com aula (${d.bloqueados['Sábado']} bloqueado(s))`, 'secondary')),
+    h('h3', { class: 'h6 mb-2' }, 'Dias úteis por período (já descontados feriados, emendas, abonos, recesso e dispensas)'),
+    h('div', { class: 'row g-2 mb-2' },
+      conta('Úteis manhã', d.uteis['Manhã'] + d.uteis['Sábado'], `${d.diasSemana} seg-sex − ${d.bloqueados['Manhã']} sem aula = ${d.uteis['Manhã']}  +  ${d.uteis['Sábado']} sábado(s) de manhã`, `${fmtH(d.horas['Manhã'])} h seg-sex + ${fmtH(d.horas['Sábado'])} h sábado`, 'warning'),
+      conta('Úteis tarde', d.uteis['Tarde'], `${d.diasSemana} seg-sex − ${d.bloqueados['Tarde']} sem aula = ${d.uteis['Tarde']}`, `${fmtH(d.horas['Tarde'])} h (sem aula de sábado à tarde)`, 'info'),
+      conta('Úteis noite', d.uteis['Noite'], `${d.diasSemana} seg-sex − ${d.bloqueados['Noite']} sem aula = ${d.uteis['Noite']}`, `${fmtH(d.horas['Noite'])} h`, 'primary')),
     h('p', { class: 'small text-muted' }, 'Úteis = dias de segunda a sexta menos os dias sem aula lançados em Feriados e Emendas para aquele período. Horas = dias úteis × 4 h (manhã e tarde), 3,5 h (noite) ou 4 h (sábado), como no padrão dos cursos.'),
     h('h3', { class: 'h6' }, 'Semana a semana (segunda a domingo)'),
     h('div', { class: 'table-responsive mb-3' }, h('table', { class: 'table table-sm' },
@@ -211,10 +218,33 @@ export async function feriados(ano) {
     h('div', { class: 'text-end' }, h('button', { class: 'btn btn-primary' }, 'Cadastrar selecionados')));
     m = modal(`Sugestão de feriados de ${atual}`, corpo, { largo: true });
   };
+  // Vários dias de uma vez: excluir ou alterar (útil quando o lançamento de Período foi feito sem querer)
+  const excluirVarios = async (sel) => {
+    if (!window.confirm(`Excluir ${sel.length} dia(s) selecionado(s)? Esta ação não pode ser desfeita.`)) return;
+    const r = await api('/feriados/acao-lote', { method: 'POST', body: { acao: 'excluir', ids: sel.map((x) => x.id) } });
+    aviso(`${r.afetados} dia(s) excluído(s).`); recarregar();
+  };
+  const alterarVarios = (sel) => {
+    const defs = e.campos.filter((c) => ['tipo', 'descricao', 'periodos', 'aplica_a', 'hora_ini', 'hora_fim'].includes(c.nome)).map((c) => ({ ...c, obrig: false, inicial: undefined }));
+    let m;
+    const form = h('form', { onsubmit: tentar(async () => {
+      const campos_ = {};
+      for (const d of defs) { const v = ler(form, [d])[d.nome]; if (v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && !v.length) && form.elements[`mudar_${d.nome}`].checked) campos_[d.nome] = v; }
+      const r = await api('/feriados/acao-lote', { method: 'POST', body: { acao: 'alterar', ids: sel.map((x) => x.id), campos: campos_ } });
+      aviso(`${r.afetados} dia(s) alterado(s).`); avisoAfetadas(r.afetadas); m.hide(); recarregar();
+    }) },
+    h('p', { class: 'small text-muted' }, `Marque os campos que devem mudar nos ${sel.length} dia(s) selecionado(s); os demais ficam como estão.`),
+    ...defs.map((d) => h('div', { class: 'border rounded p-2 mb-2' },
+      h('label', { class: 'form-check mb-1' }, h('input', { type: 'checkbox', class: 'form-check-input', name: `mudar_${d.nome}` }), h('span', { class: 'form-check-label' }, ` Alterar: ${d.rotulo}`)),
+      campos([{ ...d, col: 12 }], {}, 'm'))),
+    h('div', { class: 'text-end' }, h('button', { class: 'btn btn-primary' }, 'Aplicar aos selecionados')));
+    m = modal('Alterar vários dias', form, { largo: true });
+  };
   const seletor = h('select', { class: 'form-select w-auto', 'aria-label': 'Ano', onchange: (ev) => { window.location.hash = `#/feriados/${ev.target.value}`; } },
     [...new Set([...Array.from({ length: 17 }, (_, i) => new Date().getFullYear() - 2 + i), atual])].sort().map((a) => h('option', { value: a, selected: a === atual }, a)));
   return lista({
     titulo: `Feriados e dias sem aula - ${atual}`, arquivo: `feriados-${atual}`, colunas: cols, linhas,
+    selecao: pode('feriados', 2) ? [{ rotulo: 'Alterar selecionados', icone: 'pencil-square', fazer: alterarVarios }, ...(pode('feriados', 3) ? [{ rotulo: 'Excluir selecionados', icone: 'trash', classe: 'btn-outline-danger', fazer: tentar(excluirVarios) }] : [])] : null,
     novo: pode('feriados', 2) ? () => editar('feriados') : null, abrir: (l) => editar('feriados', l),
     extras: [seletor, fixadorAno(atual), pode('feriados', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: tentar(sugerir) }, icone('magic'), ' Sugerir feriados') : null, pode('feriados', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: lote }, icone('calendar-range'), ' Período') : null],
   });

@@ -187,6 +187,23 @@ router.post('/funcionarios/:id/foto', imagem, async (req, res) => {
   res.json({ arquivo: nome });
 });
 
+// ----- Última alteração de cada tela (quem, quando): auditoria e LGPD -----
+const TELAS_ENTIDADES = {
+  anos: ['anos'], feriados: ['feriados'], calendario: ['feriados', 'anos'], unidades: ['unidades'], funcionarios: ['funcionarios', 'ferias', 'formacoes', 'contratos'],
+  cursos: ['cursos', 'ucs', 'conteudos', 'indicadores', 'saidas', 'curso_%'], turmas: ['turmas', 'plano_aulas'], alunos: ['alunos', 'aluno_%'], aulas: ['aulas'], reservas: ['reservas'],
+  parceiros: ['parceiros'], projetos: ['projetos', 'gprojetos', 'projeto_%'], inventario: ['equipamentos', 'chamados'], estoque: ['materiais', 'locais_estoque', 'estoque_mov', 'solicitacoes'],
+  bancohoras: ['bh_%', 'bancohoras'], avisos: ['avisos'], afinidades: ['afinidades'], feedbacks: ['feedbacks'], salas: ['salas', 'sala_arquivo'], listas: ['lista:%'],
+  configuracoes: ['parametros', 'smtp'], grupos: ['grupos'], aparencia: ['aparencia'],
+};
+router.get('/ultima-alteracao/:tela', async (req, res) => {
+  const ents = TELAS_ENTIDADES[req.params.tela];
+  if (!ents) return res.json(null);
+  const r = await um(`SELECT a.quando, f.nome FROM auditoria a LEFT JOIN funcionarios f ON f.id=a.funcionario_id
+    WHERE (a.unidade_id=? OR a.unidade_id IS NULL) AND a.acao NOT IN ('entrar','sair','consulta','outro','exportar') AND (${ents.map(() => 'a.entidade LIKE ?').join(' OR ')})
+    ORDER BY a.id DESC LIMIT 1`, [req.u.unidade_id, ...ents]);
+  res.json(r ? { nome: r.nome || 'Sistema', quando: String(r.quando).slice(0, 16) } : null);
+});
+
 // ----- Grupos e permissões -----
 router.get('/grupos', async (req, res) => {
   exigir(req.u, 'acessos');

@@ -43,10 +43,10 @@ async function escalaSugerida(fid, saidaNoite) {
  *  valem só para as turmas. Eventos restritos a turma técnica/livre não entram (valem só para o calendário das turmas). */
 async function calendario(un, fid, de, ate) {
   const mapa = new Map();
-  const ev = await q(`SELECT data, tipo, descricao, periodos FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND aplica_a='Todas'
+  const ev = await q(`SELECT data, tipo, descricao, periodos, hora_ini, hora_fim FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL AND aplica_a='Todas'
     AND tipo IN ('Feriado','Dia Abonado','Recesso','Dispensa da unidade','Emenda') ORDER BY FIELD(tipo,'Feriado','Dia Abonado','Recesso','Dispensa da unidade','Emenda')`, [de, ate, un]);
   const TIPO = { Emenda: 'Emenda de feriado', Feriado: 'Feriado', 'Dia Abonado': 'Dia Abonado', Recesso: 'Recesso', 'Dispensa da unidade': 'Dispensa da unidade' };
-  for (const e of ev) if (!mapa.has(e.data)) mapa.set(e.data, { tipo: TIPO[e.tipo], descricao: e.descricao, periodos: e.periodos });
+  for (const e of ev) if (!mapa.has(e.data)) mapa.set(e.data, { tipo: TIPO[e.tipo], descricao: e.descricao, periodos: e.periodos, hora_ini: e.hora_ini, hora_fim: e.hora_fim });
   const fe = await q("SELECT inicio, fim FROM ferias WHERE funcionario_id=? AND situacao='Aprovada' AND fim>=? AND inicio<=?", [fid, de, ate]);
   for (const f of fe) for (let d = f.inicio > de ? f.inicio : de; d <= (f.fim < ate ? f.fim : ate); d = somaDias(d, 1)) mapa.set(d, { tipo: 'Férias', descricao: 'Férias aprovadas' });
   return mapa;
@@ -61,7 +61,7 @@ function virtuais(escala, cal, de, ate, existentes) {
     const ev = cal.get(d);
     if (!ev) continue;
     const dow = diaSemana(d);
-    const previsto = ev.tipo === 'Férias' ? B.previstoDaEscala(escala[dow]) : B.previstoNoEvento(escala[dow], ev.periodos);
+    const previsto = ev.tipo === 'Férias' ? B.previstoDaEscala(escala[dow]) : B.previstoNoEvento(escala[dow], ev.periodos, ev.hora_ini, ev.hora_fim);
     if (!previsto) continue;
     const abona = ['Feriado', 'Dia Abonado', 'Férias'].includes(ev.tipo);
     out.push({ data: d, tipo: ev.tipo, virtual: true, abonado: abona ? 1 : 0, previsto_min: previsto, trabalhado_min: 0, saldo_min: abona ? 0 : -previsto, motivo: ev.descricao });

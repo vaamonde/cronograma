@@ -134,6 +134,46 @@ router.get('/feriados/sugestoes', async (req, res) => {
   res.json({ ano, itens: await sugestoesDoAno(ano, req.u.unidade_id) });
 });
 
+// Vários dias de uma vez (ex.: período lançado sem querer): excluir ou alterar tipo, períodos, abrangência, descrição e horário
+router.post('/feriados/acao-lote', async (req, res) => {
+  const acao = req.body?.acao;
+  if (!['excluir', 'alterar'].includes(acao)) throw new Erro('Escolha excluir ou alterar.');
+  exigir(req.u, 'feriados', acao === 'excluir' ? 3 : 2);
+  const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(Number).filter(Boolean))];
+  if (!ids.length) throw new Erro('Marque pelo menos um dia.');
+  if (ids.length > 400) throw new Erro('Máximo de 400 dias por vez.');
+  const regs = [];
+  for (const id of ids) {
+    const r = await buscar('feriados', id, req.u);
+    protegerGlobal('feriados', r, req.u);
+    await calendarioDaGerencia(req.u, r.turma_id);
+    regs.push(r);
+  }
+  let mudaram = {};
+  if (acao === 'alterar') {
+    const b = req.body.campos || {};
+    const permitidos = entidades.feriados.campos.filter((c) => ['tipo', 'descricao', 'periodos', 'aplica_a', 'hora_ini', 'hora_fim'].includes(c.nome) && b[c.nome] !== undefined && b[c.nome] !== '');
+    if (!permitidos.length) throw new Erro('Informe pelo menos um campo para alterar.');
+    const defs = (await resolver(permitidos, req.u.unidade_id)).map((c) => ({ ...c, obrig: false }));
+    mudaram = validar(defs, b);
+    if (mudaram.hora_ini && mudaram.hora_fim && mudaram.hora_fim <= mudaram.hora_ini) throw new Erro('O horário final precisa ser depois do inicial.');
+    if (mudaram.periodos !== undefined) { // não deixa dois lançamentos com o mesmo período no mesmo dia
+      for (const r of regs) {
+        const outros = await q('SELECT periodos FROM feriados WHERE data=? AND id NOT IN (?) AND (unidade_id IS NULL OR ? IS NULL OR unidade_id=?) AND turma_id <=> ?', [r.data, ids, r.unidade_id, r.unidade_id, r.turma_id]);
+        const usados = new Set(outros.flatMap((o) => o.periodos.split(',')));
+        if (mudaram.periodos.split(',').some((x) => usados.has(x))) throw new Erro(`Já existe outro lançamento em ${String(r.data).split('-').reverse().join('/')} para esse período.`, 409);
+      }
+    }
+  }
+  await transacao(async (tq) => {
+    for (const r of regs) {
+      if (acao === 'excluir') await tq('DELETE FROM feriados WHERE id=?', [r.id]);
+      else await tq('UPDATE feriados SET ? WHERE id=?', [mudaram, r.id]);
+    }
+  });
+  await auditar(req, acao === 'excluir' ? 'excluir' : 'alterar', 'feriados', null);
+  res.json({ afetados: regs.length, ...(acao === 'alterar' ? { afetadas: await impactoFeriados(req.u.unidade_id, regs.map((r) => ({ ...r, ...mudaram, data: String(r.data).slice(0, 10) }))) } : {}) });
+});
 router.post('/feriados/sugestoes', async (req, res) => {
   exigir(req.u, 'feriados', 2);
   await calendarioDaGerencia(req.u, null);
@@ -181,6 +221,7 @@ async function preparar(nome, req, atual) {
     dados.unidade_id = req.body?.geral && req.u.todas_unidades ? null : req.u.unidade_id;
   }
   if (nome === 'feriados') {
+    if (dados.hora_ini && dados.hora_fim && dados.hora_fim <= dados.hora_ini) throw new Erro('O horário final precisa ser depois do inicial.');
     const outros = await q('SELECT periodos FROM feriados WHERE data=? AND id<>? AND (unidade_id IS NULL OR ? IS NULL OR unidade_id=?) AND turma_id <=> ?',
       [dados.data, atual?.id || 0, dados.unidade_id, dados.unidade_id, dados.turma_id]);
     const usados = new Set(outros.flatMap((o) => o.periodos.split(',')));

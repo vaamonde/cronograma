@@ -65,7 +65,14 @@ function previstoDaEscala(e) {
 const JANELAS = { Manhã: [0, 840], Tarde: [840, 1080], Noite: [1080, 1440] };
 
 /** Quanto da escala do dia cai nos períodos do evento (periodos: 'Manhã,Tarde' ...). Dia todo ou Sábado: previsto inteiro. */
-function previstoNoEvento(e, periodos) {
+function previstoNoEvento(e, periodos, ini = null, fim = null) {
+  const hi = minutos(ini), hf = minutos(fim);
+  if (hi !== null || hf !== null) { // horário específico do evento (ex.: até as 14h): só a parte da escala dentro da janela
+    if (!e) return 0;
+    const a0 = hi ?? 0, b0 = hf ?? 1440;
+    return [[minutos(e.e1), minutos(e.s1)], [minutos(e.e2), minutos(e.s2)]].filter(([a, b]) => a !== null && b !== null && b > a)
+      .reduce((t, [a, b]) => t + Math.max(0, Math.min(b, b0) - Math.max(a, a0)), 0);
+  }
   const ps = String(periodos || '').split(',').filter(Boolean);
   if (!ps.length || ps.includes('Sábado') || ['Manhã', 'Tarde', 'Noite'].every((p) => ps.includes(p))) return previstoDaEscala(e);
   if (!e) return 0;

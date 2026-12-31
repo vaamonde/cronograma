@@ -53,11 +53,14 @@ async function main() {
   await coluna('funcionarios', 'linkedin', 'VARCHAR(500)'); await coluna('funcionarios', 'instagram', 'VARCHAR(500)'); await coluna('funcionarios', 'escolaridade', 'VARCHAR(255)');
   await coluna('preferencias', 'menu_layout', 'TEXT NULL');
   await coluna('funcionarios', 'coordenador_id', 'INT NULL');
+  await coluna('funcionarios', 'login_em', 'DATETIME NULL'); await coluna('funcionarios', 'login_anterior', 'DATETIME NULL');
   await coluna('aulas', 'uc_id', 'INT NULL AFTER conteudo_id');
   await coluna('alunos', 'condicoes', 'VARCHAR(500) NULL');
   await coluna('preferencias', 'alerta_email', 'TINYINT(1) NOT NULL DEFAULT 0');
   await q("ALTER TABLE atividades_externas MODIFY computa VARCHAR(20) NOT NULL DEFAULT 'Conteúdo'");
   await coluna('feriados', 'aplica_a', "VARCHAR(10) NOT NULL DEFAULT 'Todas'");
+  await coluna('feriados', 'hora_ini', 'TIME NULL');
+  await coluna('feriados', 'hora_fim', 'TIME NULL');
   await coluna('materiais', 'preco_medio', 'DECIMAL(12,2) NULL'); await coluna('locais_estoque', 'chave_em', 'VARCHAR(120) NULL'); await coluna('locais_estoque', 'baixa_por_contagem', 'TINYINT(1) NOT NULL DEFAULT 0');
   await coluna('cursos', 'area', 'VARCHAR(60) NULL'); await coluna('alertas', 'curso_id', 'INT NULL'); await coluna('alertas', 'pessoa_id', 'INT NULL');
   await coluna('turmas', 'id_ss', 'VARCHAR(30)'); await coluna('turmas', 'qtd_alunos_inicio', 'INT');
@@ -288,7 +291,10 @@ async function main() {
     ['Equipe', 'Rodízio de áreas e histórico', 'A troca de área de coordenadores e apoios é feita pela Gerência ou administração (em Equipe, campo Áreas), conforme a decisão do RH ou do Gerente Geral. Quem sai de uma área perde o acesso a ela na hora; se voltar, recupera tudo o que aconteceu enquanto esteve fora, pois os dados ficam ligados à área. Cada troca é registrada no histórico de áreas (desde/até e quem alterou).'],
     ['Geral', 'Barra superior fixa, versão e relógio', 'A barra superior fica congelada ao rolar a tela, como o painel congelado do Excel. Ao lado de Cronograma aparecem a versão e um relógio com data e hora que atualiza a cada segundo, útil para monitorar em tela cheia (F11).'],
     ['Equipe', 'Bloqueio e desativação de usuários: alerta', 'Ao bloquear, desbloquear, desativar ou reativar um usuário, o sistema gera um alerta (por 30 dias) para os administradores e para o coordenador direto da pessoa, dizendo quem fez e quando. Usuários do grupo Administrador não podem ser excluídos e só o administrador geral os bloqueia ou desativa.'],
-    ['Configurações', 'Grupos: quem faz parte e quantos usuários', 'Em Grupos e Permissões, a lista mostra a coluna Usuários (quantidade em cada grupo). Ao abrir um grupo para editar, aparece a relação de quem faz parte dele, com perfil, login e situação; clique no nome para abrir o cadastro.']
+    ['Configurações', 'Grupos: quem faz parte e quantos usuários', 'Em Grupos e Permissões, a lista mostra a coluna Usuários (quantidade em cada grupo). Ao abrir um grupo para editar, aparece a relação de quem faz parte dele, com perfil, login e situação; clique no nome para abrir o cadastro.'],
+    ['Geral', 'Última alteração em cada tela e último login', 'No canto superior direito de cada tela aparece "Última alteração": quem criou, alterou ou excluiu por último e quando (auditoria e LGPD; o histórico completo está em Logs de Auditoria). No menu do seu nome (depois de Chat) e abaixo da versão no menu lateral aparece o seu último login.'],
+    ['Planejamento', 'Ano Letivo: colunas e quadro do mês', 'A tabela mostra Dias, Semanas, Seg-Sex, Sábados e os dias úteis de manhã (já somando os sábados de manhã), tarde e noite. Clique no nome do mês para ver como o cálculo foi feito: dias do mês, dias úteis por período descontados feriados, emendas, abonos, recessos e dispensas, e as horas.'],
+    ['Planejamento', 'Feriados: vários dias de uma vez e horário parcial', 'Em Feriados e Emendas, marque as linhas (ou o quadrado do título para todas as visíveis) e use Alterar selecionados ou Excluir selecionados, útil quando um Período foi lançado sem querer. Para evento parcial, como a Quarta-feira de Cinzas, informe o horário em "até as" (ex.: 14:00): o banco de horas e o 70/30 descontam só a parte da escala dentro desse horário.']
   );
   NOVOS_DOCS.push(
     ['Aulas', 'Lançar e remanejar aulas', 'Em Aulas e Agenda escolha a turma. Use Lançar para criar as aulas por período (conteúdos na ordem, dias da semana, docente e sala) e confira a pré-visualização. Para mover uma aula, arraste no calendário ou use "Mover para". Para cancelar, informe o motivo e, se quiser, reponha a aula: as seguintes são remanejadas. Remanejar desloca várias aulas de uma vez e Ajustar ao calendário corrige aulas que caíram em feriado lançado depois. Tudo fica no histórico da aula.'],

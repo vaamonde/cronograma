@@ -66,7 +66,7 @@ async function exigirAdministrador(tq) {
 
 async function exigirLogin(req, res, next) {
   const t = lerCookie(req);
-  const u = t && await um(`SELECT f.id, f.nome, f.perfil, f.login, f.foto, f.trocar_senha, f.todas_unidades,
+  const u = t && await um(`SELECT f.id, f.nome, f.perfil, f.login, f.foto, f.trocar_senha, f.todas_unidades, f.login_em, f.login_anterior,
       s.unidade_id, s.token_hash, s.ultimo_uso, TIMESTAMPDIFF(SECOND, s.ultimo_uso, NOW()) ocioso_s, u.nome unidade_nome, u.acronimo unidade_acronimo
     FROM sessoes s JOIN funcionarios f ON f.id=s.funcionario_id AND f.ativo=1 AND f.bloqueado=0
     LEFT JOIN unidades u ON u.id=s.unidade_id

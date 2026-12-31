@@ -45,6 +45,8 @@ module.exports = {
       c('tipo', 'Tipo', 'enum', { obrig: true, lista: true, col: 8, dinamica: 'tipo_feriado', opcoes: [] }),
       c('descricao', 'Descrição', 'texto', { obrig: true, lista: true }),
       c('periodos', 'Períodos sem aula', 'set', { obrig: true, lista: true, opcoes: PERIODOS, inicial: PERIODOS.join(',') }),
+      c('hora_ini', 'Sem aula/expediente a partir das', 'hora', { col: 3, dica: 'Opcional, para evento parcial. Ex.: Quarta-feira de Cinzas: sem expediente até as 14h = deixe este campo em branco e informe 14:00 em "até as". Serve para calcular as horas do banco de horas e do 70/30.' }),
+      c('hora_fim', 'até as', 'hora', { col: 3, dica: 'Opcional. Em branco nos dois campos: vale o período inteiro marcado acima.' }),
       c('aplica_a', 'Vale para os cursos', 'enum', { obrig: true, opcoes: ['Todas', 'Técnica', 'Livre'], inicial: 'Todas', col: 6, dica: 'Todas, só turmas técnicas ou só cursos livres (livres podem começar antes do fim das férias). Não muda o banco de horas dos docentes.' }),
       c('turma_id', 'Sem aula somente para a turma', 'enum', { fonte: 'turmas', opcoes: [], lista: true, col: 6, dica: 'Em branco: vale para todas as turmas da unidade.' }),
     ],

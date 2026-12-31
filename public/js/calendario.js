@@ -119,7 +119,7 @@ export async function calendario(anoParam, visaoParam, refParam) {
     h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' },
       h('h1', { class: 'h4 me-auto mb-0' }, `Calendário anual - ${titulo}`),
       h('div', { class: 'd-flex flex-wrap gap-2 nao-imprime' },
-        h('select', { class: 'form-select w-auto', 'aria-label': 'Ano', onchange: (e) => ir(e.target.value, visao, ref) }, Array.from({ length: 9 }, (_, i) => new Date().getFullYear() - 3 + i).map((a) => h('option', { value: a, selected: a === ano }, a))),
+        h('select', { class: 'form-select w-auto', 'aria-label': 'Ano', onchange: (e) => ir(e.target.value, visao, ref) }, Array.from({ length: 17 }, (_, i) => 2024 + i).concat(ano < 2024 || ano > 2040 ? [ano] : []).sort().map((a) => h('option', { value: a, selected: a === ano }, a))),
         fixadorAno(ano),
         h('button', { class: 'btn btn-outline-secondary', onclick: () => window.print() }, icone('printer'), ' Imprimir'))),
     h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-3 nao-imprime' },
