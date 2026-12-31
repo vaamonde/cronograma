@@ -6,7 +6,7 @@ const FUNCOES = {
   anos: 'Ano Letivo', unidades: 'Unidades', feriados: 'Feriados e Emendas', funcionarios: 'Docentes e Equipe', equipe: 'Docentes e Equipe',
   salas: 'Salas e Laboratórios', documentos: 'Documentação', aparencia: 'Aparência do Login', grupos: 'Grupos e Permissões', usuarios: 'Usuários e Grupos',
   cursos: 'Cursos e UCs', ucs: 'Cursos e UCs', conteudos: 'Cursos e UCs', indicadores: 'Cursos e UCs', turmas: 'Turmas', planos: 'Plano Coletivo',
-  avisos: 'Quadro de Avisos', gprojetos: 'Projetos', projeto_ideias: 'Projetos', projeto_etapas: 'Projetos', ocorrencias: 'Alunos', aluno_ocorrencias: 'Alunos', projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades', listas: 'Listas Personalizadas', alunos: 'Alunos', aulas: 'Aulas e Agenda',
+  avisos: 'Quadro de Avisos', 'banco-horas': 'Banco de Horas', gprojetos: 'Projetos', projeto_ideias: 'Projetos', projeto_etapas: 'Projetos', ocorrencias: 'Alunos', aluno_ocorrencias: 'Alunos', projetos: 'Projeto Integrador', feedbacks: 'Feedbacks', afinidades: 'Afinidades', listas: 'Listas Personalizadas', alunos: 'Alunos', aulas: 'Aulas e Agenda',
   mensagens: 'Mensagens', alertas: 'Alertas', equipamentos: 'Equipamentos', chamados: 'Chamados da Manutenção', materiais: 'Materiais',
   estoque: 'Estoque', frequencia: 'Frequência', formacoes: 'Formações do docente', docentes: 'Docentes e Equipe', tv: 'Programação do Dia (TV)', preferencias: 'Preferências', calendario: 'Calendário', 'locais-estoque': 'Locais de estoque', solicitacoes: 'Solicitações de materiais', logs: 'Logs', eu: 'Meu perfil',
 };

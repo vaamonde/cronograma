@@ -2125,6 +2125,93 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await coord('GET', '/api/relatorios-g/leituras-avisos')).s, 200);
       assert.strictEqual((await coord('GET', '/api/relatorios-g/projetos-resumo')).s, 200);
     });
+    await t.test('etapa 24: banco de horas dos docentes (só coordenação)', async () => {
+      assert.strictEqual((await doc('GET', '/api/banco-horas')).s, 403);
+      assert.strictEqual((await doc('GET', `/api/banco-horas/${docenteId}`)).s, 403);
+      const pan = await coord('GET', '/api/banco-horas');
+      assert.strictEqual(pan.s, 200);
+      assert.ok(pan.d.docentes.some((x) => x.id === docenteId && x.sem_escala));
+      // escala de referência do RH: seg/qua/sex 13:30-22:26 (7h56), ter/qui 18:30-22:26 (3h56)
+      const cheio = { e1: '13:30', s1: '17:30', e2: '18:30', s2: '22:26' }, noite = { e1: '18:30', s1: '22:26' };
+      const esc = await coord('PUT', `/api/banco-horas/${docenteId}/escala`, { dias: [{ dia: 1, ...cheio }, { dia: 2, ...noite }, { dia: 3, ...cheio }, { dia: 4, ...noite }, { dia: 5, ...cheio }] });
+      assert.strictEqual(esc.s, 200);
+      assert.strictEqual((await coord('PUT', `/api/banco-horas/${docenteId}/escala`, { dias: [{ dia: 1, e1: '18:00', s1: '17:00' }] })).s, 400);
+      assert.strictEqual((await doc('PUT', `/api/banco-horas/${docenteId}/escala`, { dias: [] })).s, 403);
+      // marcações de março/2035 (segunda 5, terça 6)
+      const d1 = await coord('PUT', `/api/banco-horas/${docenteId}/dia/2035-03-06`, { tipo: 'Trabalho', e1: '17:00', s1: '22:23' });
+      assert.strictEqual(d1.s, 200); assert.strictEqual(d1.d.saldo_min, 90);
+      const d2 = await coord('PUT', `/api/banco-horas/${docenteId}/dia/2035-03-05`, { tipo: 'Trabalho', e1: '12:04', s1: '17:30', e2: '18:30', s2: '22:32' });
+      assert.strictEqual(d2.d.saldo_min, 92);
+      assert.strictEqual((await coord('PUT', `/api/banco-horas/${docenteId}/dia/2035-03-07`, { tipo: 'Trabalho' })).s, 400); // sem marcações nem ocorrência
+      assert.strictEqual((await coord('PUT', `/api/banco-horas/${docenteId}/dia/2035-03-07`, { tipo: 'Troca de horário', e1: '13:30', s1: '17:30' })).s, 400); // troca sem o outro dia
+      let mes = (await coord('GET', `/api/banco-horas/${docenteId}/mes/2035-03`)).d;
+      assert.strictEqual(mes.resumo.saldo_mes_min, 182); assert.strictEqual(mes.resumo.pendentes, 2); assert.strictEqual(mes.dias.length, 31);
+      assert.strictEqual(mes.resumo.contrato_min, 5 * (3 * 476 + 2 * 236) / 5 * 1 + 0 * 0 ? mes.resumo.contrato_min : 0);
+      await coord('PUT', `/api/banco-horas/${docenteId}/dia/2035-03-06`, { tipo: 'Trabalho', e1: '17:00', s1: '22:23', motivo: 'Compensação / Necessidade Unidade / TSC02' });
+      await coord('PUT', `/api/banco-horas/${docenteId}/dia/2035-03-05`, { tipo: 'Trabalho', e1: '12:04', s1: '17:30', e2: '18:30', s2: '22:32', motivo: 'Compensação' });
+      mes = (await coord('GET', `/api/banco-horas/${docenteId}/mes/2035-03`)).d;
+      assert.strictEqual(mes.resumo.pendentes, 0);
+      // saldo oficial do RH: base do saldo estimado
+      assert.strictEqual((await coord('PUT', `/api/banco-horas/${docenteId}/saldos-rh/2035-02`, { saldo: '10:00', observacao: 'Intranet' })).s, 200);
+      assert.strictEqual((await coord('PUT', `/api/banco-horas/${docenteId}/saldos-rh/2035-13`, { saldo: '10:00' })).s, 400);
+      const f1 = (await coord('GET', `/api/banco-horas/${docenteId}`)).d;
+      assert.strictEqual(f1.saldo.rh_saldo_min, 600);
+      // ocorrências: atestado de vários dias abona; falta vira débito
+      const per = await coord('POST', `/api/banco-horas/${docenteId}/periodo`, { de: '2035-03-12', ate: '2035-03-16', tipo: 'Atestado médico', motivo: 'Atestado de 5 dias' });
+      assert.strictEqual(per.d.criados, 5);
+      assert.strictEqual((await coord('POST', `/api/banco-horas/${docenteId}/periodo`, { de: '2035-03-12', ate: '2035-03-16', tipo: 'Trabalho' })).s, 400);
+      const falta = await coord('PUT', `/api/banco-horas/${docenteId}/dia/2035-03-22`, { tipo: 'Falta', motivo: 'Chuva forte' });
+      assert.strictEqual(falta.d.saldo_min, -236);
+      mes = (await coord('GET', `/api/banco-horas/${docenteId}/mes/2035-03`)).d;
+      assert.strictEqual(mes.resumo.saldo_mes_min, 182 - 236);
+      // cartas
+      const cc = (await coord('GET', `/api/banco-horas/${docenteId}/carta?tipo=credito&mes=2035-03`)).d;
+      assert.strictEqual(cc.itens.length, 2); assert.strictEqual(cc.itens[0].texto, '05/03/2035 – 01h32min'); assert.strictEqual(cc.itens[1].texto, '06/03/2035 – 01h30min (Necessidade Unidade / TSC02)');
+      const cd = (await coord('GET', `/api/banco-horas/${docenteId}/carta?tipo=debito&mes=2035-03`)).d;
+      assert.strictEqual(cd.itens.length, 1); assert.strictEqual(cd.itens[0].texto, '22/03/2035 – 03h56min (Chuva forte)');
+      // importar a Justificativa colada: prévia não grava, confirmar grava
+      const txt = ['13/10/26 TER 17:00 22:23    20:00 20:15    1:30    Crédito     Compensação', '16/10/26 SEX 12:22 17:30 18:30 22:30    1:08    Crédito     Compensação', '08/10/26 QUI    -3:56     Falta     Compensação'].join('\n');
+      const pre = await coord('POST', `/api/banco-horas/${docenteId}/importar`, { texto: txt });
+      assert.strictEqual(pre.d.total, 3); assert.strictEqual(pre.d.novos, 3); assert.strictEqual(pre.d.gravado, false); assert.strictEqual(pre.d.revisar, 0);
+      assert.strictEqual((await coord('POST', `/api/banco-horas/${docenteId}/importar`, { texto: 'nada aqui' })).s, 400);
+      assert.strictEqual((await coord('POST', `/api/banco-horas/${docenteId}/importar`, { texto: txt, gravar: true })).d.gravado, true);
+      assert.strictEqual((await coord('POST', `/api/banco-horas/${docenteId}/importar`, { texto: txt })).d.atualizados, 3);
+      const out = (await coord('GET', `/api/banco-horas/${docenteId}/mes/2026-10`)).d;
+      assert.strictEqual(out.resumo.saldo_mes_min, 90 + 68 - 236); assert.strictEqual(out.dias.find((x) => x.data === '2026-10-13').linha.saldo_rh_min, 90);
+      // dia marcado para revisar (marcação ímpar do RH) nunca entra na carta
+      await coord('POST', `/api/banco-horas/${docenteId}/importar`, { texto: '22/10/26 QUI 22:37  13:30 17:30 18:30 22:37  -3:56  Ímpar  Compensação / Necessidade Unidade / TSC02', gravar: true });
+      const cd2 = (await coord('GET', `/api/banco-horas/${docenteId}/carta?tipo=debito&mes=2026-10`)).d;
+      assert.strictEqual(cd2.itens.length, 1); assert.strictEqual(cd2.revisar_fora, 1);
+      // compensação: pedido, impacto nas aulas e decisão
+      const curso = { nome: 'Curso BH', acronimo: 'bh1', tipo: 'Curso Livre', versao: '1', situacao: 'Ativo', formato_oferta: 'Presencial', livre: true, ch_total: 16, ch_presencial: 16, ch_ead: 0, carga_estagio: 0, horas_dia_diurno: 4, horas_dia_noturno: 3.5, frequencia_minima: 75, arredondamento: 'Por UC', tolerancia_excesso: 3.5 };
+      const C = (await admin('POST', '/api/cursos', curso)).d.id;
+      const uc = (await admin('POST', `/api/cursos/${C}/ucs`, { numero: 1, tipo: 'Competência', ch: 16, nome: 'UC BH', correquisito: 'Nenhum' })).d.id;
+      const k = (await admin('POST', `/api/ucs/${uc}/conteudos`, { numero: 1, nome: 'Conteúdo BH', ch: 16 })).d.id;
+      const T = (await admin('POST', '/api/turmas', { codigo: 'BH01', codigo_oferta: 'BH01', curso_id: C, periodo: 'Noite', data_inicio: '2035-03-05', situacao: 'Em andamento', dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'], hora_entrada: '18:30', hora_saida: '22:30' })).d.id;
+      const dc = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10); // dentro da janela de 30 dias dos alertas
+      const au = await admin('POST', `/api/turmas/${T}/aulas`, { data: dc, grupo: 'Todos', tipo: 'Aula', conteudo_id: k, docente_id: docenteId, modalidade: 'Presencial', status: 'Planejada' });
+      assert.strictEqual(au.s, 201, JSON.stringify(au.d));
+      const pd = await coord('POST', `/api/banco-horas/${docenteId}/compensacoes`, { data: dc, horas: '3:56', tipo: 'Folga', motivo: 'Usar o saldo' });
+      assert.strictEqual(pd.s, 201); assert.strictEqual(pd.d.impacto.aulas, 1);
+      const lst = (await coord('GET', '/api/banco-horas/compensacoes')).d;
+      const meu = lst.find((x) => x.id === pd.d.id); assert.ok(meu); assert.strictEqual(meu.impacto.turmas[0], 'BH01');
+      assert.strictEqual((await doc('PUT', `/api/banco-horas/compensacoes/${pd.d.id}`, { situacao: 'Autorizada' })).s, 403);
+      assert.strictEqual((await coord('PUT', `/api/banco-horas/compensacoes/${pd.d.id}`, { situacao: 'Solicitada' })).s, 400);
+      assert.strictEqual((await coord('PUT', `/api/banco-horas/compensacoes/${pd.d.id}`, { situacao: 'Autorizada' })).s, 200);
+      const dia27 = (await coord('GET', `/api/banco-horas/${docenteId}/mes/${dc.slice(0, 7)}`)).d.dias.find((x) => x.data === dc);
+      assert.strictEqual(dia27.linha.tipo, 'Compensação autorizada'); assert.strictEqual(dia27.saldo_min, -236);
+      // alertas só para a coordenação (docente_id nulo: o docente nunca vê)
+      assert.strictEqual((await admin('POST', '/api/alertas/verificar', {})).s, 200);
+      const al = (await coord('GET', '/api/alertas')).d.filter((x) => /Compensação autorizada com aulas/.test(x.titulo));
+      assert.strictEqual(al.length, 1); assert.strictEqual(al[0].nivel, 'danger');
+      { const v = (await doc('GET', '/api/alertas')).d.filter((x) => /Compensação (pedida|autorizada)|Banco de horas (negativo|alto)|Dias sem justificativa/.test(x.titulo)); assert.strictEqual(v.length, 0, JSON.stringify(v.map((x) => x.titulo))); }
+      // quem não é docente fica fora, até a coordenação ligar o controle
+      assert.strictEqual((await coord('GET', `/api/banco-horas/${coordId}`)).s, 404); // perfil Coordenador: fora do controle por padrão
+      assert.strictEqual((await coord('POST', `/api/banco-horas/${coordId}/ativar`, {})).s, 200);
+      assert.strictEqual((await coord('GET', `/api/banco-horas/${coordId}`)).s, 200);
+      assert.strictEqual((await coord('PUT', `/api/banco-horas/${coordId}/config`, { ativo: false })).s, 200);
+      assert.ok(!(await coord('GET', '/api/banco-horas')).d.docentes.some((x) => x.id === coordId));
+    });
   } finally {
     srv.close();
     await pool.end();

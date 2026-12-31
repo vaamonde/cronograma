@@ -16,6 +16,7 @@ import { listas } from './listas.js';
 import { configuracoes } from './configuracoes.js';
 import { relatorios, blocoDashboard } from './relatorios.js';
 import { avisos, blocoAvisos } from './avisos.js';
+import { bancoHoras } from './banco-horas.js';
 import { sino, atalhosTopo, alertas, mensagens, chat, limparTela } from './comunicacao.js';
 import { aplicarTema, aplicarMenu, botaoMenu, menuUsuario, temaDoUsuario, salvarPreferencia } from './preferencias.js';
 import { calendario } from './calendario.js';
@@ -229,6 +230,7 @@ const MENU = [
   ['logs', 'Logs de Auditoria', 'journal-check', 'logs', logs],
   ['alertas', 'Alertas', 'bell', 'alertas', alertas],
   ['avisos', 'Quadro de Avisos', 'megaphone', 'avisos', (x) => avisos(x)],
+  ['bancohoras', 'Banco de Horas', 'hourglass-split', 'bancohoras', (x, y, z) => bancoHoras(x, y, z)],
   ['mensagens', 'Mensagens', 'envelope', 'mensagens', mensagens],
   ['chat', 'Chat', 'chat-dots', 'chat', chat],
   ['afinidades', 'Afinidades', 'diagram-3', 'afinidades', afinidades],

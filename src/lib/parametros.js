@@ -23,6 +23,15 @@ const CATALOGO = [
   { grupo: 'Projetos', chave: 'projeto_valor_hora', rotulo: 'Valor da hora do professor em serviços externos (R$, para o relatório de custo)', tipo: 'num', padrao: 0, min: 0, max: 5000, passo: 0.01 },
   { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_faltas_seguidas', rotulo: 'Aluno com faltas seguidas: avisar a partir de (dias de aula seguidos)', tipo: 'num', padrao: 3, min: 2, max: 30, passo: 1, inteiro: true },
   { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_contrato_dias', rotulo: 'Fim de contrato PJ/PF: avisar com (dias)', tipo: 'num', padrao: 30, min: 1, max: 365, passo: 1, inteiro: true },
+  { grupo: 'Banco de horas', chave: 'bh_tolerancia_min', rotulo: 'Tolerância por marcação (min)', tipo: 'num', padrao: 5, min: 0, max: 15, passo: 1, inteiro: true, ajuda: 'Marcação até este tempo do horário da escala vale o horário da escala (CLT, art. 58 §1º).' },
+  { grupo: 'Banco de horas', chave: 'bh_tolerancia_dia_min', rotulo: 'Limite da tolerância por dia (min)', tipo: 'num', padrao: 10, min: 0, max: 30, passo: 1, inteiro: true, ajuda: 'Se a soma dos desvios do dia passar disto, vale o horário real de todas as marcações.' },
+  { grupo: 'Banco de horas', chave: 'bh_credito_justificar_min', rotulo: 'Crédito no dia que exige justificativa (min)', tipo: 'num', padrao: 30, min: 0, max: 240, passo: 1, inteiro: true },
+  { grupo: 'Banco de horas', chave: 'bh_credito_aviso_min', rotulo: 'Avisar crédito do dia a partir de (min)', tipo: 'num', padrao: 25, min: 0, max: 240, passo: 1, inteiro: true, ajuda: 'O indicado é fazer 20 a 25 minutos a mais por dia, sem precisar justificar.' },
+  { grupo: 'Banco de horas', chave: 'bh_debito_justificar_min', rotulo: 'Débito no dia que exige justificativa (min)', tipo: 'num', padrao: 15, min: 0, max: 240, passo: 1, inteiro: true },
+  { grupo: 'Banco de horas', chave: 'bh_extra_max_min', rotulo: 'Limite de hora extra por dia com banco negativo (min)', tipo: 'num', padrao: 90, min: 30, max: 240, passo: 5, inteiro: true, ajuda: 'Com saldo negativo o docente pode fazer até 1h30 a mais por dia para pagar o débito.' },
+  { grupo: 'Banco de horas', chave: 'bh_saida_noite_rh', rotulo: 'Fim da noite na escala do RH', tipo: 'enum', opcoes: ['22:26', '22:30'], padrao: '22:26', ajuda: 'O cálculo do RH considera a escala da noite até 22:26. Vale ao sugerir a escala de referência.' },
+  { grupo: 'Banco de horas', chave: 'bh_alerta_negativo_h', rotulo: 'Alertar saldo negativo a partir de (horas)', tipo: 'num', padrao: 16, min: 1, max: 200, passo: 1, inteiro: true },
+  { grupo: 'Banco de horas', chave: 'bh_alerta_positivo_h', rotulo: 'Alertar saldo positivo a partir de (horas)', tipo: 'num', padrao: 40, min: 1, max: 400, passo: 1, inteiro: true },
 ];
 const POR_CHAVE = new Map(CATALOGO.map((p) => [p.chave, p]));
 

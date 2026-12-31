@@ -1065,3 +1065,72 @@ CREATE TABLE IF NOT EXISTS aviso_leitura (
   FOREIGN KEY (aviso_id) REFERENCES avisos(id) ON DELETE CASCADE,
   FOREIGN KEY (usuario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Banco de horas dos docentes (v2.10): só a coordenação acessa. Nada é apagado sem registro no log.
+-- Escala de referência do RH por dia da semana (1=Seg ... 6=Sáb): 4 pontos (entrada/saída da manhã ou tarde e da noite)
+CREATE TABLE IF NOT EXISTS bh_escala (
+  funcionario_id INT NOT NULL, dia TINYINT NOT NULL,
+  e1 TIME NULL, s1 TIME NULL, e2 TIME NULL, s2 TIME NULL,
+  PRIMARY KEY (funcionario_id, dia),
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Quem controla banco de horas: por padrão, o perfil Docente; aqui a coordenação liga ou desliga cada pessoa
+CREATE TABLE IF NOT EXISTS bh_config (
+  funcionario_id INT NOT NULL PRIMARY KEY,
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
+  observacao VARCHAR(255) NULL,
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Um registro por dia com algo a controlar (marcações, ocorrência, troca, cobertura, compensação)
+CREATE TABLE IF NOT EXISTS bh_dias (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL, funcionario_id INT NOT NULL, data DATE NOT NULL,
+  tipo VARCHAR(40) NOT NULL DEFAULT 'Trabalho',
+  e1 TIME NULL, s1 TIME NULL, e2 TIME NULL, s2 TIME NULL,
+  marcas_txt VARCHAR(120) NULL,                 -- marcações como vieram do ponto (conferência)
+  previsto_min INT NOT NULL DEFAULT 0,
+  trabalhado_min INT NOT NULL DEFAULT 0,
+  ajuste_min INT NOT NULL DEFAULT 0,            -- minutos somados ou descontados à mão (ex.: -15 de intervalo)
+  saldo_rh_min INT NULL,                        -- saldo do dia na Justificativa de Ponto, só para conferir
+  saldo_manual_min INT NULL,                    -- se preenchido, vale no lugar do calculado
+  saldo_min INT NOT NULL DEFAULT 0,             -- saldo final do dia
+  abonado TINYINT(1) NOT NULL DEFAULT 0,
+  revisar TINYINT(1) NOT NULL DEFAULT 0,
+  motivo VARCHAR(255) NULL,
+  acordado_com VARCHAR(120) NULL,
+  turma_id INT NULL,
+  par_data DATE NULL,                           -- outro dia da troca de horário
+  origem VARCHAR(20) NOT NULL DEFAULT 'Manual', -- Manual | Justificativa | Compensação
+  criado_por INT NULL, criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY (funcionario_id, data), KEY (unidade_id, data),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE,
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Saldo oficial do RH (Intranet), sempre de meses atrás: é a base do saldo estimado de hoje
+CREATE TABLE IF NOT EXISTS bh_saldos_rh (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL, funcionario_id INT NOT NULL,
+  competencia CHAR(7) NOT NULL,                 -- AAAA-MM: mês cujo fechamento o RH informou
+  saldo_min INT NOT NULL,
+  observacao VARCHAR(255) NULL,
+  registrado_por INT NULL, registrado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY (funcionario_id, competencia),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- Pedidos de compensação: usar crédito (folga) ou pagar débito (horas a mais), com decisão da coordenação
+CREATE TABLE IF NOT EXISTS bh_compensacoes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  unidade_id INT NOT NULL, funcionario_id INT NOT NULL,
+  data DATE NOT NULL, minutos INT NOT NULL,
+  tipo VARCHAR(20) NOT NULL DEFAULT 'Folga',    -- Folga (usa crédito) | Horas a mais (paga débito)
+  situacao VARCHAR(20) NOT NULL DEFAULT 'Solicitada', -- Solicitada | Autorizada | Recusada | Realizada | Cancelada
+  motivo VARCHAR(255) NULL, decisao_obs VARCHAR(255) NULL,
+  solicitado_por INT NULL, decidido_por INT NULL, decidido_em DATETIME NULL,
+  criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY (unidade_id, situacao, data), KEY (funcionario_id, data),
+  FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE,
+  FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

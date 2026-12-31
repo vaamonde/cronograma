@@ -55,6 +55,7 @@ api.use(require('./rotas/aulas').router);
 api.use(require('./rotas/reservas').router);
 api.use(require('./rotas/projetos').router);
 api.use(require('./rotas/avisos').router);
+api.use(require('./rotas/banco-horas').router);
 api.use(require('./rotas/relatorios-gestao').router);
 api.use(require('./rotas/administracao').router);
 api.use(require('./rotas/painel-coordenador').router);

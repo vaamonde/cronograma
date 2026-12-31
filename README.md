@@ -472,6 +472,15 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.0 - Banco de Horas dos docentes
+
+- **Módulo Banco de Horas** (`bancohoras`, só Administração e Coordenação; `src/rotas/banco-horas.js`, `src/lib/banco-horas.js` e `banco-horas-db.js`, `public/js/banco-horas.js`; tabelas `bh_escala`, `bh_config`, `bh_dias`, `bh_saldos_rh`, `bh_compensacoes`). Panorama da unidade com saldo estimado de cada docente, ficha por docente (mês, saldos do RH, escala do RH, compensações, cartas e importação do ponto).
+- Cálculo conferido dia a dia contra a Justificativa de Ponto do RH (50 de 50 dias reais de ago, out e nov/2026 iguais): tolerância de 5 minutos por marcação (soma máxima de 10 min no dia), noite até 22:26, previsto pela escala do RH, feriado e férias abonados, emenda como débito, falta, atestado, ocorrência natural, troca de horário, hora extra acordada, compensação autorizada.
+- **Importar Justificativa de Ponto** colando o texto do PDF (prévia antes de gravar; dias ímpares ficam para revisão).
+- **Cartas** de crédito, débito e compensação no modelo do RH, para imprimir ou salvar em PDF.
+- **Compensações** com análise do impacto nas aulas do dia e alertas (saldo negativo ou alto, dias sem justificativa, pedido pendente, compensação autorizada com aulas). Os alertas só aparecem para a coordenação.
+- Limites em Configurações > Banco de horas (tolerância, 30/15 minutos de justificativa, 1h30 de hora extra, 22:26, alertas). Permissão nova `bancohoras`, 3 manuais novos.
+
 ## Versão 2.9.0 - Relatórios de gestão e avisos no Painel
 
 - **10 relatórios novos** (`src/rotas/relatorios-gestao.js`, `GET /api/relatorios-g/:chave`; telas em `public/js/relatorios3.js`): carga horária planejada/lançada/executada, frequência e risco de reprovação, ocupação de salas, uso de equipamentos, projetos (horas e custo Lab Maker), atividades externas, evasão e conclusão, cobertura de afinidades, leituras dos avisos e agenda semanal do docente (70/30). Impressão/PDF e CSV por tabela; permissões por módulo.

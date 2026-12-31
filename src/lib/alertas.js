@@ -280,8 +280,41 @@ async function candidatosAvisos(un) {
     titulo: `Aviso: ${x.titulo}`.slice(0, 200), texto: String(x.texto).replace(/\s+/g, ' ').slice(0, 300) }));
 }
 
+// Banco de horas (v2.10): só a coordenação vê. docente_id fica nulo para o alerta nunca chegar ao próprio docente.
+async function candidatosBancoHoras(un) {
+  const D = require('./banco-horas-db');
+  const B = require('./banco-horas');
+  const { hojeLocal } = require('./data');
+  const hoje = hojeLocal();
+  const r = await D.regras(un);
+  const out = [];
+  const fh = (m) => B.hm(m);
+  for (const f of await D.controlados(un)) {
+    const escala = await D.escalaDe(f.id);
+    const e = await D.saldoEstimado(un, f.id, hoje, escala);
+    const rota = `bancohoras/${f.id}`;
+    if (e.estimado_min <= -r.alertaNeg) out.push({ chave: `bh-neg:${f.id}`, modulo: 'bancohoras', tipo: 'banco-horas', nivel: 'warning', rota, docente_id: null, titulo: `Banco de horas negativo: ${f.nome}`, texto: `Saldo estimado de ${fh(e.estimado_min)} h. Planeje compensação ou cobertura de aulas.` });
+    else if (e.estimado_min >= r.alertaPos) out.push({ chave: `bh-pos:${f.id}`, modulo: 'bancohoras', tipo: 'banco-horas', nivel: 'info', rota, docente_id: null, titulo: `Banco de horas alto: ${f.nome}`, texto: `Saldo estimado de ${fh(e.estimado_min)} h a compensar. Planeje as folgas com a agenda de aulas.` });
+    const linhas = await q('SELECT * FROM bh_dias WHERE funcionario_id=? AND data BETWEEN ? AND ? AND abonado=0', [f.id, D.somaDias(hoje, -45), hoje]);
+    const pend = linhas.filter((x) => B.situacaoDia(x.saldo_min, x, { credito: r.credito, debito: r.debito, aviso: r.aviso }).pendente).length;
+    if (pend) out.push({ chave: `bh-just:${f.id}`, modulo: 'bancohoras', tipo: 'banco-horas', nivel: 'info', rota, docente_id: null, titulo: `Dias sem justificativa: ${f.nome}`, texto: `${pend} dia(s) com crédito acima de ${r.credito} min ou débito acima de ${r.debito} min sem motivo (a carta precisa dele).` });
+  }
+  const comp = await q(`SELECT c.id, c.funcionario_id, c.data, c.situacao, c.minutos, f.nome FROM bh_compensacoes c JOIN funcionarios f ON f.id=c.funcionario_id
+    WHERE c.unidade_id=? AND c.situacao IN ('Solicitada','Autorizada') AND c.data>=? AND c.data<=DATE_ADD(?, INTERVAL 30 DAY)`, [un, hoje, hoje]);
+  const { impacto } = require('../rotas/banco-horas');
+  for (const c of comp) {
+    const data = String(c.data).slice(0, 10), br = data.split('-').reverse().join('/');
+    const imp = await impacto(un, c.funcionario_id, data);
+    if (c.situacao === 'Solicitada') out.push({ chave: `bh-comp:${c.id}`, modulo: 'bancohoras', tipo: 'banco-horas', nivel: imp.aulas ? 'warning' : 'info', rota: 'bancohoras/compensacoes', docente_id: null,
+      titulo: `Compensação pedida: ${c.nome} em ${br}`, texto: `${fh(c.minutos)} h.${imp.aulas ? ` Atenção: ${imp.aulas} aula(s) nesse dia (${imp.turmas.join(', ')}) precisam de remanejamento.` : ' Sem aulas nesse dia.'}` });
+    else if (imp.aulas) out.push({ chave: `bh-conflito:${c.id}`, modulo: 'bancohoras', tipo: 'banco-horas', nivel: 'danger', rota: 'bancohoras/compensacoes', docente_id: null,
+      titulo: `Compensação autorizada com aulas: ${c.nome} em ${br}`, texto: `${imp.aulas} aula(s) (${imp.turmas.join(', ')}) ainda estão com o docente nesse dia. Remaneje ou troque o docente.` });
+  }
+  return out;
+}
+
 async function gerar(unidadeId, conflitos) {
-  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId), ...await candidatosProjetos(unidadeId), ...await candidatosAvisos(unidadeId)];
+  const lista = [...await candidatosAulas(unidadeId, conflitos), ...await candidatosAlmox(unidadeId), ...await candidatosDocencia(unidadeId), ...await candidatosContratos(unidadeId), ...await candidatosReservas(unidadeId), ...await candidatosAlunos(unidadeId), ...await candidatosProjetos(unidadeId), ...await candidatosAvisos(unidadeId), ...await candidatosBancoHoras(unidadeId)];
   const atuais = new Map((await q('SELECT id, chave, resolvido FROM alertas WHERE unidade_id=?', [unidadeId])).map((x) => [x.chave, x]));
   for (const c of lista) {
     const ex = atuais.get(c.chave);
