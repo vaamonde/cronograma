@@ -1,4 +1,4 @@
-## Checklsit de validação do ambiente - atualizado: 29/12/2026 - 17:00
+## Checklsit de validação do ambiente - atualizado: 30/12/2026 - 21:00
 
 **SEGURANÇA:** Segurança geral da aplicação:<br>
 - Sempre sugerir e aplicar as seguranças básicas necessárias para o projeto.
@@ -8,6 +8,8 @@
 - OK
 ---
 
+### LOGIN E DASHBOARD
+
 0) Tela de Login.
 - OK
 ---
@@ -16,98 +18,125 @@
 - OK
 ---
 
+### PLANEJAMENTO 
+
 2) Ano Letivo;
 - OK
 ---
 
-3) Calendário anual;
+3) Feriados e Emendas;
 - OK
 ---
 
-4) Unidades;
+4) Calendário anual;
+- OK
+---
+
+5) Unidades;
 - OK.
 ---
 
-5) Feriados e Emendas;
-- OK
----
+### PESSOAS
 
 6) Docentes e Equipe;
 - OK
 ---
 
-7) Cursos e UCs;
+7) Alunos;
 - OK
 ---
 
-8) Turmas e Plano Coletivo;
+8) Afinidades;
 - OK
 ---
 
-9) Alunos;
+9) Parceiros
 - OK
 ---
 
-10) Aulas e Agenda;
+### ENSINO
+
+10) Cursos e UCs;
+- BUG: Analisar bug no curso FCP-FO-4H(V1) na coluna UCs só aparece 1 já no curso FCP-FO-3.5H(V1) aparece 1 de 1;
 - OK
 ---
 
-11) Inventário;
+11) Turmas e Plano Coletivo;
 - OK
 ---
 
-12) Estoque de Materiais
+12) Aulas e Agenda;
+- BUG: Quando clica numa aula agendada, como por exemplo 27/01/2027 aula: FCP-FO-3.5H-1-1, na tela no canto superior aparece: NULL (em baixo está escrito: Ligada ao Plano Coletivo desta turma.)
 - OK
 ---
 
-13) Relatórios;
+13) Salas e Laboratórios;
 - OK
 ---
 
-14) Logs e Auditoria
+14) Reservas de Espaços
 - OK
 ---
 
-15) Alertas;
+### RECURSOS
+
+15) Inventário;
 - OK
 ---
 
-16) Mensagens;
+16) Estoque de Materiais
 - OK
 ---
 
-17) Chat;
+### ACOMPANHAMENTO
+
+17) Relatórios;
 - OK
 ---
 
-18) Afinidades;
+18) Alertas;
 - OK
 ---
 
-19) Modelos de Feedbacks;
+19) Logs e Auditoria
+- OK
+---
+20) Modelos de Feedbacks;
 - OK
 ---
 
-20) Salas e Laboratórios;
+### COMUNICAÇÃO
+
+21) Mensagens;
 - OK
 ---
 
-21) Listas Personalizadas;
+22) Chat;
 - OK
 ---
 
-22) Grupos e Permissões;
+### SISTEMA
+
+23) Listas Personalizadas;
+- OK
+---
+
+24) Configurações;
+- OK
+---
+
+25) Grupos e Permissões;
 - OK.
 ---
 
-23) Aparência do Login;
+26) Aparência do Login;
 - OK.
 ---
 
-24) Documentação;
+27) Documentação;
 - OK
 ---
 
-25) Meu Perfil;
+28) Meu Perfil;
 - OK.
 ---
