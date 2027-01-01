@@ -57,7 +57,7 @@ router.get('/relatorios/mensal', async (req, res) => {
   const temSabado = String(turma.dias_semana).split(',').includes('Sábado') || d.aulas.some((a) => a.data >= primeiro && a.data <= ultimo && L.dow(a.data) === 6);
   const colunas = temSabado ? 6 : 5;
   const bloq = L.indiceBloqueios(await bloqueiosDe(req.u.unidade_id, segunda0, L.somar(ultimo, 7), turma.id));
-  const diasTurma = new Set(String(turma.dias_semana).split(',').map((n) => L.NOMES.indexOf(n)));
+  const diasTurma = new Set(String([turma.dias_semana, turma.dia_ead].filter(Boolean).join(',')).split(',').map((n) => L.NOMES.indexOf(n)));
   const conts = new Map(d.ctx.ucs.map((u) => [u.id, d.ctx.conteudos.filter((k) => k.uc_id === u.id)]));
   const previstasUc = new Map(d.ctx.ucs.map((u) => [u.id, diasUc(u, conts.get(u.id), curso, Number(turma.horas_dia))]));
   // número da aula dentro da UC (visão do aluno): a n-ésima aula da UC, por grupo

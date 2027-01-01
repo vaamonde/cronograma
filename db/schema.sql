@@ -268,6 +268,7 @@ CREATE TABLE IF NOT EXISTS turmas (
   hora_entrada TIME, hora_intervalo TIME, hora_saida TIME,
   data_inicio DATE,
   dias_semana VARCHAR(40) NOT NULL DEFAULT 'Segunda,Terça,Quarta,Quinta,Sexta',
+  dia_ead VARCHAR(10) NULL,                 -- dia da semana das aulas EAD (ex.: Sexta); as presenciais usam dias_semana
   situacao VARCHAR(60) NOT NULL DEFAULT 'Planejada',
   observacoes TEXT,
   UNIQUE (unidade_id, codigo),

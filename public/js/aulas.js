@@ -330,6 +330,41 @@ async function telaTurma(id) {
     m = modal('Lançar aulas por período', form, { largo: true });
   }
 
+  // ----- lançar EAD (dia fixo da semana, ex.: sexta) -----
+  function formEad() {
+    const t = turma();
+    const uc = d.resumo.por_uc.filter((u) => u.ch_ead > 0);
+    const prev = h('div', { class: 'mb-2' });
+    const dia = h('select', { class: 'form-select', id: 'e-dia' }, SEMANA.map((x) => h('option', { value: x, selected: x === (t.dia_ead || 'Sexta') }, x)));
+    const inicio = h('input', { type: 'date', class: 'form-control', id: 'e-ini', value: t.data_inicio || '' });
+    const docente = h('select', { class: 'form-select', id: 'e-doc' }, h('option', { value: '' }, 'Sem docente definido'), d.docentes.map((x) => h('option', { value: x.id }, x.nome)));
+    const horas = h('input', { type: 'number', class: 'form-control', id: 'e-h', min: 0.5, max: 12, step: 0.5, placeholder: `${t.horas_dia} (da turma)` });
+    const corpo = () => ({ dia_semana: dia.value, data_inicio: inicio.value, docente_id: docente.value, horas: horas.value ? Number(horas.value) : undefined });
+    const mostrar = (r) => {
+      const av = Object.entries(r.avisos || {}).map(([k, n]) => `${n} aviso(s) de ${k}`);
+      prev.replaceChildren(h('div', { class: `alert alert-${av.length ? 'warning' : 'info'} py-2 small mb-0` },
+        r.criadas ? `${r.simulado ? 'Serão criadas' : 'Criadas'} ${r.criadas} aula(s) EAD (${r.horas} h), de ${dataBR(r.primeira)} a ${dataBR(r.ultima)}, sempre na ${r.dia_semana.toLowerCase()}.` : 'Nada a lançar: as horas EAD de todas as UCs já estão completas.',
+        av.length ? ` ${av.join('; ')}.` : '', r.por_uc?.length ? h('ul', { class: 'mb-0 mt-1' }, r.por_uc.map((u) => h('li', {}, `${u.uc} ${u.nome}: ${u.aulas} aula(s), ${u.horas} h (${dataBR(u.primeira)} a ${dataBR(u.ultima)})`))) : null));
+    };
+    let m;
+    const form = h('form', { onsubmit: tentar(async () => {
+      const r = await api(`/turmas/${id}/aulas/lancar-ead`, { method: 'POST', body: corpo() });
+      aviso(`${r.criadas} aula(s) EAD lançada(s).`); m.hide(); await atualizar();
+    }) },
+    h('p', { class: 'small text-muted' }, 'Cria as aulas EAD de cada UC que tem horas a distância ("Dessas, EAD"), sempre no dia da semana escolhido, a partir do começo da UC. Feriado, emenda, Reunião Pedagógica e outros dias sem aula são pulados: a aula vai para o próximo dia do EAD. Pode repetir: só cria o que falta.'),
+    uc.length ? h('ul', { class: 'small' }, uc.map((u) => h('li', {}, `${u.chave} ${u.nome}: ${u.horas_ead} h lançadas de ${u.ch_ead} h de EAD`))) : h('div', { class: 'alert alert-warning py-2 small' }, 'Nenhuma UC deste curso tem horas EAD. Informe "Dessas, EAD (h)" nas UCs do curso.'),
+    h('div', { class: 'row g-3' },
+      h('div', { class: 'col-6 col-md-3' }, h('label', { class: 'form-label mb-1', for: 'e-dia' }, 'Dia da semana *'), dia),
+      h('div', { class: 'col-6 col-md-3' }, h('label', { class: 'form-label mb-1', for: 'e-ini' }, 'A partir de *'), inicio),
+      h('div', { class: 'col-6 col-md-3' }, h('label', { class: 'form-label mb-1', for: 'e-h' }, 'Horas por aula'), horas),
+      h('div', { class: 'col-12 col-md-3' }, h('label', { class: 'form-label mb-1', for: 'e-doc' }, 'Docente'), docente)),
+    h('div', { class: 'mt-3' }, prev),
+    h('div', { class: 'd-flex gap-2 justify-content-end' },
+      h('button', { type: 'button', class: 'btn btn-outline-secondary', onclick: tentar(async () => mostrar(await api(`/turmas/${id}/aulas/lancar-ead?simular=1`, { method: 'POST', body: corpo() }))) }, icone('eye'), ' Pré-visualizar'),
+      h('button', { class: 'btn btn-primary' }, 'Lançar EAD')));
+    m = modal('Lançar aulas EAD', form, { largo: true });
+  }
+
   // ----- remanejar -----
   // ----- fechar período: marca como executadas as aulas planejadas até a data -----
   function formFechar() {
@@ -396,10 +431,11 @@ async function telaTurma(id) {
     topo.replaceChildren(
       h('div', { class: 'd-flex flex-wrap justify-content-between align-items-start gap-2 mb-2' },
         h('div', {}, h('a', { href: '#/aulas', class: 'small' }, icone('arrow-left'), ' Turmas'), h('h1', { class: 'h4 mb-0' }, `Aulas - ${t.codigo}`),
-          h('div', { class: 'text-muted small' }, `${t.curso_acronimo} - ${t.curso_nome} · ${t.periodo} · ${String(t.dias_semana).replaceAll(',', ', ')} · ${t.horas_dia} h/dia · ${r.dias_efetivos} dia(s) efetivo(s)`)),
+          h('div', { class: 'text-muted small' }, `${t.curso_acronimo} - ${t.curso_nome} · ${t.periodo} · ${String(t.dias_semana).replaceAll(',', ', ')}${t.dia_ead ? ` (EAD: ${t.dia_ead})` : ''} · ${t.horas_dia} h/dia · ${r.dias_efetivos} dia(s) efetivo(s)`)),
         h('div', { class: 'd-flex flex-wrap gap-2 nao-imprime' },
           coordena ? [
             h('button', { class: 'btn btn-primary', onclick: formLancar }, icone('calendar-plus'), ' Lançar'),
+            d.resumo.por_uc.some((u) => u.ch_ead > 0) ? h('button', { class: 'btn btn-outline-primary', onclick: formEad, title: 'Lançar as aulas EAD (dia fixo da semana)' }, icone('laptop'), ' Lançar EAD') : null,
             h('button', { class: 'btn btn-outline-primary', onclick: formRemanejar }, icone('arrow-left-right'), ' Remanejar'),
             h('button', { class: 'btn btn-outline-success', onclick: formFechar }, icone('check2-all'), ' Fechar período'),
             h('button', { class: 'btn btn-outline-primary', onclick: ajustar }, icone('calendar-check'), ' Ajustar ao calendário'),

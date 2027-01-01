@@ -472,6 +472,15 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.9 - Cursos técnicos com EAD (Informática 2027)
+
+- **Dia das aulas EAD** na turma (ex.: sexta); "Dias de aula presenciais" ficam só com os dias presenciais.
+- UC com **EAD (h)**: o Plano Coletivo, os dias previstos e a conferência de carga passam a usar só as horas presenciais (o EAD é retirado dos conteúdos proporcionalmente).
+- **Lançar EAD** em Aulas e Agenda (`POST /api/turmas/:id/aulas/lancar-ead`): cria as aulas EAD de cada UC no dia do EAD, a partir do início da UC, pulando feriados, emendas e Reunião Pedagógica; repetir só cria o que falta. O assistente de turma nova também lança o EAD.
+- **Ajustar ao calendário / remanejar**: presenciais e EAD são remanejadas separadamente (EAD só pelas sextas).
+- **70/30**: Reunião Pedagógica lançada como aula não conta como aula; EAD conta como aula por padrão (parâmetro `ead_conta_aula`).
+- Resumo da turma avisa quando as horas EAD lançadas não batem com as da UC.
+
 ## Versão 2.10.8 - Checklist de 31/12 (20:34)
 
 - **Última alteração** (nome, data e hora) no canto superior direito de cada tela com mudanças, a partir da auditoria (`GET /api/ultima-alteracao/:tela`); **último login** no menu do usuário e abaixo da versão no menu lateral (`funcionarios.login_em` e `login_anterior`).

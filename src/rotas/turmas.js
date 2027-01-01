@@ -10,7 +10,8 @@ const { horasGravar, distribuirUc } = require('../lib/distribuicao');
 const { previsaoTermino } = require('../lib/calendario');
 const E = require('../entidades');
 const { resolver } = require('../lib/listas');
-const { lancarAulas } = require('./aulas');
+const { lancarAulas, lancarEad } = require('./aulas');
+const { aplicarEad } = require('../lib/ead');
 const { horariosDaUnidade } = require('./horarios');
 const CSV = require('../lib/csv');
 
@@ -48,11 +49,13 @@ async function diasPrevistos(turmas) {
   const conts = await q('SELECT id, uc_id, numero, ch FROM conteudos WHERE uc_id IN (SELECT id FROM ucs WHERE curso_id IN (?))', [cursos]);
   return new Map(turmas.map((t) => {
     const h = Number(t.horas_dia);
-    const meus = ucs.filter((u) => u.curso_id === t.curso_id);
+    const meus = ucs.filter((u) => u.curso_id === t.curso_id).map((u) => ({ ...u }));
+    const mc = conts.filter((k) => meus.some((u) => u.id === k.uc_id)).map((k) => ({ ...k }));
+    aplicarEad(meus, mc);
     let total = 0;
     for (const u of meus) {
-      const ks = conts.filter((k) => k.uc_id === u.id);
-      total += ks.length ? distribuirUc(ks.sort((x, y) => x.numero - y.numero), h, modos.get(t.curso_id)).dias : diasPara(Math.max(0, Number(u.ch) - Number(u.ch_ead || 0)), h);
+      const ks = mc.filter((k) => k.uc_id === u.id);
+      total += ks.length ? distribuirUc(ks.sort((x, y) => x.numero - y.numero), h, modos.get(t.curso_id)).dias : diasPara(Math.max(0, Number(u.ch)), h);
     }
     if (!total && t.ch_presencial) total = diasPara(Number(t.ch_presencial), h);
     return [t.id, total];
@@ -327,6 +330,7 @@ async function montarDentro(req, turma, o, tx) {
       sala_id: o.sala_id, docente_id: o.docente_id }, { tx, max: 400 });
     aulas.inicio_pedido = inicio;
     aulas.inicio_ajustado = Boolean(aulas.primeira && aulas.primeira !== inicio);
+    aulas.ead = await lancarEad(req, turma, { data_inicio: inicio, docente_id: o.docente_id }, { tx, auto: true });
   }
   const semConteudo = (await tx(`SELECT u.numero, u.nome FROM ucs u WHERE u.curso_id=? AND u.tipo='Competência' AND NOT EXISTS (SELECT 1 FROM conteudos k WHERE k.uc_id=u.id) ORDER BY u.numero`, [turma.curso_id]));
   return { plano, aulas, ucs_sem_conteudo: semConteudo.map((x) => `${x.numero} - ${x.nome}`), conferencias: await conferirTurma(tx, turma, fk(o.sala_id)) };
@@ -443,6 +447,7 @@ router.post('/turmas/:id/copiar', async (req, res) => {
       aulas = await lancarAulas(req, turma, { data_inicio: o.data_inicio, conteudo_ids: ids, dias_semana: String(turma.dias_semana).split(','), sala_id: sala }, { tx, max: 400 });
       aulas.inicio_pedido = o.data_inicio;
       aulas.inicio_ajustado = Boolean(aulas.primeira && aulas.primeira !== o.data_inicio);
+      aulas.ead = await lancarEad(req, turma, { data_inicio: o.data_inicio }, { tx, auto: true });
     }
     return { id: turma.id, codigo: turma.codigo, origem: origem.codigo, plano, copia, aulas, sala_id: sala, conferencias: await conferirTurma(tx, turma, sala) };
   });

@@ -1,6 +1,6 @@
-# Sistema de Cronogramas - versão 2.10.8 (31/12/2026)
+# Sistema de Cronogramas - versão 2.10.9 (01/01/2027)
 
-Histórico consolidado das versões 1.0 a 2.10.8. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
+Histórico consolidado das versões 1.0 a 2.10.9. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
 
 ## Ambiente validado em produção (SENAC Lapa Tito)
 Ubuntu Server 26.04.1 LTS, Node.js 26.15.1, MySQL 8.4.13, serviço systemd na porta 20000, Chrome e Firefox funcionando. Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz backup do banco antes). Alternativa em Docker: `docker compose up -d --build` (ainda não executada de fato). `npm audit`: 0 vulnerabilidades.
@@ -67,6 +67,8 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 
 - **2.10.8** (checklist 31/12 20:34): **última alteração** (quem, data e hora) no canto superior direito de cada tela, vinda da auditoria; **último login** no menu do usuário e abaixo da versão no menu lateral; Ano Letivo com colunas reordenadas (Úteis manhã inclui sábado) e quadro do mês redesenhado; Feriados com **seleção em lote** (alterar/excluir) e **horário parcial** (até as 14h etc., usado no banco de horas e 70/30); Calendário anual com anos 2024 a 2040. 57 testes automáticos passando.
 
+- **2.10.9** (Etapa 31, cursos técnicos 2027 com EAD): turma ganha **Dia das aulas EAD** (ex.: sexta) e "Dias de aula presenciais" ficam só com os dias presenciais; UC com "Dessas, EAD (h)" faz o Plano Coletivo, os dias previstos e a conferência de carga usarem só as horas presenciais; botão **Lançar EAD** em Aulas (`POST /api/turmas/:id/aulas/lancar-ead`, pré-visualização, idempotente) cria as aulas EAD de cada UC no dia do EAD, pulando feriados, emendas e Reunião Pedagógica; assistente de turma nova também lança o EAD; Ajustar ao calendário remaneja presencial e EAD separadamente. **70/30**: Reunião Pedagógica nunca conta como aula; EAD conta como aula por padrão (parâmetro `ead_conta_aula`). Banco de Horas não é afetado (Reunião é só da turma). Informática 2027 com EAD (1200 h = 960 presenciais + 240 EAD); Redes e Segurança Cibernética sem EAD. 58 testes automáticos passando.
+
 ## Segurança do ambiente: local e VPS (01/01/2027)
 - Guia: https://claude.ai/artifact/Ca1hVdRJo6v6DAWLmvrA6G. Arquivos no pacote `cronograma-seguranca.zip`, a colocar no repositório em `deploy/seguranca` (Nginx com HTTPS, MySQL, Fail2Ban, SSH, atualizações automáticas, `criar-certificado.sh`, `verificar.sh`).
 - Mesmos arquivos nos dois servidores; mudam certificado (CA própria no local, Let's Encrypt no VPS), firewall e endereço. Substituem as configurações de SSH, MySQL e HTTPS (etapas 3, 4 e 7) do guia de migração.
@@ -82,7 +84,8 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 ## Decisões
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).
 - CNPJ aceita formato alfanumérico. Usuários podem ser bloqueados ou desativados; bloquear/desbloquear/desativar/reativar alerta o coordenador direto e os administradores. O `admin` e os membros do grupo Administrador não podem ser excluídos (segurança).
-- Cópia de turma lança aulas presenciais para a turma inteira (sem grupos A/B nem EAD); ajustes finos na agenda.
+- Cópia de turma lança aulas presenciais para a turma inteira (sem grupos A/B); se a turma tem dia de EAD, as aulas EAD também são lançadas.
+- EAD dos cursos técnicos fica em dia fixo da semana (sexta); Reunião Pedagógica pula a aula EAD para a sexta seguinte.
 - Foco atual: cadastrar e validar cursos reais e ganhar tempo nos lançamentos, reduzindo falhas humanas.
 - Em Grupos, ao editar mostra quem faz parte e a lista mostra a quantidade de usuários por grupo.
 

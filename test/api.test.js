@@ -2400,6 +2400,42 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await admin('POST', '/api/feriados/acao-lote', { acao: 'excluir', ids })).d.afetados, 5);
       assert.strictEqual((await admin('GET', '/api/feriados?ano=2031')).d.filter((x) => x.descricao === 'Corrigido E30').length, 0);
     });
+    await t.test('Etapa31: EAD na sexta (horas presenciais separadas, Reunião Pedagógica e remanejamento)', async () => {
+      const tei = (await admin('GET', '/api/cursos')).d.find((c) => c.acronimo === 'TEI');
+      const un = (await um('SELECT unidade_id u FROM cursos WHERE id=?', [tei.id])).u;
+      const cid = (await pool.query("INSERT INTO cursos (unidade_id, nome, acronimo, versao, tipo, situacao, ch_total, ch_presencial, ch_ead) SELECT unidade_id, 'Curso com EAD E31', 'EAD31', 1, tipo, situacao, 100, 80, 20 FROM cursos WHERE id=?", [tei.id]))[0].insertId;
+      const uid = (await pool.query("INSERT INTO ucs (curso_id, numero, nome, tipo, ch, ch_ead) VALUES (?, 1, 'UC EAD', 'Competência', 100, 20)", [cid]))[0].insertId;
+      await pool.query("INSERT INTO conteudos (uc_id, numero, nome, ch) VALUES (?, 1, 'Conteúdo A', 60), (?, 2, 'Conteúdo B', 40)", [uid, uid]);
+      const tid = (await pool.query("INSERT INTO turmas (unidade_id, codigo, curso_id, periodo, data_inicio, dias_semana, dia_ead, horas_dia, situacao) VALUES (?, 'EAD31-01', ?, 'Manhã', '2031-02-03', 'Segunda,Terça,Quarta,Quinta', 'Sexta', 4, 'Planejada')", [un, cid]))[0].insertId;
+      // presencial: 80 h / 4 h = 20 dias (sem a parte EAD); antes do ajuste seriam 25
+      assert.strictEqual(Number((await admin('GET', `/api/turmas/${tid}`)).d.dias_previstos), 20);
+      // Reunião Pedagógica na 1ª sexta: o EAD pula para a sexta seguinte
+      await pool.query("INSERT INTO feriados (unidade_id, data, tipo, descricao, periodos, turma_id, aplica_a) VALUES (?, '2031-02-07', 'Reunião', 'Reunião Pedagógica E31', 'Manhã', NULL, 'Todas')", [un]);
+      const sim = await admin('POST', `/api/turmas/${tid}/aulas/lancar-ead?simular=1`, {});
+      assert.strictEqual(sim.s, 200, JSON.stringify(sim.d));
+      assert.strictEqual(sim.d.criadas, 5); assert.strictEqual(sim.d.horas, 20); assert.strictEqual(sim.d.primeira, '2031-02-14');
+      const real = await admin('POST', `/api/turmas/${tid}/aulas/lancar-ead`, {});
+      assert.strictEqual(real.d.criadas, 5);
+      assert.strictEqual((await admin('POST', `/api/turmas/${tid}/aulas/lancar-ead`, {})).d.criadas, 0); // repetir não duplica
+      const ead = () => pool.query("SELECT data, modalidade, horas FROM aulas WHERE turma_id=? AND modalidade='EAD' ORDER BY data", [tid]).then((r) => r[0]);
+      assert.deepStrictEqual((await ead()).map((a) => String(a.data).slice(0, 10)), ['2031-02-14', '2031-02-21', '2031-02-28', '2031-03-07', '2031-03-14']);
+      // outra reunião numa das sextas com EAD: "Ajustar ao calendário" remaneja só o EAD, sempre para sextas
+      await pool.query("INSERT INTO feriados (unidade_id, data, tipo, descricao, periodos, turma_id, aplica_a) VALUES (?, '2031-02-21', 'Reunião', 'Reunião E31 b', 'Manhã', NULL, 'Todas')", [un]);
+      const aj = await admin('POST', `/api/turmas/${tid}/aulas/ajustar-calendario`, {});
+      assert.strictEqual(aj.s, 200, JSON.stringify(aj.d));
+      const depois = (await ead()).map((a) => String(a.data).slice(0, 10));
+      assert.ok(!depois.includes('2031-02-21') && depois.length === 5 && depois.every((x) => new Date(`${x}T12:00:00Z`).getUTCDay() === 5), depois.join());
+      // resumo da turma mostra o EAD lançado na UC
+      const ag = (await admin('GET', `/api/turmas/${tid}/aulas`)).d;
+      const uc = ag.resumo.por_uc.find((x) => x.id === uid);
+      assert.strictEqual(uc.horas_ead, 20); assert.strictEqual(uc.ch_ead, 20);
+      // 70/30: o parâmetro existe e aceita desligar o EAD
+      assert.strictEqual((await admin('PUT', '/api/parametros', { ead_conta_aula: 0 })).s, 200);
+      assert.strictEqual((await admin('GET', '/api/docentes/carga')).s, 200);
+      assert.strictEqual((await admin('PUT', '/api/parametros', { ead_conta_aula: 1 })).s, 200);
+      await pool.query("DELETE FROM feriados WHERE descricao LIKE '%E31%'");
+      await pool.query('DELETE FROM turmas WHERE id=?', [tid]); await pool.query('DELETE FROM cursos WHERE id=?', [cid]);
+    });
   } finally {
     srv.close();
     await pool.end();
