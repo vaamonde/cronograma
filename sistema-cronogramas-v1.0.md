@@ -1,6 +1,6 @@
-# Sistema de Cronogramas - versão 2.10.11 (01/01/2027)
+# Sistema de Cronogramas - versão 2.10.12 (01/01/2027)
 
-Histórico consolidado das versões 1.0 a 2.10.11. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
+Histórico consolidado das versões 1.0 a 2.10.12. Repositório: https://github.com/vaamonde/cronograma (clone em /opt/cronograma).
 
 ## Ambiente validado em produção (SENAC Lapa Tito)
 Ubuntu Server 26.04.1 LTS, Node.js 26.15.1, MySQL 8.4.13, serviço systemd na porta 20000, Chrome e Firefox funcionando. Atualização: `sudo git -C /opt/cronograma pull && sudo /opt/cronograma/deploy/instalar.sh` (faz backup do banco antes). Alternativa em Docker: `docker compose up -d --build` (ainda não executada de fato). `npm audit`: 0 vulnerabilidades.
@@ -73,6 +73,8 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 
 - **2.10.11** (checklist UX 01/01/2027): **grade padrão de formulários** em todo o sistema (rótulo, campo e dica alinhados por fila, seções, rodapé fixo); Dados do Curso, UC, Saída, Conteúdo, Indicador e Projeto reorganizados em seções, com quadro-resumo no topo do curso, formato de oferta acompanhando o EAD e UC mostrando presencial + EAD. **Aba Aulas EAD** (só em curso com EAD, depois de Projeto Integrador): atividades por UC (pesquisa, trabalho, projeto...) com horas, conteúdo, plataforma, entrega, objetivo, orientações e critérios, padrão do curso ou por turma (tabela `atividades_ead`, mesma permissão do Projeto Integrador); ao lançar o EAD a aula n recebe o título da atividade n. Correção: assistente de turma nova sem o campo Dia das aulas EAD (o EAD automático nunca disparava); cópia de turma mantém o dia do EAD. 59 testes passando.
 
+- **2.10.12** (PO v6 do Técnico em Informática): **Sequência das UCs**. A UC ganha "Desenvolver após as UCs" e "Em concomitância com as UCs" (seção Sequência das UCs (PO)), validadas ao salvar (mesma UC nas duas listas ou ela mesma = erro; UC inexistente ou ciclo = aviso na estrutura). O assistente de turma nova respeita a sequência ao lançar o curso inteiro (concomitantes alternam os dias, \"após\" só começa quando a anterior termina, o Projeto Integrador é espalhado junto das UCs que acompanha) e mostra início e fim de cada UC; Plano Coletivo e lista de UCs exibem o texto; a previsão do relatório usa a sequência e não marca \"fora de ordem\". Sem sequência declarada, vale a ordem numérica (nada muda); lançamentos parciais e UCs com aulas mantêm a ordem numérica. 60 testes passando. Análise do PO v6 (27/02/2026, 1200 h, PC 297 igual, formato ainda presencial, cursos Cisco NetAcad em 8 UCs) ficou como referência; as demais sugestões (campos dos cursos Cisco, atualizar curso por JSON, versão do PO, checklist de implantação) não foram pedidas.
+
 ## Segurança do ambiente: local e VPS (01/01/2027)
 - Guia: https://claude.ai/artifact/Ca1hVdRJo6v6DAWLmvrA6G. Arquivos no pacote `cronograma-seguranca.zip`, a colocar no repositório em `deploy/seguranca` (Nginx com HTTPS, MySQL, Fail2Ban, SSH, atualizações automáticas, `criar-certificado.sh`, `verificar.sh`).
 - Mesmos arquivos nos dois servidores; mudam certificado (CA própria no local, Let's Encrypt no VPS), firewall e endereço. Substituem as configurações de SSH, MySQL e HTTPS (etapas 3, 4 e 7) do guia de migração.
@@ -89,6 +91,7 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 - Dias úteis por período (manhã, tarde, noite); sábado à parte. Lançamentos de calendário são da unidade (o administrador geral pode marcar para todas).
 - CNPJ aceita formato alfanumérico. Usuários podem ser bloqueados ou desativados; bloquear/desbloquear/desativar/reativar alerta o coordenador direto e os administradores. O `admin` e os membros do grupo Administrador não podem ser excluídos (segurança).
 - Cópia de turma lança aulas presenciais para a turma inteira (sem grupos A/B); se a turma tem dia de EAD, as aulas EAD também são lançadas.
+- Sequência das UCs: \"e/ou\" do PO é escolhido pelo usuário por relação (após OU concomitância); o Projeto Integrador declara concomitância com as UCs que acompanha (o campo Abrange sozinho não muda o agendamento).
 - EAD dos cursos técnicos fica em dia fixo da semana (sexta); Reunião Pedagógica pula a aula EAD para a sexta seguinte.
 - Foco atual: cadastrar e validar cursos reais e ganhar tempo nos lançamentos, reduzindo falhas humanas.
 - Em Grupos, ao editar mostra quem faz parte e a lista mostra a quantidade de usuários por grupo.

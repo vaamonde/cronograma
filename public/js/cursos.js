@@ -221,11 +221,12 @@ function calculoAoVivo(form, c) {
 const SECOES_UC = [
   ['Identificação', ['numero', 'tipo', 'ch', 'ch_ead', 'nome'], true],
   ['Posição no curso', ['saida_id', 'correquisito', 'qtd_indicadores', 'controla_frequencia'], true],
+  ['Sequência das UCs (PO)', ['apos_ucs', 'concomitante_ucs'], true],
   ['Plano da UC', ['perfil_docente', 'apresentacao', 'habilidades', 'atitudes', 'bibliografia_basica', 'bibliografia_complementar', 'observacoes'], false],
 ];
 function formUc(d, uc) {
   const c = d.curso;
-  const defs = ent('ucs').campos.filter((x) => !(c.livre && ['saida_id', 'correquisito', 'qtd_indicadores', 'habilidades', 'atitudes'].includes(x.nome))).map((x) => (x.nome === 'saida_id'
+  const defs = ent('ucs').campos.filter((x) => !(c.livre && ['saida_id', 'correquisito', 'qtd_indicadores', 'habilidades', 'atitudes', 'apos_ucs', 'concomitante_ucs'].includes(x.nome))).map((x) => (x.nome === 'saida_id'
     ? { ...x, tipo: 'enum', opcoes: [{ valor: '', texto: 'Nenhuma' }, ...d.saidas.map((s) => ({ valor: s.id, texto: `${s.ordem} - ${s.nome}` }))] } : x));
   const proximo = (d.ucs.at(-1)?.numero ?? 0) + 1;
   const form = editor({ titulo: uc ? `Editar UC ${uc.numero}` : 'Nova unidade curricular', defs, valores: uc || { numero: proximo },
@@ -291,7 +292,7 @@ function abaUcs(d) {
       : `Dias = carga horária da UC ÷ horas por dia, arredondado para cima; as horas correm de um conteúdo para o outro e só o último dia fica parcial. "Pode faltar" usa ${100 - d.curso.frequencia_minima}% da carga (MEC): acima disso o aluno reprova por falta na UC.`),
     tabela(cab, d.ucs.map((u) => {
       const comuns = [u.calculo.chave,
-        h('div', {}, u.nome, u.tipo !== 'Competência' ? h('div', { class: 'small text-muted' }, u.tipo) : null, u.origem_chave ? h('div', { class: 'small text-muted' }, `Reaproveitada de ${u.origem_chave}`) : null),
+        h('div', {}, u.nome, u.tipo !== 'Competência' ? h('div', { class: 'small text-muted' }, u.tipo) : null, u.origem_chave ? h('div', { class: 'small text-muted' }, `Reaproveitada de ${u.origem_chave}`) : null, u.sequencia_texto ? h('div', { class: 'small text-muted' }, `Sequência: ${u.sequencia_texto}`) : null),
         `${fmt(u.ch)}h${u.ch_ead ? ` (${fmt(u.ch_ead)}h EAD)` : ''}`,
         `${u.calculo.dias_diurno} / ${u.calculo.dias_noturno}`,
         u.calculo.limite_falta_h === null ? 'Só menção' : `${fmt(u.calculo.limite_falta_h)}h (${u.calculo.limite_falta_dias_diurno} / ${u.calculo.limite_falta_dias_noturno} dias)`];

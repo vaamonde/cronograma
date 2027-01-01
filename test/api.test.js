@@ -2466,6 +2466,42 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.ok(ass.d.aulas.ead && ass.d.aulas.ead.criadas > 0, JSON.stringify(ass.d.aulas));
       assert.strictEqual((await um("SELECT dia_ead FROM turmas WHERE codigo='EAD32-ASS'")).dia_ead, 'Sexta');
     });
+    await t.test('Etapa33: sequência das UCs (após / em concomitância) no assistente de turma', async () => {
+      const cid = (await pool.query("INSERT INTO cursos (unidade_id, nome, acronimo, versao, tipo, situacao, ch_total, ch_presencial, ch_ead) SELECT unidade_id, 'Curso SEQ', 'SEQ33', 1, tipo, situacao, 88, 88, 0 FROM cursos LIMIT 1"))[0].insertId;
+      const mk = async (n, nome, tipo, ch) => { const id = (await pool.query('INSERT INTO ucs (curso_id, numero, nome, tipo, ch) VALUES (?,?,?,?,?)', [cid, n, nome, tipo, ch]))[0].insertId; await pool.query('INSERT INTO conteudos (uc_id, numero, nome, ch) VALUES (?,1,?,?)', [id, `C${n}`, ch]); return id; };
+      const u1 = await mk(1, 'UC um', 'Competência', 16), u2 = await mk(2, 'UC dois', 'Competência', 24), u3 = await mk(3, 'UC tres', 'Competência', 24), u4 = await mk(4, 'PI', 'Projeto Integrador', 24);
+      // validações ao salvar
+      const base = (id) => admin('GET', `/api/ucs/${id}`);
+      const put = (id, corpo) => admin('PUT', `/api/ucs/${id}`, { numero: 2, nome: 'UC dois', tipo: 'Competência', ch: 24, ...corpo });
+      assert.strictEqual((await put(u2, { apos_ucs: '1', concomitante_ucs: '1' })).s, 400); // mesma UC nas duas listas
+      assert.strictEqual((await put(u2, { apos_ucs: '2' })).s, 400); // a própria UC
+      assert.strictEqual((await put(u2, { apos_ucs: 'abc' })).s, 400);
+      assert.strictEqual((await put(u2, { apos_ucs: '1', concomitante_ucs: '3' })).s, 200);
+      assert.strictEqual((await admin('PUT', `/api/ucs/${u3}`, { numero: 3, nome: 'UC tres', tipo: 'Competência', ch: 24, apos_ucs: '1', concomitante_ucs: '2' })).s, 200);
+      assert.strictEqual((await admin('PUT', `/api/ucs/${u4}`, { numero: 4, nome: 'PI', tipo: 'Projeto Integrador', ch: 24, correquisito: '1,2,3', concomitante_ucs: '1,2,3' })).s, 200);
+      const est = await admin('GET', `/api/cursos/${cid}/estrutura`);
+      assert.strictEqual(est.d.ucs.find((u) => u.numero === 2).sequencia_texto, 'após UC 1 · junto com UC 3');
+      // turma pelo assistente: UC1 primeiro; UC2 e UC3 intercaladas; PI espalhado
+      const ass = await admin('POST', '/api/turmas/assistente', { codigo: 'SEQ33-01', curso_id: cid, periodo: 'Manhã', data_inicio: '2034-03-06', dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta'] });
+      assert.strictEqual(ass.s, 201, JSON.stringify(ass.d));
+      assert.ok(ass.d.aulas.sequencia && ass.d.aulas.sequencia.length === 4, JSON.stringify(ass.d.aulas.sequencia));
+      const tid = (await um("SELECT id FROM turmas WHERE codigo='SEQ33-01'")).id;
+      const linha = (await pool.query("SELECT k.uc_id, a.data FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id WHERE a.turma_id=? AND a.status<>'Cancelada' ORDER BY a.data", [tid]))[0];
+      const datasDe = (id) => linha.filter((x) => x.uc_id === id).map((x) => x.data);
+      assert.strictEqual(linha.length, 22); // 4 + 6 + 6 + 6 dias (aulas de 4 h)
+      assert.ok(datasDe(u2)[0] > datasDe(u1).at(-1), 'UC2 só começa depois de terminar a UC1');
+      assert.ok(datasDe(u3)[0] > datasDe(u1).at(-1), 'UC3 só começa depois de terminar a UC1');
+      const mistura = linha.filter((x) => [u2, u3].includes(x.uc_id)).slice(0, 4).map((x) => x.uc_id);
+      assert.ok(mistura.includes(u2) && mistura.includes(u3), 'UC2 e UC3 intercaladas');
+      assert.ok(datasDe(u4)[0] < datasDe(u2).at(-1) && datasDe(u4).at(-1) > datasDe(u2)[0], 'PI corre junto com as UCs acompanhadas');
+      assert.strictEqual(new Set(linha.map((x) => x.data)).size, 22); // um dia de aula por data
+      // plano coletivo mostra a sequência
+      const pl = await admin('GET', `/api/turmas/${tid}/plano`);
+      assert.strictEqual(pl.d.ucs.find((u) => u.numero === 3).sequencia_texto, 'após UC 1 · junto com UC 2');
+      // circularidade vira aviso
+      await admin('PUT', `/api/ucs/${u1}`, { numero: 1, nome: 'UC um', tipo: 'Competência', ch: 16, apos_ucs: '2' });
+      assert.ok((await admin('GET', `/api/cursos/${cid}/estrutura`)).d.avisos.some((a) => /circular/i.test(a.texto)));
+    });
   } finally {
     srv.close();
     await pool.end();

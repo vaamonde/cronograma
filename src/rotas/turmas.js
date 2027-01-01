@@ -11,6 +11,7 @@ const { previsaoTermino } = require('../lib/calendario');
 const E = require('../entidades');
 const { resolver } = require('../lib/listas');
 const { lancarAulas, lancarEad } = require('./aulas');
+const { textoSequencia } = require('../lib/sequencia');
 const { aplicarEad } = require('../lib/ead');
 const { horariosDaUnidade } = require('./horarios');
 const CSV = require('../lib/csv');
@@ -121,7 +122,7 @@ router.delete('/turmas/:id', async (req, res) => {
 // ---------- Plano Coletivo ----------
 async function plano(turma, run = q) {
   const curso = (await run('SELECT * FROM cursos WHERE id=?', [turma.curso_id]))[0];
-  const ucs = await run('SELECT id, numero, nome, tipo, ch FROM ucs WHERE curso_id=? ORDER BY numero', [curso.id]);
+  const ucs = await run('SELECT id, numero, nome, tipo, ch, apos_ucs, concomitante_ucs FROM ucs WHERE curso_id=? ORDER BY numero', [curso.id]);
   const conteudos = await run('SELECT k.* FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ORDER BY u.numero, k.numero', [curso.id]);
   const aulas = await run('SELECT * FROM plano_aulas WHERE turma_id=? ORDER BY conteudo_id, numero', [turma.id]);
   const docentes = await run(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=?
@@ -132,6 +133,8 @@ async function plano(turma, run = q) {
   const h = Number(turma.horas_dia);
   const dist = await distribuicaoDaTurma(turma, run);
   const avisos = [];
+  dist.sequencia.avisos.forEach((t) => avisos.push({ nivel: 'warning', texto: t }));
+  for (const u of ucs) u.sequencia_texto = textoSequencia(u);
   const vazias = [];
   for (const uc of ucs) {
     uc.chave = `${curso.acronimo}-${uc.numero}`;

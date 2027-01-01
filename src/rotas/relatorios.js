@@ -9,6 +9,7 @@ const { calcularUc } = require('../lib/carga');
 const L = require('../lib/aulas');
 const { aplicaA } = require('../lib/dias-sem-aula');
 const { diasUc, contar, preverUcs, SAIDAS } = require('../lib/previsao');
+const { sequenciar } = require('../lib/sequencia');
 const { carregarTurma, turmaDe, conflitos } = require('./aulas');
 
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -120,7 +121,7 @@ router.get('/relatorios/previsoes', async (req, res) => {
     diasSemana = dias.join(',');
     porDia = Number(periodo === 'Noite' ? curso.horas_dia_noturno : curso.horas_dia_diurno);
   }
-  const ucs = await q('SELECT id, numero, nome, tipo, ch, ch_ead, controla_frequencia FROM ucs WHERE curso_id=? ORDER BY numero', [curso.id]);
+  const ucs = await q('SELECT id, numero, nome, tipo, ch, ch_ead, controla_frequencia, apos_ucs, concomitante_ucs FROM ucs WHERE curso_id=? ORDER BY numero', [curso.id]);
   const conteudos = await q('SELECT k.id, k.uc_id, k.numero, k.nome, k.ch FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ORDER BY u.numero, k.numero', [curso.id]);
   ucs.forEach((u) => { u.chave = `${curso.acronimo}-${u.numero}`; u.conts = conteudos.filter((k) => k.uc_id === u.id); u.dias = diasUc(u, u.conts, curso, porDia); });
   const fim = L.somar(inicio, 2600);
@@ -136,13 +137,14 @@ router.get('/relatorios/previsoes', async (req, res) => {
     }
     for (const e of lancadas.values()) { e.executadas = e.exec.size; }
   }
-  const { ucs: prev, incompleto } = preverUcs({ ucs, turma: fake, bloqueado: bloq, inicio, lancadas, cursorMinimo: turma ? hoje() : null });
+  const sequencia = sequenciar(ucs, new Map(ucs.map((u) => [u.id, u.dias])));
+  const { ucs: prev, incompleto } = preverUcs({ ucs, turma: fake, bloqueado: bloq, inicio, lancadas, cursorMinimo: turma ? hoje() : null, sequencia });
   const linhas = prev.map((p) => {
     const u = ucs.find((x) => x.id === p.id);
     return { ...p, chave: u.chave, nome: u.nome, tipo: u.tipo, ch: Number(u.ch) };
   });
   const comDatas = linhas.filter((l) => l.inicio);
-  const terminoPrev = comDatas.length ? comDatas[comDatas.length - 1].fim : null;
+  const terminoPrev = comDatas.length ? comDatas.map((l) => l.fim).sort().at(-1) : null;
   const todos = linhas.flatMap((l) => l.datas.map((x) => x.data)).sort();
   const dd = String(diasSemana).split(',').map((n) => L.NOMES.indexOf(n));
   let bloqueados = 0;

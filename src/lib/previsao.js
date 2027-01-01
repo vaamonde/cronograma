@@ -22,7 +22,17 @@ function contar(lista) {
  * ucs: [{ id, numero, dias }] em ordem; lancadas: Map ucId -> { datas: [], executadas: n }
  * Dias já lançados ficam onde estão; o que falta é previsto a partir de `cursor`, UC após UC, pulando dias sem aula.
  */
-function preverUcs({ ucs, turma, bloqueado, inicio, lancadas = new Map(), cursorMinimo = null }) {
+function preverUcs({ ucs, turma, bloqueado, inicio, lancadas = new Map(), cursorMinimo = null, sequencia = null }) {
+  // Sequência do PO (UCs em concomitância): sem nada lançado, as datas seguem a linha do tempo da sequência
+  if (sequencia?.ativa && !lancadas.size) {
+    const validos = L.diasValidos(turma, cursorMinimo && cursorMinimo > inicio ? cursorMinimo : inicio, sequencia.total, bloqueado, null, 3000);
+    const saidaSeq = ucs.map((uc) => {
+      const datas = [];
+      for (let d = 1; d <= uc.dias; d++) { const x = validos[sequencia.slots.get(`${uc.id}:${d}`)]; if (x) datas.push({ data: x, origem: 'prevista' }); }
+      return { id: uc.id, numero: uc.numero, dias: uc.dias, lancadas: 0, executadas: 0, datas, inicio: datas[0]?.data || null, fim: datas[datas.length - 1]?.data || null, situacao: 'Prevista', excedente: 0, fora_de_ordem: false };
+    });
+    return { ucs: saidaSeq, incompleto: saidaSeq.some((u, i) => u.datas.length < ucs[i].dias) };
+  }
   const todas = [...lancadas.values()].flatMap((x) => x.datas).sort();
   let cursor = inicio;
   if (todas.length) cursor = L.somar(todas[todas.length - 1], 1);
@@ -49,7 +59,7 @@ function preverUcs({ ucs, turma, bloqueado, inicio, lancadas = new Map(), cursor
     });
   }
   saida.forEach((u, i) => {
-    u.fora_de_ordem = u.lancadas > 0 && saida.slice(0, i).some((x) => x.lancadas < x.dias && x.situacao !== 'Concluída');
+    u.fora_de_ordem = !sequencia?.ativa && u.lancadas > 0 && saida.slice(0, i).some((x) => x.lancadas < x.dias && x.situacao !== 'Concluída');
   });
   return { ucs: saida, incompleto };
 }

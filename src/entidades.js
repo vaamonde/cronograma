@@ -159,6 +159,8 @@ module.exports = {
       c('nome', 'Descrição da UC (conforme PO/PC)', 'area', { obrig: true, max: 400, lista: true }),
       c('saida_id', 'Saída intermediária', 'int', { col: 5, min: 0, maxv: 2147483647 }), // lista montada na tela
       c('correquisito', 'Correquisito (nºs das UCs)', 'texto', { max: 100, col: 4 , dica: 'Ex.: "1, 2 e 3", "1-4" ou "Nenhum". Base das saídas intermediárias.' }),
+      c('apos_ucs', 'Desenvolver após as UCs', 'texto', { max: 100, col: 6, ajuda: 'Sequencialidade do PO: a UC só começa quando estas UCs terminarem. Ex.: "1" ou "1 e 2". O assistente de turma nova respeita. Deixe vazio se não há exigência.' }),
+      c('concomitante_ucs', 'Em concomitância com as UCs', 'texto', { max: 100, col: 6, ajuda: 'A UC corre junto com estas: os dias de aula se intercalam. Ex.: "2 e 3". Projeto Integrador: informe as UCs que ele acompanha (ele se distribui ao longo delas). Não repita aqui uma UC da coluna "após".' }),
       c('qtd_indicadores', 'Qtde. de indicadores', 'int', { col: 3, maxv: 100 }),
       c('controla_frequencia', 'Controla frequência', 'bool', { inicial: 1, col: 12 , dica: 'Desmarque nos Projetos Integradores (aprovação só por menção).' }),
       c('perfil_docente', 'Perfil docente da UC', 'area', { max: 3000 }),

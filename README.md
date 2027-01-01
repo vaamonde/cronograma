@@ -472,6 +472,13 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.12 - Sequência das UCs (após e em concomitância)
+
+- UC ganhou "Desenvolver após as UCs" e "Em concomitância com as UCs" (seção "Sequência das UCs (PO)"), com validação (mesma UC nas duas listas e auto-referência são recusadas; UC inexistente e ciclo viram avisos).
+- O assistente de turma nova respeita a sequência ao lançar o curso inteiro (UCs concomitantes alternam os dias; "após" só começa depois do fim) e mostra o início e o fim de cada UC.
+- Plano Coletivo, lista de UCs e previsão do relatório exibem/consideram a sequência; "fora de ordem" não é apontado quando há sequência declarada.
+- Sem sequência declarada, nada muda (ordem numérica). Manual novo: "Sequência das UCs". 60 testes.
+
 ## Versão 2.10.11 - Telas de Cursos e UCs padronizadas e Aulas EAD
 
 - **Grade padrão dos formulários** (todas as telas de cadastro): rótulo, campo e dica alinhados por linha, seções com título, rodapé fixo com Salvar/Excluir.

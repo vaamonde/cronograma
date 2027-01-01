@@ -218,6 +218,8 @@ CREATE TABLE IF NOT EXISTS ucs (
   ch_ead DECIMAL(6,1) NOT NULL DEFAULT 0,
   saida_id INT NULL,
   correquisito VARCHAR(100) NOT NULL DEFAULT '',
+  apos_ucs VARCHAR(100) NOT NULL DEFAULT '',          -- sequência: UCs que terminam antes desta começar
+  concomitante_ucs VARCHAR(100) NOT NULL DEFAULT '',  -- sequência: UCs que correm junto com esta
   qtd_indicadores INT,
   controla_frequencia TINYINT(1) NOT NULL DEFAULT 1,
   origem_uc_id INT NULL,                        -- UC reaproveitada de outro curso (referência, sem vínculo de exclusão)

@@ -4,6 +4,7 @@ const escopo = require('../lib/escopo');
 const { q, um, transacao } = require('../db');
 const { exigir, pode, auditar } = require('../auth');
 const { Erro, validar } = require('../lib/validacao');
+const { listar, sequenciar, textoSequencia } = require('../lib/sequencia');
 const { calcularUc, normalizarCorrequisito, formatarCorrequisito, dec, horas } = require('../lib/carga');
 const E = require('../entidades');
 const { resolver } = require('../lib/listas');
@@ -101,10 +102,12 @@ async function estrutura(curso, run = q) {
   const add = (nivel, texto) => avisos.push({ nivel, texto });
   const porUc = (lista, id) => lista.filter((x) => x.uc_id === id);
 
+  sequenciar(ucs, new Map(ucs.map((u) => [u.id, Math.max(1, Math.round(Number(u.ch) / 4))]))).avisos.forEach((t) => add('warning', t));
   for (const uc of ucs) {
     const cont = porUc(conteudos, uc.id);
     uc.calculo = calcularUc(uc, cont, curso);
     uc.correquisito_texto = formatarCorrequisito(uc.correquisito);
+    uc.sequencia_texto = textoSequencia(uc);
     uc.indicadores_cadastrados = porUc(indicadores, uc.id).length;
     const k = uc.calculo, nome = `UC ${uc.numero}`;
     if (k.situacao === 'Sem conteúdos' && uc.tipo === 'Competência') add('info', `${nome}: sem conteúdos cadastrados.`);
@@ -192,6 +195,13 @@ async function prepararUc(corpo, cursoId, run = q) {
   const corr = normalizarCorrequisito(d.correquisito, d.numero);
   if (corr === null) throw new Erro('Correquisito: informe nºs de UC como "1, 2 e 3", "1-4" ou "Nenhum" (sem citar a própria UC).');
   d.correquisito = corr;
+  for (const [campo, rotulo] of [['apos_ucs', 'Desenvolver após'], ['concomitante_ucs', 'Em concomitância com']]) {
+    const v = normalizarCorrequisito(d[campo], d.numero);
+    if (v === null) throw new Erro(`${rotulo}: informe nºs de UC como "1, 2 e 3", "1-4" ou deixe vazio (sem citar a própria UC).`);
+    d[campo] = v;
+  }
+  const igual = listar(d.apos_ucs).filter((n) => listar(d.concomitante_ucs).includes(n));
+  if (igual.length) throw new Erro(`A UC ${igual[0]} não pode estar em "após" e em "concomitância" ao mesmo tempo. Escolha uma das duas.`);
   d.saida_id = fk(d.saida_id);
   if (d.saida_id && !(await run('SELECT id FROM saidas_intermediarias WHERE id=? AND curso_id=?', [d.saida_id, cursoId])).length) {
     throw new Erro('Saída intermediária de outro curso.');
@@ -394,6 +404,11 @@ async function importar(corpo, u, simular) {
     const corr = normalizarCorrequisito(uc.correquisito, uc.numero);
     if (corr === null) throw new Erro(`UC ${uc.numero}: correquisito inválido.`);
     uc.correquisito = corr;
+    for (const campo of ['apos_ucs', 'concomitante_ucs']) {
+      const v = normalizarCorrequisito(uc[campo], uc.numero);
+      if (v === null) throw new Erro(`UC ${uc.numero}: ${campo === 'apos_ucs' ? '"após"' : '"concomitância"'} inválido.`);
+      uc[campo] = v;
+    }
     const saida = x.saida === undefined || x.saida === null ? null : Number(x.saida);
     if (saida !== null && !saidasOk.some((s) => s.ordem === saida)) throw new Erro(`UC ${uc.numero}: saída ${x.saida} não existe na lista "saidas".`);
     const conteudos = lista(x.conteudos, `UC ${uc.numero} conteudos`, 99).map((k, i) => validar(camposCont, { numero: i + 1, ...k }));

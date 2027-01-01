@@ -146,13 +146,13 @@ async function conflitos(unidadeId, alvos, run = q) {
 
 // ---------- montagem da turma ----------
 async function contextoTurma(turma, run = q) {
-  const ucs = await run('SELECT id, numero, tipo, nome, ch, ch_ead FROM ucs WHERE curso_id=? ORDER BY numero', [turma.curso_id]);
+  const ucs = await run('SELECT id, numero, tipo, nome, ch, ch_ead, apos_ucs, concomitante_ucs FROM ucs WHERE curso_id=? ORDER BY numero', [turma.curso_id]);
   const conteudos = await run('SELECT k.id, k.uc_id, k.numero, k.nome, k.ch FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ORDER BY u.numero, k.numero', [turma.curso_id]);
   aplicarEad(ucs, conteudos); // conteúdos e UCs mostram só as horas presenciais; o EAD é lançado à parte
   const dist = await distribuicaoDaTurma(turma, run);
   ucs.forEach((u) => { u.chave = `${turma.curso_acronimo}-${u.numero}`; u.dias = dist.diasUc.get(u.id) || 0; });
   conteudos.forEach((k) => { const u = ucs.find((x) => x.id === k.uc_id); k.uc_numero = u.numero; k.chave = `${u.chave}-${k.numero}`; k.fatias = dist.fatias.get(k.id) || []; k.previstas = k.fatias.length; });
-  return { ucs, conteudos, modo: dist.modo };
+  return { ucs, conteudos, modo: dist.modo, sequencia: dist.sequencia };
 }
 const seq = (grupo) => (g) => (grupo === 'Todos' ? g === 'Todos' : g === 'Todos' || g === grupo);
 
@@ -578,6 +578,23 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
   const planoAulas = await run('SELECT id, conteudo_id, numero, docente_id, recursos, horas, dia_uc FROM plano_aulas WHERE turma_id=?', [turma.id]);
   const novas = [];
   let cursor = b.data_inicio;
+  // Sequência do PO (após / em concomitância): lançamento novo de UCs inteiras, com as UCs que correm juntas presentes, usa a linha do tempo da sequência
+  const seqPlano = ctx.sequencia;
+  let porPosicao = null, posBase = 0;
+  if (seqPlano?.ativa && modalidade === 'Presencial') {
+    const ucsDosIds = new Set(ids.map((cid) => ctx.conteudos.find((x) => x.id === cid)?.uc_id));
+    const completo = ctx.conteudos.filter((k) => ucsDosIds.has(k.uc_id)).every((k) => ids.includes(k.id));
+    const fechado = ctx.ucs.every((u) => !ucsDosIds.has(u.id) || [...String(u.concomitante_ucs || '').split(',').filter(Boolean)].every((n) => { const o = ctx.ucs.find((x) => x.numero === Number(n)); return !o || ucsDosIds.has(o.id); }));
+    const virgem = !existentes.some((x) => x.conteudo_id && ucsDosIds.has(x.uc_id) && x.status !== 'Cancelada');
+    if (completo && fechado && virgem && !b.quantidade) {
+      const pos = [...ucsDosIds].flatMap((id) => [...seqPlano.slots].filter(([k]) => k.startsWith(`${id}:`)).map(([, v]) => v));
+      if (pos.length) {
+        posBase = Math.min(...pos);
+        const livres = L.diasValidos(turma, b.data_inicio, 1500, bloq, padrao, 2600).filter((d) => !ocupados.has(d));
+        if (livres.length > Math.max(...pos) - posBase) porPosicao = livres;
+      }
+    }
+  }
   // dia compartilhado: aulas do mesmo "dia da UC" caem na mesma data (o fim de um conteúdo e o começo do próximo)
   const dataDoDia = new Map(existentes.filter((x) => x.status !== 'Cancelada' && x.dia_uc && seq(grupo)(x.grupo)).map((x) => [`${x.uc_id}:${x.dia_uc}`, x.data]));
   for (const cid of ids) {
@@ -595,6 +612,12 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
       const horasAula = pa ? (pa.horas ?? null) : (fat ? horasGravar(fat, turma.horas_dia) : null);
       const chave = diaUc ? `${k.uc_id}:${diaUc}` : null;
       let dia = chave ? dataDoDia.get(chave) : null;
+      const posicao = porPosicao && diaUc ? seqPlano.slots.get(`${k.uc_id}:${diaUc}`) : undefined;
+      if (!dia && posicao !== undefined && porPosicao[posicao - posBase]) {
+        dia = porPosicao[posicao - posBase];
+        ocupados.add(dia);
+        dataDoDia.set(chave, dia);
+      }
       if (!dia) {
         dia = L.diasValidos(turma, cursor, 400, bloq, padrao, 1500).find((d) => !ocupados.has(d));
         if (!dia) throw new Erro('Não há dias de aula suficientes no calendário para lançar tudo.');
@@ -604,6 +627,7 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
       novas.push({ data: dia, conteudo_id: cid, plano_aula_id: pa?.id || null, docente_id: docente || pa?.docente_id || null, recursos: pa?.recursos || null, horas: horasAula !== null && horasAula !== undefined ? Number(horasAula) : horas });
     }
   }
+  if (porPosicao) novas.sort((x, y) => (x.data < y.data ? -1 : x.data > y.data ? 1 : 0)); // UCs intercaladas: em ordem de data
   if (novas.length + existentes.length > MAX_POR_TURMA) throw new Erro(`Limite de ${MAX_POR_TURMA} aulas por turma.`);
   const base = { unidade_id: req.u.unidade_id, turma_id: turma.id, periodo: turma.periodo, grupo, tipo: 'Aula', modalidade, sala_id: sala, status: 'Planejada', conta_dia: 1 };
   let avisos = [];
@@ -624,7 +648,11 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
   }
   const resumoAv = {};
   avisos.filter((x) => x.nivel !== 'info').forEach((x) => { resumoAv[x.tipo] = (resumoAv[x.tipo] || 0) + 1; });
-  return { simulado: simular, criadas: novas.length, dias: new Set(novas.map((n) => n.data)).size, horas: novas.reduce((z, n) => z + Number(n.horas), 0), primeira: novas[0]?.data || null, ultima: novas[novas.length - 1]?.data || null, datas: novas.map((n) => n.data), avisos: resumoAv };
+  let ordemUcs = null; // sequência do PO aplicada: início e fim de cada UC (as que correm juntas se sobrepõem)
+  if (porPosicao) {
+    ordemUcs = ctx.ucs.map((u) => { const ds = novas.filter((n) => ctx.conteudos.find((k) => k.id === n.conteudo_id)?.uc_id === u.id).map((n) => n.data).sort(); return ds.length ? { chave: u.chave, nome: u.nome, inicio: ds[0], fim: ds[ds.length - 1] } : null; }).filter(Boolean).sort((x, y) => (x.inicio < y.inicio ? -1 : x.inicio > y.inicio ? 1 : 0));
+  }
+  return { simulado: simular, sequencia: ordemUcs, criadas: novas.length, dias: new Set(novas.map((n) => n.data)).size, horas: novas.reduce((z, n) => z + Number(n.horas), 0), primeira: novas[0]?.data || null, ultima: novas[novas.length - 1]?.data || null, datas: novas.map((n) => n.data), avisos: resumoAv };
 }
 router.post('/turmas/:id/aulas/lancar', async (req, res) => {
   exigir(req.u, 'aulas', 3);

@@ -22,6 +22,7 @@ function resumo(r) {
   }
   if (r.aulas) {
     li(r.aulas.criadas ? `Agenda: ${r.aulas.criadas} aula(s), de ${dataBR(r.aulas.primeira)} (${diaDe(r.aulas.primeira)}) até ${dataBR(r.aulas.ultima)} (${diaDe(r.aulas.ultima)}).` : 'Agenda: nenhuma aula nova (já estava completa).');
+    if (r.aulas.sequencia?.length) li(`Sequência do PO aplicada: ${r.aulas.sequencia.map((s) => `${s.chave} (${dataBR(s.inicio)} a ${dataBR(s.fim)})`).join(' · ')}.`, 'text-muted');
     if (r.aulas.inicio_ajustado) li(`O início pedido (${dataBR(r.aulas.inicio_pedido)}, ${diaDe(r.aulas.inicio_pedido)}) não é dia de aula; a primeira aula ficou em ${dataBR(r.aulas.primeira)}.`, 'text-warning-emphasis');
     const av = Object.entries(r.aulas.avisos || {});
     if (av.length) av.forEach(([t, n]) => li(`${n} aula(s) com ${TIPOS[t] || t}. Veja e ajuste na Agenda da turma.`, 'text-warning-emphasis'));

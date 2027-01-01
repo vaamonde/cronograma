@@ -81,7 +81,7 @@ async function plano(id) {
   const desenhar = () => area.replaceChildren(...d.ucs.filter((u) => u.conteudos.length && (!sel.value || String(u.id) === sel.value)).map((u) => {
     const fecha = u.aulas_total === 0 ? null : u.horas_total >= Number(u.ch);
     return cartaoUc({ escopo: `plano:${t.id}`, id: u.id, padrao: d.ucs.length <= 4, forcar: Boolean(sel.value),
-      titulo: h('span', {}, h('strong', {}, u.chave), ` ${u.nome}`),
+      titulo: h('span', {}, h('strong', {}, u.chave), ` ${u.nome}`, u.sequencia_texto ? h('span', { class: 'small text-muted ms-2' }, `(${u.sequencia_texto})`) : null),
       extras: [h('span', { class: 'small' }, `${u.aulas_total} aula(s) × ${fmt(t.horas_dia)}h = ${fmt(u.horas_total)}h de ${fmt(u.ch)}h`),
         fecha === null ? selo('Sem aulas', 'secondary') : selo(fecha ? 'Fecha a carga' : 'Abaixo da carga', fecha ? 'success' : 'danger')],
       corpo: u.conteudos.map((k) => h('details', { class: 'border-top py-2', open: Boolean(sel.value) },
