@@ -1,0 +1,15 @@
+# Destino: /etc/mysql/mysql.conf.d/zz-cronograma.cnf   (igual no servidor local e no VPS)
+[mysqld]
+# só este servidor conversa com o banco
+bind-address = 127.0.0.1
+# protocolo X (porta 33060): o sistema não usa
+mysqlx = OFF
+# impede ler arquivos do cliente para dentro do banco
+local_infile = OFF
+# memória do banco: 1G para servidor com 8 GB; use 512M se tiver 4 GB
+innodb_buffer_pool_size = 1G
+# o sistema abre no máximo 10 conexões; o resto é folga para backup e manutenção
+max_connections = 50
+# logs binários: 7 dias (o padrão, 30 dias, ocupa disco à toa no VPS)
+binlog_expire_logs_seconds = 604800
+# NÃO ligue skip_name_resolve: 'cronograma'@'localhost' deixaria de entrar por TCP

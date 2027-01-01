@@ -67,6 +67,12 @@ Node.js (Express 5) + MySQL, HTML/CSS/JS com Bootstrap 5.3.9 sem etapa de build,
 
 - **2.10.8** (checklist 31/12 20:34): **última alteração** (quem, data e hora) no canto superior direito de cada tela, vinda da auditoria; **último login** no menu do usuário e abaixo da versão no menu lateral; Ano Letivo com colunas reordenadas (Úteis manhã inclui sábado) e quadro do mês redesenhado; Feriados com **seleção em lote** (alterar/excluir) e **horário parcial** (até as 14h etc., usado no banco de horas e 70/30); Calendário anual com anos 2024 a 2040. 57 testes automáticos passando.
 
+## Segurança do ambiente: local e VPS (01/01/2027)
+- Guia: https://claude.ai/artifact/Ca1hVdRJo6v6DAWLmvrA6G. Arquivos no pacote `cronograma-seguranca.zip`, a colocar no repositório em `deploy/seguranca` (Nginx com HTTPS, MySQL, Fail2Ban, SSH, atualizações automáticas, `criar-certificado.sh`, `verificar.sh`).
+- Mesmos arquivos nos dois servidores; mudam certificado (CA própria no local, Let's Encrypt no VPS), firewall e endereço. Substituem as configurações de SSH, MySQL e HTTPS (etapas 3, 4 e 7) do guia de migração.
+- Testado em Ubuntu 26.04 isolado com Nginx 1.28.3, MySQL 8.4.13, Node 26.15.1 e a 2.10.8. Falta validar no servidor real: UFW, systemd, IPv6 e certbot.
+- A corrigir no repositório: README cria o usuário do MySQL para qualquer host com senha padrão; `deploy/bkp` em repositório público; frase vencida sobre o IP do proxy.
+
 ## Migração para a nuvem (análise de 31/12/2026)
 - Guia completo (segurança, capacidade, etapas): https://claude.ai/artifact/LbJ8anEj7s2KvmHR5UCZfv
 - Recomendado: Contabo Cloud VPS Core 4, Europa (ANPD reconhece a UE como adequada, Resolução 32/2026), 3 meses antes de fechar 24.

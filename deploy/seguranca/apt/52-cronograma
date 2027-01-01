@@ -1,0 +1,8 @@
+// Destino: /etc/apt/apt.conf.d/52-cronograma   (correções de segurança automáticas)
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+// Reinicia às 04:30 quando o kernel exigir (o backup é às 02:30). Troque por "false" para reiniciar à mão.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+// O Node.js do NodeSource NÃO entra aqui: atualize com atualizar.sh --ambiente
