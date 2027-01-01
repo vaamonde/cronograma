@@ -658,6 +658,9 @@ async function lancarEad(req, turma, b, { simular = false, tx = null, auto = fal
   const ocupados = new Set(feitas.map((x) => x.data));
   const novas = [], porUc = [];
   let cursor = inicio;
+  // Atividades planejadas da UC (Aulas EAD do curso): a aula n recebe o título da atividade n; as da turma valem no lugar das do curso
+  const ativ = await run(`SELECT uc_id, turma_id, titulo FROM atividades_ead WHERE uc_id IN (${ucs.map(() => '?').join(',')}) AND situacao<>'Arquivada' AND (turma_id IS NULL OR turma_id=?) ORDER BY numero, id`, [...ucs.map((x) => x.id), turma.id]);
+  const atividadesDa = (id) => { const l = ativ.filter((x) => x.uc_id === id); const da = l.filter((x) => x.turma_id); return da.length ? da : l; };
   for (const u of ucs) {
     let falta = dec(u.ch_ead) - feitas.filter((x) => x.uc_id === u.id).reduce((s, x) => s + dec(x.horas), 0);
     if (falta <= 0) continue;
@@ -669,7 +672,8 @@ async function lancarEad(req, turma, b, { simular = false, tx = null, auto = fal
       const d = datas[i++];
       if (!d) throw new Erro(`Não há dias de EAD suficientes no calendário para a UC ${u.numero}.`);
       const h = Math.min(H, falta);
-      minhas.push({ data: d, uc_id: u.id, horas: h / 10, titulo: `EAD - ${turma.curso_acronimo}-${u.numero} ${u.nome}`.slice(0, 160) });
+      const at = atividadesDa(u.id)[feitas.filter((x) => x.uc_id === u.id).length + minhas.length];
+      minhas.push({ data: d, uc_id: u.id, horas: h / 10, titulo: `EAD - ${turma.curso_acronimo}-${u.numero} ${at ? at.titulo : u.nome}`.slice(0, 160) });
       ocupados.add(d); falta -= h;
     }
     cursor = L.somar(minhas[minhas.length - 1].data, 1);

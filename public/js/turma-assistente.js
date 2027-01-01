@@ -76,7 +76,8 @@ export async function assistenteNova(cursos) {
     { nome: 'id_ss', rotulo: 'ID no Sistema SS', tipo: 'texto', col: 4, max: 30 },
     { nome: 'qtd_alunos_inicio', rotulo: 'Alunos no início', tipo: 'int', col: 4, min: 0, maxv: 500 },
     { nome: 'sala_id', rotulo: 'Sala padrão das aulas', tipo: 'enum', col: 8, vazio: 'Definir depois', opcoes: [] },
-    { nome: 'dias_semana', rotulo: 'Dias de aula', tipo: 'set', obrig: true, col: 12, inicial: 'Segunda,Terça,Quarta,Quinta,Sexta', opcoes: DIAS },
+    { nome: 'dias_semana', rotulo: 'Dias de aula presenciais', tipo: 'set', obrig: true, col: 12, inicial: 'Segunda,Terça,Quarta,Quinta,Sexta', opcoes: DIAS },
+    { nome: 'dia_ead', rotulo: 'Dia das aulas EAD', tipo: 'enum', col: 4, opcoes: DIAS, dica: 'Só para curso com EAD (ex.: Sexta). As aulas EAD são lançadas junto.' },
     SIM_NAO('lancar_aulas', 'Lançar as aulas na agenda (usa o calendário e os feriados)'),
   ];
   const aoDigitar = (form) => {
@@ -89,9 +90,18 @@ export async function assistenteNova(cursos) {
         if (automatico || !form.elements.codigo.value) { form.elements.codigo.value = s.codigo; automatico = true; }
       } catch { /* a sugestão é só uma ajuda */ }
     };
-    form.elements.curso_id.addEventListener('change', sugerir);
+    // Curso com EAD: sugere a sexta como dia do EAD e tira a sexta dos dias presenciais (o usuário pode trocar)
+    const ead = () => {
+      const c = ativos.find((x) => x.id === Number(form.elements.curso_id.value));
+      if (Number(c?.ch_ead) > 0) {
+        if (!form.elements.dia_ead.value) form.elements.dia_ead.value = 'Sexta';
+        const sx = form.querySelector('input[data-set][name="dias_semana"][value="Sexta"]');
+        if (sx && form.elements.dia_ead.value === 'Sexta') sx.checked = false;
+      } else form.elements.dia_ead.value = '';
+    };
+    form.elements.curso_id.addEventListener('change', () => { sugerir(); ead(); });
     form.elements.periodo.addEventListener('change', sugerir);
-    sugerir();
+    sugerir(); ead();
   };
   await janela({ titulo: 'Turma nova (assistente)', defs, valores: { curso_id: ativos[0].id, periodo: 'Manhã' }, rota: '/turmas/assistente',
     rotuloBotao: 'Criar turma, plano e aulas', aoDigitar, depois: (r) => { window.location.hash = `#/turmas/${r.id}`; },
@@ -116,12 +126,13 @@ export async function copiar(turma) {
     { nome: 'id_ss', rotulo: 'ID no Sistema SS', tipo: 'texto', col: 4, max: 30 },
     { nome: 'periodo', rotulo: 'Período', tipo: 'enum', col: 4, opcoes: ['Manhã', 'Tarde', 'Noite'] },
     { nome: 'sala_id', rotulo: 'Sala padrão das aulas', tipo: 'enum', col: 8, vazio: 'Igual à turma de origem', opcoes: [] },
-    { nome: 'dias_semana', rotulo: 'Dias de aula', tipo: 'set', obrig: true, col: 12, opcoes: DIAS },
+    { nome: 'dias_semana', rotulo: 'Dias de aula presenciais', tipo: 'set', obrig: true, col: 12, opcoes: DIAS },
+    ...(turma.dia_ead ? [{ nome: 'dia_ead', rotulo: 'Dia das aulas EAD', tipo: 'enum', col: 4, opcoes: DIAS }] : []),
     SIM_NAO('copiar_docentes', 'Copiar os docentes de cada conteúdo (só os que ainda estão ativos na unidade)'),
     SIM_NAO('copiar_planejamento', 'Copiar "aula planejada" e "recursos" (a aula executada nunca é copiada)'),
     SIM_NAO('lancar_aulas', 'Lançar as aulas na agenda com as datas do novo ano (calendário e feriados)'),
   ];
-  await janela({ titulo: `Copiar turma ${turma.codigo}`, defs, valores: { periodo: turma.periodo, dias_semana: turma.dias_semana, id_ss: '' }, rota: `/turmas/${turma.id}/copiar`,
+  await janela({ titulo: `Copiar turma ${turma.codigo}`, defs, valores: { periodo: turma.periodo, dias_semana: turma.dias_semana, dia_ead: turma.dia_ead || '', id_ss: '' }, rota: `/turmas/${turma.id}/copiar`,
     rotuloBotao: 'Criar cópia', depois: (r) => { window.location.hash = `#/turmas/${r.id}`; },
     extra: (f) => ({ sala_id: f.elements.sala_id.value || undefined }),
     corpoExtra: h('p', { class: 'text-muted small' }, `Cria uma turma nova do mesmo curso, mantendo a sequência de conteúdos usada em ${turma.codigo}, e recalcula as datas com o calendário do novo ano.`) });

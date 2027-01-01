@@ -421,7 +421,7 @@ router.post('/turmas/:id/copiar', async (req, res) => {
     codigo: o.codigo, codigo_oferta: o.codigo_oferta || null, id_ss: o.id_ss || null, qtd_alunos_inicio: o.qtd_alunos_inicio ?? null,
     curso_id: origem.curso_id, periodo: o.periodo || origem.periodo, horas_dia: o.periodo && o.periodo !== origem.periodo ? null : origem.horas_dia,
     data_inicio: o.data_inicio, situacao: 'Planejada', hora_entrada: origem.hora_entrada, hora_intervalo: origem.hora_intervalo, hora_saida: origem.hora_saida,
-    dias_semana: o.dias_semana || origem.dias_semana, observacoes: null,
+    dias_semana: o.dias_semana || origem.dias_semana, dia_ead: o.dia_ead !== undefined ? (o.dia_ead || null) : origem.dia_ead, observacoes: null,
   };
   if (o.periodo && o.periodo !== origem.periodo) {
     const curso = (await q('SELECT * FROM cursos WHERE id=?', [origem.curso_id]))[0];

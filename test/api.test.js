@@ -2436,6 +2436,36 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       await pool.query("DELETE FROM feriados WHERE descricao LIKE '%E31%'");
       await pool.query('DELETE FROM turmas WHERE id=?', [tid]); await pool.query('DELETE FROM cursos WHERE id=?', [cid]);
     });
+    await t.test('Etapa32: Aulas EAD do curso (atividades por UC) e título nas aulas lançadas', async () => {
+      const cid = (await pool.query("INSERT INTO cursos (unidade_id, nome, acronimo, versao, tipo, situacao, ch_total, ch_presencial, ch_ead) SELECT unidade_id, 'Curso EAD E32', 'EAD32', 1, tipo, situacao, 100, 80, 20 FROM cursos LIMIT 1"))[0].insertId;
+      const uid = (await pool.query("INSERT INTO ucs (curso_id, numero, nome, tipo, ch, ch_ead) VALUES (?, 1, 'UC E32', 'Competência', 100, 20), (?, 2, 'UC sem EAD', 'Competência', 10, 0)", [cid, cid]))[0].insertId;
+      const sem = (await admin('GET', `/api/cursos/${cid}/estrutura`)).d.ucs.find((u) => u.numero === 2).id;
+      const k = (await pool.query("INSERT INTO conteudos (uc_id, numero, nome, ch) VALUES (?, 1, 'Cont E32', 100)", [uid]))[0].insertId;
+      const ead = await admin('GET', `/api/cursos/${cid}/ead`);
+      assert.strictEqual(ead.s, 200); assert.strictEqual(ead.d.ucs.length, 1); // só UC com horas EAD
+      const base = { numero: 1, titulo: 'Pesquisa de mercado', tipo: 'Pesquisa', ch: 8, situacao: 'Planejada' };
+      const a1 = await admin('POST', `/api/ucs/${uid}/ead`, base);
+      assert.strictEqual(a1.s, 201, JSON.stringify(a1.d));
+      assert.strictEqual((await admin('POST', `/api/ucs/${sem}/ead`, base)).s, 400); // UC sem EAD
+      assert.strictEqual((await admin('POST', `/api/ucs/${uid}/ead`, { ...base, tipo: 'Inexistente' })).s, 400);
+      assert.strictEqual((await admin('POST', `/api/ucs/${uid}/ead`, { ...base, conteudo_id: 999999 })).s, 400);
+      await admin('POST', `/api/ucs/${uid}/ead`, { ...base, numero: 2, titulo: 'Trabalho final', tipo: 'Trabalho', ch: 12, conteudo_id: k });
+      assert.strictEqual((await admin('PUT', `/api/ead/${a1.d.id}`, { ...base, ch: 8, situacao: 'Em andamento' })).s, 200);
+      assert.strictEqual((await admin('GET', `/api/cursos/${cid}/ead`)).d.atividades.length, 2);
+      // aulas EAD lançadas recebem o título da atividade de mesmo número
+      const tid = (await pool.query("INSERT INTO turmas (unidade_id, codigo, curso_id, periodo, data_inicio, dias_semana, dia_ead, horas_dia, situacao) SELECT unidade_id, 'EAD32-01', ?, 'Manhã', '2031-03-03', 'Segunda,Terça,Quarta,Quinta', 'Sexta', 4, 'Planejada' FROM cursos WHERE id=?", [cid, cid]))[0].insertId;
+      assert.strictEqual((await admin('POST', `/api/turmas/${tid}/aulas/lancar-ead`, {})).s, 200);
+      const titulos = (await pool.query('SELECT titulo FROM aulas WHERE turma_id=? AND modalidade="EAD" ORDER BY data', [tid]))[0].map((x) => x.titulo);
+      assert.ok(titulos[0].includes('Pesquisa de mercado'), titulos[0]);
+      assert.ok(titulos[1].includes('Trabalho final'), titulos[1]);
+      assert.strictEqual((await admin('DELETE', `/api/ead/${a1.d.id}`)).s, 200);
+      // assistente de turma nova com dia de EAD lança presencial e EAD juntos
+      await pool.query("INSERT INTO conteudos (uc_id, numero, nome, ch) VALUES (?, 2, 'Cont E32 b', 20)", [sem]);
+      const ass = await admin('POST', '/api/turmas/assistente', { codigo: 'EAD32-ASS', curso_id: cid, periodo: 'Manhã', data_inicio: '2033-03-07', dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta'], dia_ead: 'Sexta' });
+      assert.strictEqual(ass.s, 201, JSON.stringify(ass.d));
+      assert.ok(ass.d.aulas.ead && ass.d.aulas.ead.criadas > 0, JSON.stringify(ass.d.aulas));
+      assert.strictEqual((await um("SELECT dia_ead FROM turmas WHERE codigo='EAD32-ASS'")).dia_ead, 'Sexta');
+    });
   } finally {
     srv.close();
     await pool.end();

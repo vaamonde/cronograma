@@ -24,8 +24,9 @@ export function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExc
   if (secoes) { const nomes = new Set(secoes.flatMap((s) => s[1])); const sobra = defs.filter((c) => !nomes.has(c.nome)).map((c) => c.nome); if (sobra.length) secoes = [...secoes, ['Outros', sobra, false]]; }
   const fechar = () => { m.hide(); (depois || recarregar)(); };
   const corpo = secoes
-    ? secoes.map(([t, nomes, aberta]) => h('details', { class: 'mb-3', open: aberta },
-      h('summary', { class: 'fw-semibold mb-2' }, t), campos(defs.filter((c) => nomes.includes(c.nome)), valores)))
+    ? secoes.map(([t, nomes, aberta]) => (aberta === false
+      ? h('details', { class: 'ed-secao' }, h('summary', {}, t), campos(defs.filter((c) => nomes.includes(c.nome)), valores))
+      : h('section', { class: 'ed-secao' }, h('div', { class: 'ed-titulo' }, t), campos(defs.filter((c) => nomes.includes(c.nome)), valores))))
     : campos(defs, valores);
   const lugarExtra = h('div');
   const form = h('form', { onsubmit: tentar(async () => {
@@ -33,7 +34,7 @@ export function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExc
     aviso('Salvo.');
     fechar();
   }) }, h('fieldset', { disabled: !pode(nivel, 2) }, corpo, lugarExtra,
-    h('div', { class: 'd-flex gap-2 justify-content-end mt-4' },
+    h('div', { class: 'ed-rodape d-flex gap-2 justify-content-end' },
       existe && podeExcluir && pode(nivel, 3) ? h('button', { type: 'button', class: 'btn btn-outline-danger me-auto', onclick: tentar(async () => {
         if (!window.confirm(podeExcluir)) return;
         await api(url, { method: 'DELETE' });
@@ -89,9 +90,11 @@ function formCurso(reg, e = ent('cursos')) {
     aposExcluir: () => voltarPara('#/cursos'),
   });
   // presencial = total - EAD, enquanto o usuário não digitar outro valor
-  const { ch_total: t, ch_ead: ea, ch_presencial: p } = form.elements;
+  const { ch_total: t, ch_ead: ea, ch_presencial: p, formato_oferta: fo } = form.elements;
   const calc = () => { if (t.value) p.value = fmt(dec(t.value) / 10 - dec(ea.value || 0) / 10).replace(',', '.'); };
-  t.addEventListener('input', calc); ea.addEventListener('input', calc);
+  // Formato de oferta acompanha o EAD: com horas EAD vira Híbrido; sem horas, volta a Presencial (não mexe em curso 100% EAD)
+  const formato = () => { if (fo.value === 'EAD') return; fo.value = Number(ea.value) > 0 ? 'Híbrido' : 'Presencial'; };
+  t.addEventListener('input', calc); ea.addEventListener('input', () => { calc(); formato(); });
   return form;
 }
 
@@ -137,8 +140,8 @@ function importacao() {
 async function curso(id, aba) {
   const d = await api(`/cursos/${id}/estrutura`);
   const c = d.curso;
-  const abas = [['ucs', 'UCs', 'ucs'], ['saidas', 'Saídas intermediárias', 'cursos'], ['conteudos', 'Conteúdos / competências', 'conteudos'], ['indicadores', 'Indicadores', 'indicadores'], ['projetos', 'Projeto Integrador', 'projetos']].filter((a) => !(c.livre && ['saidas', 'indicadores', 'projetos'].includes(a[0]))).filter((a) => pode(a[2]));
-  const corpo = { ucs: () => abaUcs(d), saidas: () => abaSaidas(d), conteudos: () => abaConteudos(d), indicadores: () => abaIndicadores(d), projetos: () => abaProjetos(d) }[aba] || (() => abaUcs(d));
+  const abas = [['ucs', 'UCs', 'ucs'], ['saidas', 'Saídas intermediárias', 'cursos'], ['conteudos', 'Conteúdos / competências', 'conteudos'], ['indicadores', 'Indicadores', 'indicadores'], ['projetos', 'Projeto Integrador', 'projetos'], ['ead', 'Aulas EAD', 'projetos']].filter((a) => !(c.livre && ['saidas', 'indicadores', 'projetos'].includes(a[0]))).filter((a) => a[0] !== 'ead' || Number(c.ch_ead) > 0 || d.ucs.some((u) => Number(u.ch_ead) > 0)).filter((a) => pode(a[2]));
+  const corpo = { ucs: () => abaUcs(d), saidas: () => abaSaidas(d), conteudos: () => abaConteudos(d), indicadores: () => abaIndicadores(d), projetos: () => abaProjetos(d), ead: () => abaEad(d) }[aba] || (() => abaUcs(d));
   const unidades = ctx.eu.usuario.todas_unidades ? await api('/publico/unidades') : [];
   const copiar = () => {
     const sel = h('select', { class: 'form-select', 'aria-label': 'Unidade de destino' }, unidades.filter((u) => u.id !== c.unidade_id).map((u) => h('option', { value: u.id }, `${u.acronimo} - ${u.nome}`)));
@@ -164,8 +167,11 @@ async function curso(id, aba) {
       pode('cursos', 2) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => formCurso(c) }, icone('pencil-square'), ' Dados do curso') : null,
       pode('cursos', 2) && unidades.length > 1 ? h('button', { class: 'btn btn-outline-secondary', onclick: copiar }, icone('copy'), ' Copiar para Outra Unidade') : null,
       pode('cursos', 1) ? h('button', { class: 'btn btn-outline-secondary', onclick: exportar }, icone('download'), ' Exportar JSON') : null),
-    h('p', { class: 'text-muted' }, [c.tipo, `versão ${c.versao}`, c.situacao, `${fmt(c.ch_total)}h (${fmt(c.ch_presencial)}h presencial + ${fmt(c.ch_ead)}h EAD)`,
-      `${fmt(c.horas_dia_diurno)}h/dia manhã e tarde, ${fmt(c.horas_dia_noturno)}h/dia noite`, `frequência mínima ${c.frequencia_minima}%`, `arredonda ${c.arredondamento.toLowerCase()}`].join(' · ')),
+    h('p', { class: 'text-muted mb-2' }, [c.tipo, `versão ${c.versao}`, c.situacao, c.formato_oferta].filter(Boolean).join(' · ')),
+    h('div', { class: 'resumo-curso' }, [
+      ['Carga total', `${fmt(c.ch_total)} h`], ['Presencial', `${fmt(c.ch_presencial)} h`], ['EAD', `${fmt(c.ch_ead)} h`],
+      ['Horas por dia', `${fmt(c.horas_dia_diurno)} h manhã/tarde · ${fmt(c.horas_dia_noturno)} h noite`], ['Frequência mínima', `${c.frequencia_minima}%`], ['Arredonda', c.arredondamento.toLowerCase()],
+    ].map(([t, v]) => h('div', { class: 'resumo-item' }, h('div', { class: 'resumo-rotulo' }, t), h('div', { class: 'resumo-valor' }, v)))),
     await blocoPdf(c, pode('cursos', 2)),
     alertas.length || infos.length ? h('details', { class: 'card card-body mb-3', open: alertas.length > 0 },
       h('summary', { class: 'fw-semibold' }, icone('bell'), ` Conferências do PC (${alertas.length} alerta(s), ${infos.length} informação(ões))`),
@@ -183,7 +189,7 @@ const linha = (cabecalhos, celulas, abrir) => h('tr', { role: abrir ? 'button' :
 function abaSaidas(d) {
   const cab = ['Ordem', 'Certificado', 'CH no PC', 'UCs', 'CH das UCs', 'Conferência'];
   const abrir = (s) => editor({ titulo: s ? `Saída ${s.ordem}` : 'Nova saída intermediária', defs: ent('saidas').campos,
-    valores: s || { ordem: d.saidas.length + 1 }, url: s ? `/saidas/${s.id}` : `/cursos/${d.curso.id}/saidas`, existe: Boolean(s), nivel: 'cursos',
+    secoes: [['Identificação', ['ordem', 'nome', 'ch_prevista'], true], ['Detalhamento', ['perfil', 'observacoes'], true]], valores: s || { ordem: d.saidas.length + 1 }, url: s ? `/saidas/${s.id}` : `/cursos/${d.curso.id}/saidas`, existe: Boolean(s), nivel: 'cursos',
     podeExcluir: 'Excluir esta saída? As UCs ficam sem saída associada.' });
   return h('div', {},
     pode('cursos', 2) ? h('button', { class: 'btn btn-primary mb-3', onclick: () => abrir(null) }, icone('plus-lg'), ' Nova saída') : null,
@@ -202,13 +208,21 @@ function calculoAoVivo(form, c) {
     const dias = (p) => Math.ceil(dec(ch) / dec(p));
     const lim = Math.floor(dec(ch) * (100 - c.frequencia_minima) / 100) / 10;
     const f = (p) => Math.floor(dec(lim) / dec(p));
-    alvo.textContent = `${dias(c.horas_dia_diurno)} dias de ${fmt(c.horas_dia_diurno)}h (manhã/tarde) · ${dias(c.horas_dia_noturno)} dias de ${fmt(c.horas_dia_noturno)}h (noite). `
+    const ead = Number(String(form.elements.ch_ead?.value || 0).replace(',', '.'));
+    const split = ead > 0 ? `Presencial ${fmt((dec(ch) - dec(ead)) / 10)}h + EAD ${fmt(ead)}h${ead > ch ? ' (EAD maior que a carga da UC!)' : ''}. ` : '';
+    alvo.textContent = `${split}${dias(c.horas_dia_diurno)} dias de ${fmt(c.horas_dia_diurno)}h (manhã/tarde) · ${dias(c.horas_dia_noturno)} dias de ${fmt(c.horas_dia_noturno)}h (noite). `
       + `Pode faltar até ${fmt(lim)}h (${f(c.horas_dia_diurno)} dias diurnos ou ${f(c.horas_dia_noturno)} noturnos); acima disso reprova por falta.`;
   };
   form.elements.ch.addEventListener('input', atualizar);
+  form.elements.ch_ead?.addEventListener('input', atualizar);
   atualizar();
   return alvo;
 }
+const SECOES_UC = [
+  ['Identificação', ['numero', 'tipo', 'ch', 'ch_ead', 'nome'], true],
+  ['Posição no curso', ['saida_id', 'correquisito', 'qtd_indicadores', 'controla_frequencia'], true],
+  ['Plano da UC', ['perfil_docente', 'apresentacao', 'habilidades', 'atitudes', 'bibliografia_basica', 'bibliografia_complementar', 'observacoes'], false],
+];
 function formUc(d, uc) {
   const c = d.curso;
   const defs = ent('ucs').campos.filter((x) => !(c.livre && ['saida_id', 'correquisito', 'qtd_indicadores', 'habilidades', 'atitudes'].includes(x.nome))).map((x) => (x.nome === 'saida_id'
@@ -216,7 +230,7 @@ function formUc(d, uc) {
   const proximo = (d.ucs.at(-1)?.numero ?? 0) + 1;
   const form = editor({ titulo: uc ? `Editar UC ${uc.numero}` : 'Nova unidade curricular', defs, valores: uc || { numero: proximo },
     url: uc ? `/ucs/${uc.id}` : `/cursos/${c.id}/ucs`, existe: Boolean(uc), nivel: 'ucs',
-    podeExcluir: 'Excluir a UC apaga seus conteúdos e indicadores. Confirma?', extra: (f) => calculoAoVivo(f, c) });
+    secoes: SECOES_UC, podeExcluir: 'Excluir a UC apaga seus conteúdos e indicadores. Confirma?', extra: (f) => calculoAoVivo(f, c) });
   const t = form.elements.tipo;
   t.addEventListener('change', () => { form.elements.controla_frequencia.checked = t.value !== 'Projeto Integrador' && t.value !== 'Palestra/Evento'; });
   return form;
@@ -294,6 +308,7 @@ function formConteudo(d, uc, k) {
   const somaOutros = outros.reduce((s, x) => s + dec(x.ch), 0);
   const saldo = Math.max(0, (dec(uc.ch) - somaOutros) / 10);
   const form = editor({ titulo: k ? `Editar conteúdo ${uc.calculo.chave}-${k.numero}` : `Novo conteúdo - ${uc.calculo.chave}`, defs,
+    secoes: [['Identificação', ['numero', 'nome', 'ch', 'docente_id'], true], ['Detalhamento', ['descricao', 'observacoes'], true]],
     valores: k || { ch: saldo || '' }, url: k ? `/conteudos/${k.id}` : `/ucs/${uc.id}/conteudos`, existe: Boolean(k), nivel: 'conteudos',
     podeExcluir: 'Excluir este conteúdo? Os indicadores ligados a ele ficam sem conteúdo.',
     extra: (f) => {
@@ -345,6 +360,7 @@ function formIndicador(d, uc, i) {
   const defs = ent('indicadores').campos.map((x) => (x.nome === 'conteudo_id'
     ? { ...x, tipo: 'enum', opcoes: [{ valor: '', texto: 'Toda a UC' }, ...d.conteudos.filter((k) => k.uc_id === uc.id).map((k) => ({ valor: k.id, texto: `${k.numero} - ${k.nome}` }))] } : x));
   return editor({ titulo: i ? `Indicador ${i.numero} - ${uc.calculo.chave}` : `Novo indicador - ${uc.calculo.chave}`, defs, valores: i || {},
+    secoes: [['Identificação', ['numero', 'conteudo_id', 'descricao'], true], ['Detalhamento', ['conhecimentos', 'correlacao', 'observacoes'], true]],
     url: i ? `/indicadores/${i.id}` : `/ucs/${uc.id}/indicadores`, existe: Boolean(i), nivel: 'indicadores', podeExcluir: 'Excluir este indicador?' });
 }
 function abaIndicadores(d) {
@@ -376,6 +392,7 @@ async function abaProjetos(d) {
     const turma = { nome: 'turma_id', rotulo: 'Turma (em branco = padrão do curso, vale para todas)', tipo: 'enum', col: 12,
       opcoes: [{ valor: '', texto: 'Padrão do curso' }, ...r.turmas.map((t) => ({ valor: t.id, texto: t.codigo }))] };
     return editor({ titulo: p ? `Projeto - ${uc.chave}` : `Novo projeto - ${uc.chave}`, defs: [turma, ...ent('projetos').campos],
+      secoes: [['Identificação', ['turma_id', 'titulo', 'situacao'], true], ['Etapas do projeto', ['problematizacao', 'desenvolvimento', 'sintese', 'observacoes'], true]],
       valores: p || {}, url: p ? `/projetos/${p.id}` : `/ucs/${uc.id}/projetos`, existe: Boolean(p), nivel: 'projetos',
       podeExcluir: 'Excluir este projeto?' });
   };
@@ -393,4 +410,58 @@ async function abaProjetos(d) {
         h('div', { class: 'mt-2' }, bloco('Problematização', p.problematizacao), bloco('Desenvolvimento', p.desenvolvimento), bloco('Síntese', p.sintese), bloco('Observações', p.observacoes),
           pode('projetos', 2) ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => formProjeto(uc, p) }, 'Editar') : null))),
       r.projetos.some((p) => p.uc_id === uc.id) ? null : h('p', { class: 'text-muted mb-0' }, 'Nenhum projeto cadastrado.')))));
+}
+
+// ---------- Aulas EAD (só aparece quando o curso tem EAD) ----------
+async function abaEad(d) {
+  const r = await api(`/cursos/${d.curso.id}/ead`);
+  const TIPO_COR = { Pesquisa: 'info', Trabalho: 'primary', Projeto: 'success', Avaliação: 'danger' };
+  const formAtividade = (uc, a) => {
+    const defs = [{ nome: 'turma_id', rotulo: 'Turma (em branco = padrão do curso, vale para todas)', tipo: 'enum', col: 12,
+      opcoes: [{ valor: '', texto: 'Padrão do curso' }, ...r.turmas.map((t) => ({ valor: t.id, texto: t.codigo }))] },
+    ...ent('atividades_ead').campos.map((x) => (x.nome === 'conteudo_id'
+      ? { ...x, tipo: 'enum', opcoes: [{ valor: '', texto: 'Toda a UC' }, ...r.conteudos.filter((k) => k.uc_id === uc.id).map((k) => ({ valor: k.id, texto: `${k.numero} - ${k.nome}` }))] } : x))];
+    const doUc = r.atividades.filter((x) => x.uc_id === uc.id && x.id !== a?.id && !x.turma_id && x.situacao !== 'Arquivada');
+    const planejadas = doUc.reduce((t, x) => t + dec(x.ch), 0);
+    return editor({ titulo: a ? `Atividade EAD ${a.numero} - ${uc.chave}` : `Nova atividade EAD - ${uc.chave}`, defs,
+      secoes: [['Identificação', ['turma_id', 'numero', 'titulo', 'tipo', 'ch', 'situacao', 'conteudo_id'], true], ['Plataforma e entrega', ['plataforma', 'entrega'], true],
+        ['Orientações', ['objetivo', 'orientacoes', 'criterios', 'observacoes'], true]],
+      valores: a || { numero: doUc.length + 1, ch: Math.max(0, (dec(uc.ch_ead) - planejadas) / 10) || '' },
+      url: a ? `/ead/${a.id}` : `/ucs/${uc.id}/ead`, existe: Boolean(a), nivel: 'projetos', podeExcluir: 'Excluir esta atividade EAD?',
+      extra: (f) => {
+        const alvo = h('div', { class: 'ed-resumo' });
+        const atualizar = () => {
+          if (f.elements.turma_id.value) { alvo.textContent = 'Atividade só desta turma: vale no lugar das atividades padrão do curso ao lançar as aulas EAD.'; return; }
+          const total = (planejadas + dec(f.elements.ch.value || 0)) / 10, dif = (dec(total) - dec(uc.ch_ead)) / 10;
+          alvo.textContent = `A UC tem ${fmt(uc.ch_ead)}h de EAD; com esta atividade ficam ${fmt(total)}h planejadas. ` + (dif < 0 ? `Faltam ${fmt(-dif)}h.` : dif > 0 ? `Excede em ${fmt(dif)}h.` : 'Fecha exatamente a carga EAD da UC.');
+        };
+        f.elements.ch.addEventListener('input', atualizar); f.elements.turma_id.addEventListener('change', atualizar);
+        atualizar();
+        return alvo;
+      } });
+  };
+  const bloco = (t, v) => (v ? h('div', { class: 'mb-2' }, h('div', { class: 'fw-semibold small text-uppercase text-muted' }, t), h('p', { class: 'pre mb-0' }, v)) : null);
+  if (!r.ucs.length) return h('p', { class: 'text-muted' }, 'Nenhuma UC deste curso tem horas EAD. Informe "Dessas, EAD (h)" na UC para planejar as aulas EAD.');
+  return h('div', {}, h('p', { class: 'small text-muted' }, 'As atividades (pesquisa, trabalho, projeto...) planejam o que os alunos fazem nas horas EAD de cada UC. Ao lançar as aulas EAD da turma, cada aula recebe o título da atividade de mesmo número. Atividades de uma turma valem no lugar das padrão do curso.'),
+    r.ucs.map((uc) => {
+      const lst = r.atividades.filter((x) => x.uc_id === uc.id);
+      const padrao = lst.filter((x) => !x.turma_id && x.situacao !== 'Arquivada');
+      const plan = padrao.reduce((t, x) => t + dec(x.ch), 0) / 10;
+      const ok = dec(plan) === dec(uc.ch_ead);
+      return cartaoUc({ escopo: `cur-ead:${d.curso.id}`, id: uc.id, padrao: r.ucs.length <= 4,
+        titulo: h('span', {}, h('strong', {}, uc.chave), ` ${uc.nome}`),
+        extras: [selo(`${fmt(plan)}h de ${fmt(uc.ch_ead)}h EAD planejadas`, !padrao.length ? 'secondary' : ok ? 'success' : 'warning'),
+          pode('projetos', 2) ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => formAtividade(uc, null) }, icone('plus-lg'), ' Atividade') : null],
+        corpo: lst.length ? lst.map((a) => h('details', { class: 'border-top py-2' },
+          h('summary', {}, h('strong', {}, `${a.numero}. ${a.titulo}`), ' ', selo(a.tipo, TIPO_COR[a.tipo] || 'secondary'), ' ', selo(`${fmt(a.ch)}h`, 'light'), ' ',
+            selo(a.turma_codigo ? `Turma ${a.turma_codigo}` : 'Padrão do curso', a.turma_codigo ? 'info' : 'primary'), ' ', a.situacao !== 'Planejada' ? selo(a.situacao, a.situacao === 'Concluída' ? 'success' : 'secondary') : null),
+          h('div', { class: 'mt-2' },
+            a.conteudo_nome ? h('p', { class: 'small text-muted mb-1' }, `Conteúdo: ${a.conteudo_nome}`) : null,
+            a.plataforma ? h('p', { class: 'small text-muted mb-1' }, `Plataforma: ${a.plataforma}`) : null,
+            a.entrega ? h('p', { class: 'small text-muted mb-2' }, `Entrega: ${a.entrega}`) : null,
+            bloco('Objetivo', a.objetivo), bloco('Orientações ao aluno', a.orientacoes), bloco('Critérios de avaliação', a.criterios), bloco('Observações', a.observacoes),
+            h('div', { class: 'small text-muted mb-2' }, a.atualizado_por_nome ? `atualizado por ${a.atualizado_por_nome}` : ''),
+            pode('projetos', 2) ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => formAtividade(uc, a) }, 'Editar') : null)))
+          : h('p', { class: 'text-muted mb-0' }, 'Nenhuma atividade planejada para o EAD desta UC.') });
+    }));
 }

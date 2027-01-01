@@ -309,6 +309,29 @@ CREATE TABLE IF NOT EXISTS projetos_integradores (
   FOREIGN KEY (atualizado_por) REFERENCES funcionarios(id) ON DELETE SET NULL
 );
 
+-- Atividades das aulas EAD de uma UC (pesquisa, trabalho, projeto...). turma_id NULL = padrão do curso
+CREATE TABLE IF NOT EXISTS atividades_ead (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  uc_id INT NOT NULL,
+  turma_id INT NULL,
+  conteudo_id INT NULL,
+  numero INT NOT NULL DEFAULT 1,
+  titulo VARCHAR(200) NOT NULL,
+  tipo VARCHAR(30) NOT NULL DEFAULT 'Pesquisa',
+  ch DECIMAL(5,1) NOT NULL DEFAULT 0,
+  situacao VARCHAR(20) NOT NULL DEFAULT 'Planejada',
+  plataforma VARCHAR(200) NULL,
+  entrega VARCHAR(200) NULL,
+  objetivo TEXT, orientacoes TEXT, criterios TEXT,
+  observacoes VARCHAR(2000),
+  atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  atualizado_por INT NULL,
+  FOREIGN KEY (uc_id) REFERENCES ucs(id) ON DELETE CASCADE,
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE,
+  FOREIGN KEY (conteudo_id) REFERENCES conteudos(id) ON DELETE SET NULL,
+  FOREIGN KEY (atualizado_por) REFERENCES funcionarios(id) ON DELETE SET NULL
+);
+
 -- Modelos de feedback (unidade_id NULL = todas as unidades)
 CREATE TABLE IF NOT EXISTS feedbacks (
   id INT AUTO_INCREMENT PRIMARY KEY,

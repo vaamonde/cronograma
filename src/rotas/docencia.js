@@ -76,6 +76,58 @@ router.delete('/projetos/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- Aulas EAD (atividades de pesquisa, trabalho e projeto da UC) ----------
+router.get('/cursos/:id/ead', async (req, res) => {
+  exigir(req.u, 'projetos');
+  const c = await cursoDe(req.params.id, req.u);
+  const ucs = await q('SELECT id, numero, nome, ch, ch_ead FROM ucs WHERE curso_id=? AND ch_ead>0 ORDER BY numero', [c.id]);
+  const atividades = await q(`SELECT a.*, t.codigo turma_codigo, k.nome conteudo_nome, f.nome atualizado_por_nome FROM atividades_ead a
+    JOIN ucs u ON u.id=a.uc_id LEFT JOIN turmas t ON t.id=a.turma_id LEFT JOIN conteudos k ON k.id=a.conteudo_id LEFT JOIN funcionarios f ON f.id=a.atualizado_por
+    WHERE u.curso_id=? ORDER BY a.turma_id IS NOT NULL, a.numero, a.id`, [c.id]);
+  const turmas = await q('SELECT id, codigo FROM turmas WHERE curso_id=? ORDER BY codigo', [c.id]);
+  const conteudos = await q('SELECT k.id, k.uc_id, k.numero, k.nome FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ORDER BY u.numero, k.numero', [c.id]);
+  for (const u of ucs) u.chave = `${c.acronimo}-${u.numero}`;
+  res.json({ curso: c, ucs, atividades, turmas, conteudos });
+});
+async function prepararEad(corpo, uc, u) {
+  if (!(Number(uc.ch_ead) > 0)) throw new Erro('Esta UC não tem horas EAD. Informe "Dessas, EAD (h)" na UC.');
+  const d = validar(E.atividades_ead.campos, corpo);
+  d.turma_id = fk(corpo?.turma_id);
+  if (d.turma_id && !(await um('SELECT 1 x FROM turmas WHERE id=? AND curso_id=? AND unidade_id=?', [d.turma_id, uc.curso_id, u.unidade_id]))) throw new Erro('Turma de outro curso ou unidade.');
+  d.conteudo_id = fk(d.conteudo_id);
+  if (d.conteudo_id && !(await um('SELECT 1 x FROM conteudos WHERE id=? AND uc_id=?', [d.conteudo_id, uc.id]))) throw new Erro('Conteúdo de outra UC.');
+  d.atualizado_por = u.id;
+  return d;
+}
+router.post('/ucs/:id/ead', async (req, res) => {
+  exigir(req.u, 'projetos', 2);
+  const uc = await ucDe(req.params.id, req.u);
+  const r = await q('INSERT INTO atividades_ead SET ?', [{ ...await prepararEad(req.body, uc, req.u), uc_id: uc.id }]);
+  await auditar(req, 'incluir', 'atividades_ead', r.insertId);
+  res.status(201).json({ id: r.insertId });
+});
+async function eadDe(id, u) {
+  const a = await um(`SELECT a.*, x.curso_id FROM atividades_ead a JOIN ucs x ON x.id=a.uc_id JOIN cursos c ON c.id=x.curso_id WHERE a.id=? AND c.unidade_id=?`, [Number(id) || 0, u.unidade_id]);
+  if (!a) throw new Erro('Atividade não encontrada.', 404);
+  await escopo.exigirCurso(u, { id: a.curso_id }, Erro);
+  return a;
+}
+router.put('/ead/:id', async (req, res) => {
+  exigir(req.u, 'projetos', 2);
+  const a = await eadDe(req.params.id, req.u);
+  const uc = await ucDe(a.uc_id, req.u);
+  await q('UPDATE atividades_ead SET ? WHERE id=?', [await prepararEad(req.body, uc, req.u), a.id]);
+  await auditar(req, 'alterar', 'atividades_ead', a.id);
+  res.json({ id: a.id });
+});
+router.delete('/ead/:id', async (req, res) => {
+  exigir(req.u, 'projetos', 3);
+  const a = await eadDe(req.params.id, req.u);
+  await q('DELETE FROM atividades_ead WHERE id=?', [a.id]);
+  await auditar(req, 'excluir', 'atividades_ead', a.id);
+  res.json({ ok: true });
+});
+
 // ---------- Afinidades ----------
 router.get('/cursos/:id/afinidades', async (req, res) => {
   exigir(req.u, 'afinidades');

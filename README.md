@@ -472,6 +472,13 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.11 - Telas de Cursos e UCs padronizadas e Aulas EAD
+
+- **Grade padrão dos formulários** (todas as telas de cadastro): rótulo, campo e dica alinhados por linha, seções com título, rodapé fixo com Salvar/Excluir.
+- Dados do Curso, UC, Saída, Conteúdo, Indicador e Projeto reorganizados em seções; cabeçalho do curso com quadro-resumo (carga, presencial, EAD, horas por dia, frequência); formato de oferta acompanha as horas EAD; UC mostra presencial + EAD.
+- **Aba Aulas EAD** (só em curso com EAD, depois de Projeto Integrador): atividades por UC (pesquisa, trabalho, projeto...) com horas, conteúdo, plataforma, entrega, objetivo, orientações e critérios; padrão do curso ou por turma; ao lançar o EAD a aula n recebe o título da atividade n. Tabela `atividades_ead`.
+- Correção: o assistente de turma nova ganhou o campo **Dia das aulas EAD** (antes o EAD automático nunca disparava por ali); a cópia de turma mantém o dia do EAD.
+
 ## Versão 2.10.10 - Correção: salvar curso
 
 - Editar curso dava `form.elements[c.nome] is undefined`: o campo **Área / centro de custo** (2.10.6) não estava em nenhuma seção do formulário. Agora aparece em Identificação, e qualquer campo futuro fora das seções vai para "Outros".
