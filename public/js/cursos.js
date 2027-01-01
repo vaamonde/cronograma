@@ -20,6 +20,8 @@ const selo = (t, cor) => h('span', { class: `badge text-bg-${cor}` }, t);
 // Janela de edição genérica: salvar, excluir e ajustes específicos
 export function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExcluir, depois, aposExcluir, extra, secoes }) {
   let m;
+  // Campo que não está em nenhuma seção não existe no formulário: vai ao fim (evita erro ao salvar)
+  if (secoes) { const nomes = new Set(secoes.flatMap((s) => s[1])); const sobra = defs.filter((c) => !nomes.has(c.nome)).map((c) => c.nome); if (sobra.length) secoes = [...secoes, ['Outros', sobra, false]]; }
   const fechar = () => { m.hide(); (depois || recarregar)(); };
   const corpo = secoes
     ? secoes.map(([t, nomes, aberta]) => h('details', { class: 'mb-3', open: aberta },
@@ -72,7 +74,7 @@ async function listaCursos() {
 }
 
 const SECOES_CURSO = [
-  ['Identificação', ['nome', 'acronimo', 'versao', 'tipo', 'situacao', 'formato_oferta', 'livre'], true],
+  ['Identificação', ['nome', 'acronimo', 'versao', 'tipo', 'situacao', 'formato_oferta', 'area', 'livre'], true],
   ['Carga horária e estrutura', ['ch_total', 'ch_presencial', 'ch_ead', 'qtd_ucs', 'qtd_pi', 'qtd_saidas'], true],
   ['Regras de cálculo (dias, faltas e arredondamento)', ['horas_dia_diurno', 'horas_dia_noturno', 'frequencia_minima', 'arredondamento', 'tolerancia_excesso'], true],
   ['Dados do Plano de Curso', ['numero_plano', 'ficha_tecnica', 'cbo', 'area_negocio', 'subarea', 'eixo', 'resolucao', 'vigencia_inicio', 'escolaridade_minima', 'estagio', 'curso_experimental'], false],

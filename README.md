@@ -472,6 +472,10 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.10 - Correção: salvar curso
+
+- Editar curso dava `form.elements[c.nome] is undefined`: o campo **Área / centro de custo** (2.10.6) não estava em nenhuma seção do formulário. Agora aparece em Identificação, e qualquer campo futuro fora das seções vai para "Outros".
+
 ## Versão 2.10.9 - Cursos técnicos com EAD (Informática 2027)
 
 - **Dia das aulas EAD** na turma (ex.: sexta); "Dias de aula presenciais" ficam só com os dias presenciais.
