@@ -202,6 +202,20 @@ REL['projetos-resumo'] = async (req) => {
 };
 
 // ---------- 6) Atividades externas do ano ----------
+REL.coberturas = async (req) => {
+  const un = req.u.unidade_id;
+  const { de, ate } = intervalo(req, 90);
+  const e = escopo.porTurma(req.u, 'a.turma_id');
+  const l = await q(`SELECT a.data, a.horas, a.status, a.motivo_cobertura motivo, t.codigo turma, k.nome conteudo, prev.nome previsto, quem.nome lecionou
+    FROM aulas a JOIN turmas t ON t.id=a.turma_id LEFT JOIN conteudos k ON k.id=a.conteudo_id JOIN funcionarios quem ON quem.id=a.docente_id JOIN funcionarios prev ON prev.id=a.docente_previsto_id
+    WHERE a.unidade_id=? AND a.docente_previsto_id<>a.docente_id AND a.status<>'Cancelada' AND a.data BETWEEN ? AND ?${e.sql} ORDER BY a.data, t.codigo`, [un, de, ate, ...e.params]);
+  const br = (d) => String(d).split('-').reverse().join('/');
+  const por = new Map();
+  for (const x of l) { const v = por.get(x.lecionou) || { aulas: 0, horas: 0 }; v.aulas++; v.horas += Number(x.horas); por.set(x.lecionou, v); }
+  return { resumo: [{ rotulo: 'Aulas cobertas', valor: l.length }, { rotulo: 'Horas', valor: `${r1(l.reduce((s, x) => s + Number(x.horas), 0))} h` }, { rotulo: 'Docentes que cobriram', valor: por.size }],
+    secoes: [{ titulo: 'Horas cobertas por docente', nota: 'Quem lecionou a aula: conta no 70/30, na carga e no Banco de Horas dele.', colunas: ['Docente', 'Aulas', 'Horas'], linhas: [...por.entries()].sort((a, b) => b[1].horas - a[1].horas).map(([n, v]) => [n, v.aulas, `${r1(v.horas)} h`]) },
+      { titulo: 'Aulas com cobertura', colunas: ['Data', 'Turma', 'Conteúdo', 'Previsto', 'Lecionou', 'Horas', 'Motivo', 'Situação'], linhas: l.map((x) => [br(x.data), x.turma, x.conteudo || '-', x.previsto, x.lecionou, Number(x.horas), x.motivo || '-', x.status]) }] };
+};
 REL['externas-ano'] = async (req) => {
   const un = req.u.unidade_id;
   const ano = Number(req.query.ano) || new Date().getFullYear();
@@ -258,14 +272,14 @@ REL['cobertura-afinidades'] = async (req) => {
   const cursos = await q(`SELECT c.id, c.acronimo, c.versao FROM cursos c WHERE c.unidade_id=?${eC.sql} ORDER BY c.acronimo, c.versao`, [un, ...eC.params]);
   const c = fk(req.query.curso_id) ? cursos.find((x) => x.id === fk(req.query.curso_id)) : cursos[0];
   if (!c) return { resumo: [], secoes: [] };
-  const k = await q(`SELECT k.id, u.numero uc, k.numero, k.nome, k.ch, d.nome docente,
+  const k = await q(`SELECT k.id, u.numero uc, k.numero, k.nome, k.ch,
       SUM(a.nivel=3) av, SUM(a.nivel=2) it, SUM(a.nivel=1) ba FROM conteudos k JOIN ucs u ON u.id=k.uc_id LEFT JOIN afinidades a ON a.conteudo_id=k.id
       AND EXISTS (SELECT 1 FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.id=a.funcionario_id AND f.ativo=1)
-      LEFT JOIN funcionarios d ON d.id=k.docente_id WHERE u.curso_id=? GROUP BY k.id, u.numero, k.numero, k.nome, k.ch, d.nome ORDER BY u.numero, k.numero`, [un, c.id]);
+      WHERE u.curso_id=? GROUP BY k.id, u.numero, k.numero, k.nome, k.ch ORDER BY u.numero, k.numero`, [un, c.id]);
   const aptos = (x) => Number(x.av) + Number(x.it) + Number(x.ba);
   const sem = k.filter((x) => aptos(x) === 0), um1 = k.filter((x) => aptos(x) === 1);
-  const linha = (x) => [`${x.uc}.${x.numero}`, x.nome, Number(x.ch), Number(x.av), Number(x.it), Number(x.ba), cel(aptos(x), aptos(x) === 0 ? 'danger' : aptos(x) === 1 ? 'warning' : 'success'), x.docente || '-'];
-  const cab = ['UC.Cont.', 'Conteúdo', 'Carga (h)', 'Avançado', 'Intermediário', 'Básico', 'Docentes aptos', 'Docente definido'];
+  const linha = (x) => [`${x.uc}.${x.numero}`, x.nome, Number(x.ch), Number(x.av), Number(x.it), Number(x.ba), cel(aptos(x), aptos(x) === 0 ? 'danger' : aptos(x) === 1 ? 'warning' : 'success')];
+  const cab = ['UC.Cont.', 'Conteúdo', 'Carga (h)', 'Avançado', 'Intermediário', 'Básico', 'Docentes aptos'];
   return { resumo: [{ rotulo: 'Curso', valor: `${c.acronimo} v${c.versao}` }, { rotulo: 'Conteúdos', valor: k.length }, { rotulo: 'Sem docente apto', valor: sem.length, tom: sem.length ? 'danger' : 'success' }, { rotulo: 'Só um docente apto', valor: um1.length, tom: um1.length ? 'warning' : 'success' }],
     secoes: [{ titulo: 'Conteúdos sem nenhum docente apto', nota: 'Docentes ativos da unidade com afinidade (qualquer nível) no conteúdo. Para marcar rápido, use Afinidades > Aplicar em lote.', colunas: cab, linhas: sem.map(linha) },
       { titulo: 'Conteúdos com um só docente apto (risco de ficar sem substituto)', colunas: cab, linhas: um1.map(linha) },

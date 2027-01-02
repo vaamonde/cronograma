@@ -1,3 +1,4 @@
+const { docentePadrao } = require('../lib/principal');
 // Conferência da carga horária da turma (UC e conteúdo) e correção automática da agenda pela regra do curso
 const router = require('express').Router();
 const { q, transacao } = require('../db');
@@ -75,7 +76,7 @@ async function sincronizarPlano(tx, turma, ucIds = null) {
     for (const f of fs) {
       const l = meus.find((x) => x.numero === f.numero);
       const h = horasGravar(f, turma.horas_dia);
-      if (!l) { await tx('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, horas, dia_uc, aula_n, docente_id) VALUES (?,?,?,?,?,?,?)', [turma.id, k.id, f.numero, h, f.dia, f.aula_n, meus.find((x) => x.docente_id)?.docente_id ?? k.docente_id]); r.criadas++; }
+      if (!l) { await tx('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, horas, dia_uc, aula_n, docente_id) VALUES (?,?,?,?,?,?,?)', [turma.id, k.id, f.numero, h, f.dia, f.aula_n, meus.find((x) => x.docente_id)?.docente_id ?? await docentePadrao(tx, turma.id, k.uc_id)]); r.criadas++; }
       else if ((l.horas === null ? null : Number(l.horas)) !== h || l.dia_uc !== f.dia || l.aula_n !== f.aula_n) { await tx('UPDATE plano_aulas SET horas=?, dia_uc=?, aula_n=? WHERE id=?', [h, f.dia, f.aula_n, l.id]); r.ajustadas++; }
     }
     for (const l of meus.filter((x) => x.numero > fs.length)) {

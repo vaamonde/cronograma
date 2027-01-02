@@ -15,6 +15,7 @@ export const RELATORIOS_GESTAO = [
   ['ocupacao-salas', 'Ocupação de salas e laboratórios', 'door-open', 'Períodos ocupados e livres de cada espaço (aulas e reservas aprovadas), com horas livres.', 'Gestão', ['intervalo30', 'periodo']],
   ['agenda-docente', 'Agenda semanal do docente (70/30)', 'calendar-week', 'Aulas da semana por dia e período, horas em sala, projetos e horas para planejamento.', 'Gestão', ['docente', 'semana']],
   ['externas-ano', 'Atividades externas do ano', 'signpost-2', 'Horas, turmas, docentes acompanhantes, autorizações de menores e custo.', 'Gestão', ['ano']],
+  ['coberturas', 'Coberturas de aula (docente que assumiu)', 'person-check', 'Aulas em que outro docente assumiu a turma, com o docente previsto, quem lecionou, o motivo e as horas por docente.', 'Gestão', ['intervalo90']],
   ['evasao', 'Evasão e conclusão', 'door-closed', 'Por turma e curso: matriculados, ativos, concluintes, saídas e motivos (sem nomes).', 'Gestão', ['curso-opt']],
   ['cobertura-afinidades', 'Cobertura de afinidades', 'diagram-3', 'Conteúdos sem docente apto ou com um só docente, por curso.', 'Gestão', ['curso']],
   ['equipamentos-uso', 'Uso de equipamentos', 'pc-display', 'Reservas com equipamento, chamados da manutenção e saídas temporárias.', 'Gestão', ['intervalo90']],

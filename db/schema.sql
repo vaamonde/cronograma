@@ -271,6 +271,8 @@ CREATE TABLE IF NOT EXISTS turmas (
   data_inicio DATE,
   dias_semana VARCHAR(40) NOT NULL DEFAULT 'Segunda,Terça,Quarta,Quinta,Sexta',
   dia_ead VARCHAR(10) NULL,                 -- dia da semana das aulas EAD (ex.: Sexta); as presenciais usam dias_semana
+  docente_principal_id INT NULL,                  -- curso livre: docente de todas as aulas; técnico: padrão das UCs sem principal
+  sala_id INT NULL,                              -- sala padrão da turma
   situacao VARCHAR(60) NOT NULL DEFAULT 'Planejada',
   observacoes TEXT,
   UNIQUE (unidade_id, codigo),
@@ -290,6 +292,7 @@ CREATE TABLE IF NOT EXISTS plano_aulas (
   docente_id INT NULL,
   docente2_id INT NULL,                         -- dupla docência: segundo docente na mesma aula
   tema_dupla VARCHAR(120) NULL,
+  sala_id INT NULL,                             -- sala deste conteúdo na turma (vazio = sala padrão da turma)
   planejada TEXT, executada TEXT,
   recursos VARCHAR(500), observacoes VARCHAR(1000),
   UNIQUE (turma_id, conteudo_id, numero),
@@ -460,6 +463,8 @@ CREATE TABLE IF NOT EXISTS aulas (
   docente_id INT NULL,
   docente2_id INT NULL,                         -- dupla docência: segundo docente, na mesma turma, horário e sala (conta como aula dada para os dois)
   tema_dupla VARCHAR(120) NULL,                 -- tema transversal tratado em dupla (ex.: Cyberbullying)
+  docente_previsto_id INT NULL,                 -- cobertura: docente previsto no plano (docente_id passa a ser quem lecionou)
+  motivo_cobertura VARCHAR(200) NULL,
   sala_id INT NULL,
   status VARCHAR(40) NOT NULL DEFAULT 'Planejada',
   motivo VARCHAR(80),
@@ -1202,4 +1207,16 @@ CREATE TABLE IF NOT EXISTS bh_conferencias (
   PRIMARY KEY (funcionario_id, competencia),
   FOREIGN KEY (funcionario_id) REFERENCES funcionarios(id) ON DELETE CASCADE,
   FOREIGN KEY (unidade_id) REFERENCES unidades(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- v2.10.17: docente principal por UC (curso técnico) em cada turma
+CREATE TABLE IF NOT EXISTS turma_uc_docentes (
+  turma_id INT NOT NULL,
+  uc_id INT NOT NULL,
+  docente_id INT NULL,
+  PRIMARY KEY (turma_id, uc_id),
+  CONSTRAINT fk_tud_turma FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE,
+  CONSTRAINT fk_tud_uc FOREIGN KEY (uc_id) REFERENCES ucs(id) ON DELETE CASCADE,
+  CONSTRAINT fk_tud_docente FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

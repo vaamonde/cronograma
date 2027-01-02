@@ -1,3 +1,4 @@
+const { docentePadrao } = require('../lib/principal');
 // Atividade externa: visita técnica, feira, evento fora da unidade. Dados extras do dia de aula,
 // docentes acompanhantes e autorização dos alunos menores de idade.
 const router = require('express').Router();
@@ -64,15 +65,14 @@ async function conferirUc(d, computa, turma, run = q) {
 async function docenteDe(d, turma, run = q) {
   if (d.docente_id) return d.docente_id;
   if (d.conteudo_id) {
-    const r = (await run(`SELECT COALESCE((SELECT p.docente_id FROM plano_aulas p WHERE p.turma_id=? AND p.conteudo_id=k.id AND p.docente_id IS NOT NULL ORDER BY p.numero LIMIT 1), k.docente_id) docente_id FROM conteudos k WHERE k.id=?`, [turma.id, d.conteudo_id]))[0];
+    const r = (await run(`SELECT (SELECT p.docente_id FROM plano_aulas p WHERE p.turma_id=? AND p.conteudo_id=k.id AND p.docente_id IS NOT NULL ORDER BY p.numero LIMIT 1) docente_id FROM conteudos k WHERE k.id=?`, [turma.id, d.conteudo_id]))[0];
     if (r?.docente_id) return r.docente_id;
   }
   if (d.uc_id) {
     const r = (await run(`SELECT p.docente_id FROM plano_aulas p JOIN conteudos k ON k.id=p.conteudo_id WHERE p.turma_id=? AND k.uc_id=? AND p.docente_id IS NOT NULL
       GROUP BY p.docente_id ORDER BY COUNT(*) DESC LIMIT 1`, [turma.id, d.uc_id]))[0];
     if (r?.docente_id) return r.docente_id;
-    const k = (await run('SELECT docente_id FROM conteudos WHERE uc_id=? AND docente_id IS NOT NULL GROUP BY docente_id ORDER BY COUNT(*) DESC LIMIT 1', [d.uc_id]))[0];
-    if (k?.docente_id) return k.docente_id;
+    return await docentePadrao(run, turma.id, d.uc_id);
   }
   return null;
 }

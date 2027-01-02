@@ -472,6 +472,14 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.17 - Docente principal, cobertura e agenda atualizada pelo plano
+
+- **Conteúdos/competências sem "Docente habilitado"**: o curso não depende de docente; quem leciona vem da turma, do Plano Coletivo e das Afinidades (a lista de docentes mostra primeiro quem tem afinidade).
+- **Docente principal**: curso livre, em Dados da turma; curso técnico, por UC no Plano Coletivo (no Projeto Integrador: docente responsável, com aviso para fechar a UC e a saída intermediária). É só o padrão: cada conteúdo e aula pode ter outro docente. **Sala padrão** da turma e sala por conteúdo.
+- **Atualizar a agenda pelo plano**: troca de docente/sala no plano mostra uma prévia e atualiza as aulas já lançadas (todas as não executadas ou a partir de uma data); nunca mexe em executadas, canceladas ou com cobertura; conflitos aparecem na prévia e cada troca vai para o histórico. Botão "Atualizar agenda pelo plano" e verificação após "Gerar plano e aulas na agenda".
+- **Cobertura de aula**: outro docente assume a aula ou o dia da turma sem alterar o plano; o docente previsto fica guardado, o que lecionou vale para 70/30, carga, escala e Banco de Horas; relatórios e TV mostram quem lecionou. Alertas de chamada pendente incluem o segundo docente da dupla.
+- Banco: `turmas.docente_principal_id`, `turmas.sala_id`, `plano_aulas.sala_id`, `aulas.docente_previsto_id`, `aulas.motivo_cobertura` e a tabela `turma_uc_docentes` (migração automática; a coluna `conteudos.docente_id` fica no banco, sem uso).
+
 ## Versão 2.10.16 - Dupla Docência
 
 - **Dois docentes na mesma aula, turma, horário e sala** (ex.: infraestrutura + psicossocial em Cyberbullying, Racismo, Homofobia). Campos novos "Segundo docente (dupla docência)" e "Tema da dupla docência" na Agenda e no Plano Coletivo (por aula ou por conteúdo). A dupla do plano é copiada ao lançar as aulas.

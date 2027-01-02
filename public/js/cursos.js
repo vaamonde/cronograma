@@ -22,7 +22,7 @@ export function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExc
   let m;
   // Campo que não está em nenhuma seção não existe no formulário: vai ao fim (evita erro ao salvar)
   if (secoes) { const nomes = new Set(secoes.flatMap((s) => s[1])); const sobra = defs.filter((c) => !nomes.has(c.nome)).map((c) => c.nome); if (sobra.length) secoes = [...secoes, ['Outros', sobra, false]]; }
-  const fechar = () => { m.hide(); (depois || recarregar)(); };
+  const fechar = (resp) => { m.hide(); (depois || recarregar)(resp); };
   const corpo = secoes
     ? secoes.map(([t, nomes, aberta]) => (aberta === false
       ? h('details', { class: 'ed-secao' }, h('summary', {}, t), campos(defs.filter((c) => nomes.includes(c.nome)), valores))
@@ -30,9 +30,9 @@ export function editor({ titulo, defs, valores = {}, url, existe, nivel, podeExc
     : campos(defs, valores);
   const lugarExtra = h('div');
   const form = h('form', { onsubmit: tentar(async () => {
-    await api(url, { method: existe ? 'PUT' : 'POST', body: ler(form, defs) });
+    const resp = await api(url, { method: existe ? 'PUT' : 'POST', body: ler(form, defs) });
     aviso('Salvo.');
-    fechar();
+    fechar(resp);
   }) }, h('fieldset', { disabled: !pode(nivel, 2) }, corpo, lugarExtra,
     h('div', { class: 'ed-rodape d-flex gap-2 justify-content-end' },
       existe && podeExcluir && pode(nivel, 3) ? h('button', { type: 'button', class: 'btn btn-outline-danger me-auto', onclick: tentar(async () => {
@@ -145,7 +145,7 @@ async function curso(id, aba) {
   const unidades = ctx.eu.usuario.todas_unidades ? await api('/publico/unidades') : [];
   const copiar = () => {
     const sel = h('select', { class: 'form-select', 'aria-label': 'Unidade de destino' }, unidades.filter((u) => u.id !== c.unidade_id).map((u) => h('option', { value: u.id }, `${u.acronimo} - ${u.nome}`)));
-    const m = modal('Copiar curso para outra unidade', h('div', {}, h('p', { class: 'small' }, 'Copia o curso com saídas, UCs, conteúdos e indicadores. Os docentes habilitados não são copiados.'), sel,
+    const m = modal('Copiar curso para outra unidade', h('div', {}, h('p', { class: 'small' }, 'Copia o curso com saídas, UCs, conteúdos e indicadores. Os docentes não fazem parte do curso: ficam na turma, no Plano Coletivo e nas Afinidades.'), sel,
       h('div', { class: 'text-end mt-3' }, h('button', { class: 'btn btn-primary', onclick: tentar(async () => {
         await api(`/cursos/${c.id}/copiar`, { method: 'POST', body: { unidade_id: Number(sel.value) } });
         aviso('Curso copiado. Troque de unidade para vê-lo.'); m.hide();
@@ -306,13 +306,12 @@ function abaUcs(d) {
 
 // ---------- Conteúdos / competências ----------
 function formConteudo(d, uc, k) {
-  const defs = ent('conteudos').campos.map((x) => (x.nome === 'docente_id'
-    ? { ...x, tipo: 'enum', opcoes: [{ valor: '', texto: 'A definir' }, ...(d.docentes || []).map((p) => ({ valor: p.id, texto: p.nome }))] } : x));
+  const defs = ent('conteudos').campos;
   const outros = d.conteudos.filter((x) => x.uc_id === uc.id && x.id !== k?.id);
   const somaOutros = outros.reduce((s, x) => s + dec(x.ch), 0);
   const saldo = Math.max(0, (dec(uc.ch) - somaOutros) / 10);
   const form = editor({ titulo: k ? `Editar conteúdo ${uc.calculo.chave}-${k.numero}` : `Novo conteúdo - ${uc.calculo.chave}`, defs,
-    secoes: [['Identificação', ['numero', 'nome', 'ch', 'docente_id'], true], ['Detalhamento', ['descricao', 'observacoes'], true]],
+    secoes: [['Identificação', ['numero', 'nome', 'ch'], true], ['Detalhamento', ['descricao', 'observacoes'], true]],
     valores: k || { ch: saldo || '' }, url: k ? `/conteudos/${k.id}` : `/ucs/${uc.id}/conteudos`, existe: Boolean(k), nivel: 'conteudos',
     podeExcluir: 'Excluir este conteúdo? Os indicadores ligados a ele ficam sem conteúdo.',
     extra: (f) => {
@@ -338,7 +337,7 @@ function abaConteudos(d) {
   const area = h('div');
   const desenhar = () => area.replaceChildren(...comp.filter((u) => !sel.value || String(u.id) === sel.value).map((u) => {
     const k = u.calculo, lst = d.conteudos.filter((x) => x.uc_id === u.id);
-    const cab = ['Chave', 'Conteúdo / competência', 'CH', 'Dias manhã/tarde', 'Dias noite', 'Docente'];
+    const cab = ['Chave', 'Conteúdo / competência', 'CH', 'Dias manhã/tarde', 'Dias noite'];
     return cartaoUc({ escopo: `cur-cont:${c.id}`, id: u.id, padrao: comp.length <= 4, forcar: Boolean(sel.value),
       titulo: h('span', {}, h('strong', {}, k.chave), ` ${u.nome}`),
       extras: [selo(k.situacao, COR[k.situacao]), h('span', { class: 'small' }, `${fmt(k.soma_conteudos)}h de ${fmt(u.ch)}h · ${lst.length} conteúdo(s)`),
@@ -349,7 +348,7 @@ function abaConteudos(d) {
         + `Sobra no turno da noite: ${fmt(k.excesso_noturno)}h.`),
       tabela(cab, lst.map((x) => {
         const kk = calcularConteudo(x, c);
-        return linha(cab, [`${k.chave}-${x.numero}`, x.nome, `${fmt(x.ch)}h`, kk.d, kk.n, nomeDoc(x.docente_id)], () => formConteudo(d, u, x));
+        return linha(cab, [`${k.chave}-${x.numero}`, x.nome, `${fmt(x.ch)}h`, kk.d, kk.n], () => formConteudo(d, u, x));
       }), 'Sem conteúdos.')] });
   }));
   desenhar();

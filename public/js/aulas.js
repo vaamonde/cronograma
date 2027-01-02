@@ -81,6 +81,7 @@ async function telaTurma(id) {
     return { ...g[0], _trechos: g, horas: g.reduce((s, x) => s + Number(x.horas), 0), numero: null, previstas: null, parte: null, partes_total: null, plano_aula_id: null,
       conteudo_chave: g.map((x) => x.conteudo_chave).join(' + '), conteudo_nome: g.map((x) => `${x.conteudo_nome} (${fmtH(x.horas)}h)`).join(' + '),
       uc_nome: un((x) => x.uc_nome).join(' + '), uc_ch: un((x) => x.uc_ch).join(' + '), conteudo_ch: g.map((x) => x.conteudo_ch).join(' + '),
+      cobertura: g.some((x) => x.cobertura), docente_previsto_nome: un((x) => x.docente_previsto_nome).join(', '), motivo_cobertura: un((x) => x.motivo_cobertura).join('; '),
       docente_nome: un((x) => x.docentes_nomes).join(', '), docentes_nomes: un((x) => x.docentes_nomes).join(', '), sala_acronimo: un((x) => x.sala_acronimo).join(', '), status: status.length === 1 ? status[0] : status.join(' / '),
       motivo: un((x) => x.motivo).join('; '), recursos: un((x) => x.recursos).join('; '), observacoes: un((x) => x.observacoes).join('; '), marco: un((x) => x.marco).join('/'),
       conflitos: g.flatMap((x) => x.conflitos || []).filter((c) => { const k = `${c.nivel}|${c.texto}`; if (vistos.has(k)) return false; vistos.add(k); return true; }) };
@@ -118,13 +119,14 @@ async function telaTurma(id) {
     const el = h('div', {
       class: `chip-aula st-${a.status} ${nivel === 3 ? 'cf-danger' : nivel === 2 ? 'cf-warning' : ''} ${a.modalidade === 'EAD' ? 'ead' : ''}`,
       role: 'button', tabindex: 0, draggable: coordena && a.status !== 'Cancelada' ? 'true' : null,
-      title: [`${dataBR(a.data)} ${a.dia_semana}`, a.conteudo_nome, a.docentes_nomes || a.docente_nome, a.dupla && a.tema_dupla ? `Dupla docência: ${a.tema_dupla}` : null, a.sala_acronimo, ...a.conflitos.map((c) => `⚠ ${c.texto}`)].filter(Boolean).join('\n'),
+      title: [`${dataBR(a.data)} ${a.dia_semana}`, a.conteudo_nome, a.docentes_nomes || a.docente_nome, a.cobertura ? `Cobertura: ${a.docente_nome} no lugar de ${a.docente_previsto_nome}` : null, a.dupla && a.tema_dupla ? `Dupla docência: ${a.tema_dupla}` : null, a.sala_acronimo, ...a.conflitos.map((c) => `⚠ ${c.texto}`)].filter(Boolean).join('\n'),
       onclick: () => abrir(a), onkeydown: (e) => { if (e.key === 'Enter') abrir(a); },
       ondragstart: (e) => { e.dataTransfer.setData('text/plain', String(a.id)); e.dataTransfer.effectAllowed = 'move'; },
     },
     h('div', { class: 'd-flex justify-content-between gap-1' }, h('strong', {}, rotulo), a.numero && a.previstas ? h('span', {}, `${a.numero}/${a.previstas}`) : null),
     h('div', { class: 'chip-det' }, [Number(a.horas) !== Number(turma().horas_dia) ? `${String(Number(a.horas)).replace('.', ',')}h` : '', a.partes_total ? `parte ${a.parte}/${a.partes_total}` : '', a.grupo !== 'Todos' ? `Grupo ${a.grupo}` : '', a.modalidade === 'EAD' ? 'EAD' : a.sala_acronimo, a.docente_nome?.split(' ')[0]].filter(Boolean).join(' · ')),
     a.marco ? h('span', { class: 'badge text-bg-dark me-1' }, a.marco) : null,
+    a.cobertura ? h('span', { class: 'badge text-bg-info me-1', title: `Cobertura: ${a.docente_nome} no lugar de ${a.docente_previsto_nome}` }, 'cobertura') : null,
     nivel >= 2 ? icone('exclamation-triangle-fill') : null);
     return el;
   };
@@ -237,6 +239,31 @@ async function telaTurma(id) {
     return coordena ? todos : todos.filter((c) => ['status', 'motivo', 'recursos', 'observacoes'].includes(c.nome));
   }
   // Dia com mais de um conteúdo (a aula do dia é dividida): uma visão só, com acesso a cada trecho
+  // Cobertura: outro docente assume a aula (ou o dia da turma) sem mexer no planejamento
+  function cobrir(a, dia = false) {
+    const docs = d.docentes;
+    const sel = h('select', { class: 'form-select', id: 'cob-doc' }, h('option', { value: '' }, 'Escolha o docente...'),
+      docs.map((x) => h('option', { value: x.id, selected: x.id === a.docente_previsto_id && a.cobertura }, `${x.nome}${x.id === (a.docente_previsto_id || a.docente_id) ? ' (previsto)' : ''}`)));
+    const motivo = h('input', { class: 'form-control', id: 'cob-motivo', list: 'cob-motivos', maxlength: 200, placeholder: 'Ex.: Docente com atestado médico', value: a.motivo_cobertura || '' });
+    const inteiro = h('input', { type: 'checkbox', class: 'form-check-input', id: 'cob-dia', checked: dia });
+    let m;
+    const corpo = h('div', {},
+      h('p', { class: 'small text-muted' }, 'O docente escolhido passa a valer para esta aula: conta no 70/30, na carga, na escala e no banco de horas dele. O docente previsto no plano continua guardado e o plano não muda.'),
+      h('label', { class: 'form-label', for: 'cob-doc' }, 'Quem lecionou / assumiu'), sel,
+      h('label', { class: 'form-label mt-2', for: 'cob-motivo' }, 'Motivo'), motivo,
+      h('datalist', { id: 'cob-motivos' }, ['Docente com atestado médico', 'Falta do docente', 'Docente em atividade externa', 'Troca combinada entre docentes', 'Docente em férias ou afastado'].map((x) => h('option', { value: x }))),
+      h('div', { class: 'form-check mt-2' }, inteiro, h('label', { class: 'form-check-label', for: 'cob-dia' }, 'Cobrir todas as aulas do dia desta turma (mesmo período)')),
+      h('div', { class: 'd-flex gap-2 justify-content-end mt-3' },
+        h('button', { class: 'btn btn-outline-secondary', onclick: () => m.hide() }, 'Cancelar'),
+        h('button', { class: 'btn btn-primary', onclick: tentar(async () => {
+          if (!sel.value) { aviso('Escolha o docente.', 'warning'); return; }
+          const r = await api(`/aulas/${a.id}/cobrir`, { method: 'POST', body: { docente_id: Number(sel.value), motivo: motivo.value, dia: inteiro.checked } });
+          aviso(r.avisos.length ? `Cobertura registrada em ${r.atualizadas} aula(s). Atenção: ${r.avisos.join(' ')}` : `Cobertura registrada em ${r.atualizadas} aula(s).`, r.avisos.length ? 'warning' : 'success');
+          m.hide(); await atualizar();
+        }) }, icone('person-check'), ' Registrar cobertura')));
+    m = modal(a.cobertura ? 'Alterar ou desfazer a cobertura' : 'Cobrir aula', corpo);
+  }
+
   function formDia(a) {
     const ts = a._trechos;
     let m;
@@ -255,6 +282,7 @@ async function telaTurma(id) {
           for (const t of ts) await api(`/aulas/${t.id}/situacao`, { method: 'POST', body: { status: 'Executada' } });
           aviso('Dia marcado como executado.'); m.hide(); await atualizar();
         }) }, icone('check-circle'), ' Marcar o dia como executado') : null,
+        coordena ? h('button', { class: 'btn btn-outline-secondary', onclick: () => { m.hide(); cobrir(ts[0], true); } }, icone('person-check'), ' Cobrir o dia') : null,
         todos && ts.every((x) => x.status === 'Executada') ? h('button', { class: 'btn btn-outline-primary', onclick: tentar(async () => { m.hide(); await abrirChamada(ts[0].id, atualizar); }) }, icone('person-x'), ' Chamada do dia (faltas)') : null));
     m = modal(`${dataBR(a.data)} ${a.dia_semana} · ${a.conteudo_chave}`, corpo, { largo: true });
   }
@@ -280,6 +308,8 @@ async function telaTurma(id) {
     form.append(
       a ? listaAvisos(a.conflitos) : null,
       a?.plano_aula_id ? h('p', { class: 'small text-muted' }, icone('link-45deg'), ' Ligada ao Plano Coletivo desta turma.') : null,
+      a?.cobertura ? h('div', { class: 'alert alert-info py-2 small' }, icone('person-check'), ` Cobertura: ${a.docente_nome} no lugar de ${a.docente_previsto_nome}${a.motivo_cobertura ? ` (${a.motivo_cobertura})` : ''}. O plano não muda e a atualização automática pelo plano não mexe nesta aula.`) : null,
+      a && coordena && a.status !== 'Cancelada' ? h('div', { class: 'mb-3' }, h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', onclick: () => { m.hide(); cobrir(a, false); } }, icone('person-check'), a.cobertura ? ' Alterar ou desfazer cobertura' : ' Cobrir aula (outro docente assumiu)')) : null,
       moverPara,
       h('fieldset', { disabled: !(novo ? coordena : podeEditar(a)) }, campos(defs, valores, 'au')),
       externa?.el,

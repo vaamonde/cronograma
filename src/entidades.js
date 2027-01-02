@@ -178,7 +178,6 @@ module.exports = {
       c('numero', 'Nº', 'int', { col: 3, lista: true, min: 1, maxv: 99 }),
       c('nome', 'Conteúdo / competência', 'texto', { obrig: true, max: 250, lista: true, col: 9 }),
       c('ch', 'Carga horária (h)', 'dec', { obrig: true, lista: true, col: 3, min: 0.5, maxv: 2000 }),
-      c('docente_id', 'Docente habilitado', 'int', { col: 9, min: 0, maxv: 2147483647 }), // lista montada na tela
       c('descricao', 'Descrição / ementa', 'area', { max: 5000 }),
       c('observacoes', 'Observações', 'area', { max: 2000 }),
     ],
@@ -213,6 +212,8 @@ module.exports = {
       c('hora_saida', 'Saída', 'hora', { col: 4 }),
       c('dias_semana', 'Dias de aula presenciais', 'set', { obrig: true, col: 12, inicial: 'Segunda,Terça,Quarta,Quinta,Sexta', opcoes: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'], dica: 'Turma com EAD: deixe aqui só os dias presenciais (ex.: Segunda a Quinta) e informe o dia do EAD abaixo.' }),
       c('dia_ead', 'Dia das aulas EAD', 'enum', { col: 4, opcoes: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'], dica: 'Só para curso com carga horária EAD (ex.: Técnico em Informática com EAD: Sexta). Em branco: a turma não tem dia de EAD fixo.' }),
+      c('docente_principal_id', 'Docente principal', 'enum', { fonte: 'docentes', opcoes: [], col: 6, dica: 'Curso livre: docente de todas as aulas da turma (outro docente só cobre um dia). Curso técnico: opcional, vale para as UCs sem principal; o principal é escolhido por UC no Plano Coletivo.' }),
+      c('sala_id', 'Sala padrão', 'enum', { fonte: 'salas', opcoes: [], col: 6, dica: 'Sala das aulas da turma. Cada conteúdo pode ter outra sala no Plano Coletivo.' }),
       c('observacoes', 'Observações', 'area', { max: 3000 }),
     ],
   },

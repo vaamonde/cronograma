@@ -2620,6 +2620,93 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await admin('PUT', `/api/turmas/${mid}/plano/docente`, { conteudo_id: k0.id, docente_id: docenteId, docente2_id: docenteId })).s, 400);
       assert.strictEqual((await admin('PUT', `/api/turmas/${mid}/plano/docente`, { conteudo_id: k0.id, docente_id: '', docente2_id: coordId })).s, 400);
     });
+    await t.test('Etapa37: docente principal, sincronizar agenda pelo plano, cobertura e sala', async () => {
+      const mid = (await um("SELECT id FROM turmas WHERE codigo='AUTO34-M'")).id;
+      // 1) conteúdo não tem mais "docente habilitado"
+      const eu = (await admin('GET', '/api/eu')).d;
+      assert.ok(!eu.entidades.conteudos.campos.some((c) => c.nome === 'docente_id'));
+      assert.ok(eu.entidades.turmas.campos.some((c) => c.nome === 'docente_principal_id') && eu.entidades.turmas.campos.some((c) => c.nome === 'sala_id'));
+      // 2) principal da turma: o plano sem docente passa a ter o principal; o já definido fica
+      const turma = (await admin('GET', `/api/turmas/${mid}`)).d;
+      const salaId = (await pool.query('SELECT id FROM salas WHERE unidade_id=? AND ativo=1 ORDER BY id LIMIT 1', [tit]))[0][0]?.id;
+      const bad = await admin('PUT', `/api/turmas/${mid}`, { ...turma, docente_principal_id: 999999 });
+      assert.strictEqual(bad.s, 400);
+      const antes = (await pool.query('SELECT COUNT(*) n FROM plano_aulas WHERE turma_id=? AND docente_id IS NULL', [mid]))[0][0].n;
+      const r1 = await admin('PUT', `/api/turmas/${mid}`, { ...turma, docente_principal_id: docenteId, sala_id: salaId || '' });
+      assert.strictEqual(r1.s, 200, JSON.stringify(r1.d));
+      assert.strictEqual(r1.d.mudou_docente, true);
+      assert.strictEqual(r1.d.plano_atualizado >= Number(antes), true);
+      assert.strictEqual((await pool.query('SELECT COUNT(*) n FROM plano_aulas WHERE turma_id=? AND docente_id IS NULL', [mid]))[0][0].n, 0);
+      // 3) principal de UC (curso técnico): sobrepõe o da turma no plano daquela UC
+      const uc = (await pool.query('SELECT DISTINCT k.uc_id FROM plano_aulas p JOIN conteudos k ON k.id=p.conteudo_id WHERE p.turma_id=? LIMIT 1', [mid]))[0][0].uc_id;
+      assert.strictEqual((await admin('PUT', `/api/turmas/${mid}/uc/${uc}/docente`, { docente_id: 999999 })).s, 400);
+      const ru = await admin('PUT', `/api/turmas/${mid}/uc/${uc}/docente`, { docente_id: coordId });
+      assert.strictEqual(ru.s, 200, JSON.stringify(ru.d));
+      assert.ok((await pool.query('SELECT COUNT(*) n FROM plano_aulas p JOIN conteudos k ON k.id=p.conteudo_id WHERE p.turma_id=? AND k.uc_id=? AND p.docente_id=?', [mid, uc, coordId]))[0][0].n > 0);
+      const pl = (await admin('GET', `/api/turmas/${mid}/plano`)).d;
+      assert.strictEqual(pl.ucs.find((x) => x.id === uc).principal_id, coordId);
+      // 4) agenda ainda no docente antigo: a prévia conta, aplicar atualiza, executadas e canceladas ficam
+      const aulas = (await pool.query("SELECT a.id, a.status FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id WHERE a.turma_id=? AND k.uc_id=? AND a.plano_aula_id IS NOT NULL ORDER BY a.data, a.id", [mid, uc]))[0];
+      assert.ok(aulas.length >= 4, 'turma de teste com aulas na UC');
+      const [ex, canc, cobre, normal] = aulas;
+      await pool.query("UPDATE aulas SET status='Executada', docente_id=? WHERE id=?", [docenteId, ex.id]);
+      await pool.query("UPDATE aulas SET status='Cancelada', docente_id=? WHERE id=?", [docenteId, canc.id]);
+      await pool.query('UPDATE aulas SET docente_id=? WHERE id=?', [docenteId, normal.id]);
+      const pre = await admin('POST', `/api/turmas/${mid}/plano/sincronizar`, { uc_id: uc, aplicar: false });
+      assert.strictEqual(pre.s, 200, JSON.stringify(pre.d));
+      assert.strictEqual(pre.d.aplicado, false);
+      assert.ok(pre.d.atualizar >= 1 && pre.d.mantidas.executadas >= 1 && pre.d.mantidas.canceladas >= 1);
+      assert.strictEqual((await pool.query('SELECT docente_id FROM aulas WHERE id=?', [normal.id]))[0][0].docente_id, docenteId, 'prévia não grava');
+      // 5) cobertura: outra pessoa assume a aula; o sincronizar não desfaz
+      await pool.query('UPDATE aulas SET docente_id=? WHERE id=?', [coordId, cobre.id]); // titular do plano
+      const rc = await admin('POST', `/api/aulas/${cobre.id}/cobrir`, { docente_id: docenteId, motivo: 'Atestado médico' });
+      assert.strictEqual(rc.s, 200, JSON.stringify(rc.d));
+      const ac = (await pool.query('SELECT docente_id, docente_previsto_id, motivo_cobertura FROM aulas WHERE id=?', [cobre.id]))[0][0];
+      assert.deepStrictEqual([ac.docente_id, ac.motivo_cobertura], [docenteId, 'Atestado médico']);
+      assert.ok(ac.docente_previsto_id && ac.docente_previsto_id !== docenteId);
+      const vista = (await pool.query('SELECT doc_id FROM aulas_docente WHERE id=?', [cobre.id]))[0].map((x) => x.doc_id);
+      assert.ok(vista.includes(docenteId), 'a aula conta para quem lecionou');
+      const lista = (await admin('GET', `/api/turmas/${mid}/aulas`)).d.aulas.find((x) => x.id === cobre.id);
+      assert.strictEqual(lista.cobertura, true);
+      assert.strictEqual((await admin('POST', `/api/aulas/${cobre.id}/cobrir`, {})).s, 400);
+      const ap = await admin('POST', `/api/turmas/${mid}/plano/sincronizar`, { uc_id: uc, aplicar: true });
+      assert.strictEqual(ap.s, 200, JSON.stringify(ap.d));
+      assert.strictEqual(ap.d.aplicado, true);
+      const pos = (await pool.query('SELECT id, docente_id, sala_id FROM aulas WHERE id IN (?,?,?,?)', [ex.id, canc.id, cobre.id, normal.id]))[0];
+      const por = (i) => pos.find((x) => x.id === i);
+      assert.strictEqual(por(normal.id).docente_id, coordId, 'aula normal acompanha o plano');
+      assert.strictEqual(por(ex.id).docente_id, docenteId, 'executada não muda');
+      assert.strictEqual(por(canc.id).docente_id, docenteId, 'cancelada não muda');
+      assert.strictEqual(por(cobre.id).docente_id, docenteId, 'cobertura não muda');
+      if (salaId) assert.strictEqual(por(normal.id).sala_id, salaId, 'sala padrão da turma aplicada');
+      assert.strictEqual((await admin('POST', `/api/turmas/${mid}/plano/sincronizar`, { uc_id: uc, aplicar: false })).d.atualizar, 0, 'de novo: nada a fazer');
+      // desfazer a cobertura: cobre com o docente previsto
+      assert.strictEqual((await admin('POST', `/api/aulas/${cobre.id}/cobrir`, { docente_id: coordId })).s, 200);
+      const volta = (await pool.query('SELECT docente_id, docente_previsto_id FROM aulas WHERE id=?', [cobre.id]))[0][0];
+      assert.deepStrictEqual([volta.docente_id, volta.docente_previsto_id], [coordId, null]);
+      // relatório de coberturas
+      await admin('POST', `/api/aulas/${cobre.id}/cobrir`, { docente_id: docenteId, motivo: 'Teste' });
+      const rel = await admin('GET', '/api/relatorios-g/coberturas?de=2000-01-01&ate=2000-12-31');
+      assert.strictEqual(rel.s, 200, JSON.stringify(rel.d));
+      assert.strictEqual(rel.d.secoes.length, 2);
+      await admin('POST', `/api/aulas/${cobre.id}/cobrir`, { docente_id: coordId });
+      // troca feita na agenda vira cobertura (fica protegida)
+      const hist = (await pool.query("SELECT COUNT(*) n FROM aula_historico WHERE aula_id=? AND acao='troca'", [normal.id]))[0][0].n;
+      assert.ok(hist >= 1, 'histórico da troca pelo plano');
+      // 6) sala por conteúdo e a partir de data
+      if (salaId) {
+        const k = (await pool.query('SELECT DISTINCT conteudo_id FROM plano_aulas WHERE turma_id=? AND conteudo_id IN (SELECT id FROM conteudos WHERE uc_id=?) LIMIT 1', [mid, uc]))[0][0].conteudo_id;
+        assert.strictEqual((await admin('PUT', `/api/turmas/${mid}/plano/sala`, { conteudo_id: k, sala_id: 999999 })).s, 400);
+        assert.strictEqual((await admin('PUT', `/api/turmas/${mid}/plano/sala`, { conteudo_id: k, sala_id: salaId })).s, 200);
+        const fut = await admin('POST', `/api/turmas/${mid}/plano/sincronizar`, { conteudo_id: k, a_partir: '2099-01-01', aplicar: false });
+        assert.strictEqual(fut.d.atualizar, 0, 'a partir de uma data sem aulas nada muda');
+      }
+      // docente só consulta: não sincroniza
+      const tok = require('node:crypto').randomBytes(32).toString('hex');
+      await pool.query('INSERT INTO sessoes (token_hash, funcionario_id, unidade_id, expira_em) VALUES (SHA2(?,256),?,?, NOW() + INTERVAL 1 DAY)', [tok, docenteId, tit]);
+      const rd = await fetch(base + `/api/turmas/${mid}/plano/sincronizar`, { method: 'POST', body: JSON.stringify({ aplicar: true }), headers: { cookie: `sid=${tok}`, 'X-Requested-With': 'cronograma', 'Content-Type': 'application/json' } });
+      assert.strictEqual(rd.status, 403);
+    });
   } finally {
     srv.close();
     await pool.end();

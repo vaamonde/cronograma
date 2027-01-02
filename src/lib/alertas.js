@@ -163,10 +163,19 @@ async function candidatosDocencia(un) {
   for (const d of mec) add({ chave: `mec:${d.id}`, tipo: 'formacao', nivel: 'info', docente_id: d.id, rota: `funcionarios/${d.id}`, titulo: 'Formação de docência (MEC)',
     texto: `${d.nome} leciona em curso técnico e ainda não tem Licenciatura, Pedagogia ou Pós em Docência do Ensino Técnico registrada (exigência do MEC a partir de 2030).` });
   // Chamadas pendentes: aulas executadas de UC com controle de frequência, sem chamada, há mais de 1 dia
-  const pend = await q(`SELECT a.docente_id, f.nome, COUNT(*) n, MIN(a.data) primeira FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs x ON x.id=k.uc_id JOIN funcionarios f ON f.id=a.docente_id
-    WHERE a.unidade_id=? AND a.status='Executada' AND a.chamada_em IS NULL AND x.controla_frequencia=1 AND a.data < ? AND a.docente_id IS NOT NULL GROUP BY a.docente_id, f.nome`, [un, hoje]);
+  const pend = await q(`SELECT a.doc_id docente_id, f.nome, COUNT(*) n, MIN(a.data) primeira FROM aulas_docente a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs x ON x.id=k.uc_id JOIN funcionarios f ON f.id=a.doc_id
+    WHERE a.unidade_id=? AND a.status='Executada' AND a.chamada_em IS NULL AND x.controla_frequencia=1 AND a.data < ? GROUP BY a.doc_id, f.nome`, [un, hoje]);
   for (const x of pend) add({ chave: `chamada:${x.docente_id}`, tipo: 'frequencia', nivel: 'warning', docente_id: x.docente_id, rota: 'aulas/agenda', titulo: 'Chamada pendente',
     texto: `${x.nome}: ${plural(Number(x.n), 'aula executada sem chamada', 'aulas executadas sem chamada')} (a primeira em ${br(x.primeira)}). Registre as faltas para o controle de frequência.` });
+  // Docente principal / responsável da UC: avisa quando todas as aulas lançadas da UC já foram executadas (hora de fechar a UC; no Projeto Integrador, também a Saída Intermediária)
+  const fechar = await q(`SELECT tud.turma_id, tud.docente_id, f.nome, t.codigo, x.id uc_id, x.numero, x.nome uc_nome, x.tipo, c.acronimo,
+      COUNT(*) total, SUM(a.status='Executada') feitas
+    FROM turma_uc_docentes tud JOIN turmas t ON t.id=tud.turma_id AND t.unidade_id=? JOIN cursos c ON c.id=t.curso_id JOIN ucs x ON x.id=tud.uc_id JOIN funcionarios f ON f.id=tud.docente_id
+    JOIN conteudos k ON k.uc_id=x.id JOIN aulas a ON a.conteudo_id=k.id AND a.turma_id=t.id AND a.status<>'Cancelada'
+    WHERE tud.docente_id IS NOT NULL AND t.situacao NOT IN (${ENCERRADAS.map(() => '?').join(',')}) GROUP BY tud.turma_id, tud.docente_id, f.nome, t.codigo, x.id, x.numero, x.nome, x.tipo, c.acronimo HAVING total > 0 AND total = feitas`, [un, ...ENCERRADAS]);
+  for (const x of fechar) add({ chave: `fechar-uc:${x.turma_id}:${x.uc_id}`, tipo: 'planejamento', nivel: 'info', docente_id: x.docente_id, rota: `turmas/${x.turma_id}`,
+    titulo: /integrador/i.test(`${x.tipo} ${x.uc_nome}`) ? 'Fechar o Projeto Integrador e a saída intermediária' : 'Fechar a UC',
+    texto: `${x.nome}: todas as aulas de ${x.acronimo}-${x.numero} (${x.uc_nome}) da turma ${x.codigo} foram executadas. Como ${/integrador/i.test(`${x.tipo} ${x.uc_nome}`) ? 'docente responsável' : 'docente principal'}, faça o fechamento da UC${/integrador/i.test(`${x.tipo} ${x.uc_nome}`) ? ' e da saída intermediária' : ''}.` });
   // Faltas por UC perto do limite (ou acima dele)
   const turmas = await q(`SELECT id, codigo FROM turmas WHERE unidade_id=? AND situacao NOT IN (${ENCERRADAS.map(() => '?').join(',')})`, [un, ...ENCERRADAS]);
   for (const t of turmas) {

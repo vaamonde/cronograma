@@ -23,6 +23,12 @@ async function resolver(campos, unidadeId) {
     } else if (c.fonte === 'funcionarios') {
       const t = await q('SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 ORDER BY f.nome', [unidadeId]);
       saida.push({ ...c, opcoes: t.map((x) => ({ valor: String(x.id), texto: x.nome })) });
+    } else if (c.fonte === 'docentes') {
+      const t = await q("SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador') ORDER BY f.nome", [unidadeId]);
+      saida.push({ ...c, opcoes: t.map((x) => ({ valor: String(x.id), texto: x.nome })) });
+    } else if (c.fonte === 'salas') {
+      const t = await q('SELECT id, acronimo, nome FROM salas WHERE unidade_id=? AND ativo=1 ORDER BY acronimo', [unidadeId]);
+      saida.push({ ...c, opcoes: t.map((x) => ({ valor: String(x.id), texto: `${x.acronimo} - ${x.nome}` })) });
     } else saida.push(c);
   }
   return saida;

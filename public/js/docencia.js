@@ -7,6 +7,7 @@ import { assistenteNova, montar, copiar as copiarTurma, copiarPlanoDe, importarC
 import { ctx, pode, editar } from './telas.js';
 import { editor, recarregar, voltarPara } from './cursos.js';
 import { conferirCarga } from './carga-turma.js';
+import { sincronizarAgenda } from './sincronizar.js';
 
 const ent = (n) => ctx.eu.entidades[n];
 const fmt = (n) => (n === null || n === undefined ? '' : String(Number(n)).replace('.', ','));
@@ -24,7 +25,7 @@ async function formTurma(reg) {
     ? { ...x, tipo: 'enum', opcoes: cursos.filter((c) => c.situacao !== 'Encerrado' || c.id === reg?.curso_id).map((c) => ({ valor: c.id, texto: `${c.acronimo} - ${c.nome} (v${c.versao})` })) } : x));
   return editor({ titulo: reg ? `Editar turma ${reg.codigo}` : 'Nova turma', defs, valores: reg || {}, url: reg ? `/turmas/${reg.id}` : '/turmas',
     existe: Boolean(reg), nivel: 'turmas', podeExcluir: 'Excluir a turma apaga também o Plano Coletivo dela. Confirma?',
-    depois: () => { if (reg && !window.location.hash.endsWith(String(reg.id))) window.location.hash = '#/turmas'; recarregar(); },
+    depois: (r) => { if (reg && !window.location.hash.endsWith(String(reg.id))) window.location.hash = '#/turmas'; recarregar(); if (reg && (r?.mudou_docente || r?.mudou_sala)) sincronizarAgenda(reg.id, {}); },
     aposExcluir: () => voltarPara('#/turmas') });
 }
 async function listaTurmas() {
@@ -61,7 +62,7 @@ async function plano(id) {
       opcoes: [{ valor: '', texto: 'A definir' }, ...d.docentes.map((x) => ({ valor: x.id, texto: x.nome }))] },
       { nome: 'docente2_id', rotulo: 'Segundo docente (dupla docência)', tipo: 'enum', col: 12, dica: 'Dois docentes juntos na mesma aula, turma e sala. A aula conta como dada para os dois.',
         opcoes: [{ valor: '', texto: 'Sem dupla docência' }, ...d.docentes.map((x) => ({ valor: x.id, texto: x.nome }))] }] : []), ...ent('aulas').campos.filter((c) => coord || c.nome !== 'tema_dupla')];
-    return editor({ titulo: `Aula ${a.numero}/${k.previstas} - ${k.chave} ${k.nome}`, defs, valores: a, url: `/plano/${a.id}`, existe: true, nivel: 'planos',
+    return editor({ titulo: `Aula ${a.numero}/${k.previstas} - ${k.chave} ${k.nome}`, defs, valores: a, url: `/plano/${a.id}`, existe: true, nivel: 'planos', depois: () => { recarregar(); if (coord) sincronizarAgenda(t.id, { conteudo_id: k.id }); },
       extra: (f) => h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary mt-3', onclick: () => { f.elements.executada.value = f.elements.planejada.value; } },
         icone('clipboard-check'), ' Executada = planejada') });
   };
@@ -79,12 +80,30 @@ async function plano(id) {
     const r = await api(`/turmas/${t.id}/plano/docente`, { method: 'PUT', body: { conteudo_id: k.id, docente_id: valor } });
     r.avisos.forEach((x) => aviso(x, 'warning'));
     recarregar();
+    sincronizarAgenda(t.id, { conteudo_id: k.id });
   });
+  const trocarSala = (k, valor) => tentar(async () => {
+    await api(`/turmas/${t.id}/plano/sala`, { method: 'PUT', body: { conteudo_id: k.id, sala_id: valor } });
+    recarregar();
+    sincronizarAgenda(t.id, { conteudo_id: k.id });
+  });
+  const trocarPrincipal = (u, valor) => tentar(async () => {
+    const r = await api(`/turmas/${t.id}/uc/${u.id}/docente`, { method: 'PUT', body: { docente_id: valor } });
+    aviso(r.plano_atualizado ? `Plano da UC atualizado em ${r.plano_atualizado} aula(s).` : 'Docente principal da UC salvo.');
+    recarregar();
+    sincronizarAgenda(t.id, { uc_id: u.id });
+  });
+  // docentes com afinidade com o conteúdo primeiro (avançado, intermediário, básico), depois os demais
+  const docentesOrdenados = (k) => { const n = new Map((k.aptos || []).map((x) => [x.docente_id, x.nivel])); return [...d.docentes].sort((a, b) => (n.get(b.id) || 0) - (n.get(a.id) || 0) || a.nome.localeCompare(b.nome)); };
+  const rotuloNivel = (k, id) => ({ 3: ' ★★★', 2: ' ★★', 1: ' ★' })[(k.aptos || []).find((x) => x.docente_id === id)?.nivel] || '';
   const desenhar = () => area.replaceChildren(...d.ucs.filter((u) => u.conteudos.length && (!sel.value || String(u.id) === sel.value)).map((u) => {
     const fecha = u.aulas_total === 0 ? null : u.horas_total >= Number(u.ch);
     return cartaoUc({ escopo: `plano:${t.id}`, id: u.id, padrao: d.ucs.length <= 4, forcar: Boolean(sel.value),
       titulo: h('span', {}, h('strong', {}, u.chave), ` ${u.nome}`, u.sequencia_texto ? h('span', { class: 'small text-muted ms-2' }, `(${u.sequencia_texto})`) : null),
-      extras: [h('span', { class: 'small' }, u.dias_total && u.dias_total !== u.aulas_total
+      extras: [coord ? h('span', { class: 'small d-inline-flex align-items-center gap-1', onclick: (ev) => ev.stopPropagation() }, h('label', {}, /integrador/i.test(u.tipo || '') || /integrador/i.test(u.nome) ? 'Docente responsável:' : 'Docente principal:'),
+        h('select', { class: 'form-select form-select-sm w-auto', 'aria-label': `Docente principal de ${u.chave}`, onchange: (ev) => trocarPrincipal(u, ev.target.value)(ev) },
+          h('option', { value: '' }, t.docente_principal_id ? `Da turma (${nomeDoc(t.docente_principal_id)})` : 'A definir'), d.docentes.map((x) => h('option', { value: x.id, selected: u.principal_id === x.id }, x.nome)))) : (u.principal_id ? h('span', { class: 'small' }, `Principal: ${nomeDoc(u.principal_id)}`) : null),
+        h('span', { class: 'small' }, u.dias_total && u.dias_total !== u.aulas_total
         ? `${u.aulas_total} aula(s) em ${u.dias_total} dia(s) de aula = ${fmt(u.horas_total)}h de ${fmt(u.ch)}h`
         : `${u.aulas_total} aula(s) × ${fmt(t.horas_dia)}h = ${fmt(u.horas_total)}h de ${fmt(u.ch)}h`),
         fecha === null ? selo('Sem aulas', 'secondary') : selo(fecha ? 'Fecha a carga' : 'Abaixo da carga', fecha ? 'success' : 'danger')],
@@ -96,7 +115,9 @@ async function plano(id) {
           k.afinidades.some((a) => a.nivel === 0) ? h('span', { class: 'ms-2', title: 'Docente sem afinidade registrada com este conteúdo' }, selo('sem afinidade', 'warning')) : null),
         h('div', { class: 'd-flex flex-wrap gap-2 align-items-center my-2' },
           coord ? h('select', { class: 'form-select form-select-sm w-auto', 'aria-label': `Docente de ${k.chave}`, onchange: (ev) => trocarDocente(k, ev.target.value)(ev) },
-            h('option', { value: '' }, 'Docente a definir'), d.docentes.map((x) => h('option', { value: x.id, selected: k.docentes[0] === x.id && (k.docentes.length === 1 || k.dupla) }, x.nome))) : null,
+            h('option', { value: '' }, 'Docente a definir'), docentesOrdenados(k).map((x) => h('option', { value: x.id, selected: k.docentes[0] === x.id && (k.docentes.length === 1 || k.dupla) }, `${x.nome}${rotuloNivel(k, x.id)}`))) : null,
+          coord && d.salas?.length ? h('select', { class: 'form-select form-select-sm w-auto', 'aria-label': `Sala de ${k.chave}`, title: 'Sala deste conteúdo (vazio: sala padrão da turma)', onchange: (ev) => trocarSala(k, ev.target.value)(ev) },
+            h('option', { value: '' }, t.sala_id ? 'Sala padrão da turma' : 'Sala a definir'), d.salas.map((x) => h('option', { value: x.id, selected: k.sala_id === x.id }, x.acronimo))) : null,
           coord && !k.aulas.length ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: gerar(k.id) }, icone('magic'), ` Gerar ${k.previstas} aulas`) : null,
           coord && k.aulas.length ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: tentar(async () => { await api(`/turmas/${t.id}/plano/aula`, { method: 'POST', body: { conteudo_id: k.id } }); recarregar(); }) }, icone('plus-lg'), ' Aula') : null,
           pode('planos', 2) && k.aulas.length ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: copiar(k.id) }, icone('clipboard-check'), ' Executadas = planejadas') : null),
@@ -115,7 +136,8 @@ async function plano(id) {
       pode('turmas', 2) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => formTurma(t) }, icone('pencil-square'), ' Dados da turma') : null,
       coord ? h('button', { class: 'btn btn-primary', onclick: gerar(null) }, icone('magic'), ' Gerar aulas que faltam') : null,
       pode('aulas') ? h('button', { class: 'btn btn-outline-primary', onclick: () => conferirCarga(t, recarregar, { edita: coord && pode('aulas', 3) }) }, icone('clipboard-data'), ' Carga horária') : null,
-      coord && pode('aulas', 3) ? h('button', { class: 'btn btn-success', onclick: tentar(async () => montar(t, recarregar)) }, icone('calendar-plus'), ' Gerar plano e aulas na agenda') : null,
+      coord && pode('aulas', 3) ? h('button', { class: 'btn btn-success', onclick: tentar(async () => montar(t, () => { recarregar(); sincronizarAgenda(t.id, {}); })) }, icone('calendar-plus'), ' Gerar plano e aulas na agenda') : null,
+      coord && pode('aulas', 3) ? h('button', { class: 'btn btn-outline-primary', title: 'Compara docente e sala do plano com as aulas já lançadas e corrige as que estiverem diferentes', onclick: tentar(async () => sincronizarAgenda(t.id, {}, { sempre: true, depois: recarregar })) }, icone('arrow-repeat'), ' Atualizar agenda pelo plano') : null,
       pode('turmas', 2) && coord && pode('aulas', 3) ? h('button', { class: 'btn btn-outline-secondary', onclick: () => copiarTurma(t) }, icone('copy'), ' Copiar turma') : null,
       coord ? h('button', { class: 'btn btn-outline-secondary', onclick: tentar(async () => copiarPlanoDe(t, recarregar)) }, icone('files'), ' Copiar plano de outra turma') : null,
       pode('planos', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: copiar(null) }, icone('clipboard-check'), ' Executadas = planejadas') : null),

@@ -199,6 +199,7 @@ function enriquecer(aulas, turma, ctx, docentes, salas, avisos) {
       conteudo_chave: k?.chave || null, conteudo_nome: k?.nome || null, conteudo_ch: k?.ch ?? null, previstas: (pl ? k?.aulas_previstas : k?.previstas) ?? null,
       numero: a.numero_manual || numero || null, dia_efetivo: a.conta_dia && a.status !== 'Cancelada' ? datasEfetivas.indexOf(a.data) + 1 : null,
       marco: [...new Set(marcos.get(`${a.id}`) || [])].join('/') || null,
+      cobertura: Boolean(a.docente_previsto_id && a.docente_previsto_id !== a.docente_id), docente_previsto_nome: docentes.get(a.docente_previsto_id) || null,
       docente_nome: docentes.get(a.docente_id) || null, docente2_nome: docentes.get(a.docente2_id) || null,
     docentes_nomes: [docentes.get(a.docente_id), docentes.get(a.docente2_id)].filter(Boolean).join(' + ') || null, dupla: Boolean(a.docente2_id), sala_acronimo: salas.get(a.sala_id) || null,
       conflitos: avisos.get(a.id) || [],
@@ -291,7 +292,7 @@ router.get('/aulas/agenda', async (req, res) => {
     else if (fk(req.query[chave])) { filtros.push(`AND ${col}=?`); p.push(fk(req.query[chave])); }
   }
   const esc = escopo.turmas(req.u, 't', 'c');
-  const aulas = await q(`SELECT a.*, t.codigo turma_codigo, c.acronimo curso_acronimo, x.numero uc_numero, k.nome conteudo_nome, f.nome docente_nome, f2.nome docente2_nome, s.acronimo sala_acronimo
+  const aulas = await q(`SELECT a.*, t.codigo turma_codigo, c.acronimo curso_acronimo, x.numero uc_numero, k.nome conteudo_nome, f.nome docente_nome, f2.nome docente2_nome, (SELECT nome FROM funcionarios WHERE id=a.docente_previsto_id) docente_previsto_nome, (a.docente_previsto_id IS NOT NULL AND a.docente_previsto_id<>a.docente_id) cobertura, s.acronimo sala_acronimo
     FROM aulas a JOIN turmas t ON t.id=a.turma_id JOIN cursos c ON c.id=t.curso_id LEFT JOIN conteudos k ON k.id=a.conteudo_id LEFT JOIN ucs x ON x.id=k.uc_id
     LEFT JOIN funcionarios f ON f.id=a.docente_id LEFT JOIN funcionarios f2 ON f2.id=a.docente2_id LEFT JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? ${filtros.join(' ')}${esc.sql} ORDER BY a.data, a.periodo, a.id`, [...p, ...esc.params]);
   const avisos = await conflitos(req.u.unidade_id, aulas);
@@ -379,6 +380,11 @@ router.put('/aulas/:id', async (req, res) => {
     d = await dadosAula(req.body, turma, req.u);
     ext = await EXT.normalizar(req.body.externa, req.u);
     if (d.conteudo_id !== a.conteudo_id) d.plano_aula_id = null;
+    // Troca de docente feita na agenda, numa aula que vem do plano, é cobertura: guarda o previsto e protege a aula da atualização automática
+    if (a.plano_aula_id && d.docente_id !== a.docente_id) {
+      const previsto = a.docente_previsto_id || a.docente_id;
+      d.docente_previsto_id = previsto && d.docente_id && d.docente_id !== previsto ? previsto : null;
+    }
   } else { // docente: só a própria aula e só o que é do dia a dia
     if (!ehDocenteDe(a, req.u)) throw new Erro('Você só altera as suas aulas.', 403);
     const parcial = (await resolver(E.agenda.campos, req.u.unidade_id)).filter((c) => ['status', 'motivo', 'recursos', 'observacoes'].includes(c.nome));
@@ -394,6 +400,37 @@ router.put('/aulas/:id', async (req, res) => {
   });
   await auditar(req, 'alterar', 'aulas', a.id);
   res.json({ id: a.id, avisos: (await conflitos(req.u.unidade_id, [await aulaDe(a.id, req.u)])).get(a.id) });
+});
+
+// Cobertura: outro docente assume a aula (ou o dia da turma) sem mexer no planejamento. O docente que lecionou vale para o 70/30,
+// a carga, a escala, os conflitos e o banco de horas; o previsto no plano fica guardado. Para desfazer, cubra com o docente previsto.
+router.post('/aulas/:id/cobrir', async (req, res) => {
+  exigir(req.u, 'aulas', 3);
+  const a = await aulaDe(req.params.id, req.u);
+  const turma = await turmaDe(a.turma_id, req.u);
+  const did = fk(req.body?.docente_id);
+  if (!did) throw new Erro('Escolha o docente que assumiu a aula.');
+  await validarVinculos({ conteudo_id: null, docente_id: did, sala_id: null }, turma, req.u, q);
+  const motivo = String(req.body?.motivo || '').trim().slice(0, 200) || null;
+  const alvo = req.body?.dia
+    ? await q("SELECT * FROM aulas WHERE turma_id=? AND data=? AND periodo=? AND status<>'Cancelada' AND docente_id <=> ?", [a.turma_id, a.data, a.periodo, a.docente_id])
+    : [a];
+  const nomes = new Map((await q('SELECT id, nome FROM funcionarios WHERE id IN (?)', [[did, ...alvo.map((x) => x.docente_id), ...alvo.map((x) => x.docente_previsto_id)].filter(Boolean)])).map((x) => [x.id, x.nome]));
+  const atualizadas = [];
+  await transacao(async (tq) => {
+    for (const x of alvo) {
+      const previsto = x.docente_previsto_id || x.docente_id;
+      const volta = did === previsto; // quem cobre é o próprio titular: a cobertura é desfeita
+      const set = { docente_id: did, docente_previsto_id: volta ? null : previsto, motivo_cobertura: volta ? null : motivo };
+      if (x.docente2_id === did) { set.docente2_id = null; set.tema_dupla = null; } // não pode ser os dois ao mesmo tempo
+      await tq('UPDATE aulas SET ? WHERE id=?', [set, x.id]);
+      await historico(tq, x.turma_id, x.id, 'troca', null, null, volta ? `Cobertura desfeita: ${nomes.get(did)} volta à aula` : `Cobertura: ${nomes.get(did)} no lugar de ${nomes.get(previsto) || 'docente previsto'}${motivo ? ` (${motivo})` : ''}`, req.u.id);
+      atualizadas.push({ ...x, ...set });
+    }
+  });
+  await auditar(req, 'cobrir', 'aulas', a.id);
+  const mapa = await conflitos(req.u.unidade_id, atualizadas);
+  res.json({ atualizadas: atualizadas.length, avisos: [...mapa.values()].flat().filter((x) => x.nivel !== 'info').map((x) => x.texto) });
 });
 
 // Marcar como executada (ou voltar para planejada): um clique, para o docente ou a coordenação
@@ -594,7 +631,7 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
   const padrao = new Set(nomes.map((x) => L.NOMES.indexOf(x)).filter((i) => i >= 0));
   if (!padrao.size) throw new Erro('Dias da semana inválidos.');
   const ctx = await contextoTurma(turma, run);
-  const docente = fk(b.docente_id), sala = modalidade === 'EAD' ? null : fk(b.sala_id);
+  const docente = fk(b.docente_id), sala = modalidade === 'EAD' ? null : (fk(b.sala_id) || fk(turma.sala_id));
   await validarVinculos({ conteudo_id: null, docente_id: docente, sala_id: sala }, turma, req.u, run);
   const horas = b.horas ? Number(b.horas) : Number(turma.horas_dia);
   if (!(horas > 0 && horas <= 12)) throw new Erro('Horas inválidas.');
@@ -602,7 +639,7 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
   if (existentes.length >= MAX_POR_TURMA) throw new Erro(`Limite de ${MAX_POR_TURMA} aulas por turma.`);
   const bloq = await bloqueios(turma, b.data_inicio, L.somar(b.data_inicio, 1500), run);
   const ocupados = new Set(existentes.filter((x) => x.status !== 'Cancelada' && (x.grupo === grupo || x.grupo === 'Todos' || grupo === 'Todos')).map((x) => x.data));
-  const planoAulas = await run('SELECT id, conteudo_id, numero, docente_id, docente2_id, tema_dupla, recursos, horas, dia_uc FROM plano_aulas WHERE turma_id=?', [turma.id]);
+  const planoAulas = await run('SELECT id, conteudo_id, numero, docente_id, docente2_id, tema_dupla, sala_id, recursos, horas, dia_uc FROM plano_aulas WHERE turma_id=?', [turma.id]);
   const novas = [];
   let cursor = b.data_inicio;
   // Sequência do PO (após / em concomitância): lançamento novo de UCs inteiras, com as UCs que correm juntas presentes, usa a linha do tempo da sequência
@@ -651,7 +688,7 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
         ocupados.add(dia); cursor = L.somar(dia, 1);
         if (chave) dataDoDia.set(chave, dia);
       }
-      novas.push({ data: dia, conteudo_id: cid, plano_aula_id: pa?.id || null, docente_id: docente || pa?.docente_id || null, docente2_id: (docente && docente !== pa?.docente_id ? null : pa?.docente2_id) || null, tema_dupla: (docente && docente !== pa?.docente_id ? null : pa?.tema_dupla) || null, recursos: pa?.recursos || null, horas: horasAula !== null && horasAula !== undefined ? Number(horasAula) : horas });
+      novas.push({ ...(pa?.sala_id && modalidade !== 'EAD' && !fk(b.sala_id) ? { sala_id: pa.sala_id } : {}), data: dia, conteudo_id: cid, plano_aula_id: pa?.id || null, docente_id: docente || pa?.docente_id || null, docente2_id: (docente && docente !== pa?.docente_id ? null : pa?.docente2_id) || null, tema_dupla: (docente && docente !== pa?.docente_id ? null : pa?.tema_dupla) || null, recursos: pa?.recursos || null, horas: horasAula !== null && horasAula !== undefined ? Number(horasAula) : horas });
     }
   }
   if (porPosicao) novas.sort((x, y) => (x.data < y.data ? -1 : x.data > y.data ? 1 : 0)); // UCs intercaladas: em ordem de data
@@ -757,4 +794,4 @@ router.post('/turmas/:id/aulas/lancar-ead', async (req, res) => {
   res.json(await lancarEad(req, turma, req.body || {}, { simular: req.query.simular === '1' }));
 });
 
-module.exports = { router, conflitos, carregarTurma, turmaDe, contextoTurma, lancarAulas, lancarEad };
+module.exports = { router, historico, conflitos, carregarTurma, turmaDe, contextoTurma, lancarAulas, lancarEad };

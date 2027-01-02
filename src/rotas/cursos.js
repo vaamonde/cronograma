@@ -239,7 +239,7 @@ router.post('/cursos/:id/ucs/reaproveitar', async (req, res) => {
       atitudes: origem.atitudes, bibliografia_basica: origem.bibliografia_basica, bibliografia_complementar: origem.bibliografia_complementar }]);
     let n = 0, afin = 0;
     for (const k of escolhidos) {
-      const c = await tq('INSERT INTO conteudos SET ?', [{ uc_id: r.insertId, numero: ++n, nome: k.nome, ch: k.ch, docente_id: k.docente_id, descricao: k.descricao, observacoes: k.observacoes }]);
+      const c = await tq('INSERT INTO conteudos SET ?', [{ uc_id: r.insertId, numero: ++n, nome: k.nome, ch: k.ch, descricao: k.descricao, observacoes: k.observacoes }]);
       const a = await tq('INSERT INTO afinidades (funcionario_id, conteudo_id, nivel) SELECT funcionario_id, ?, nivel FROM afinidades WHERE conteudo_id=?', [c.insertId, k.id]);
       afin += a.affectedRows;
     }
@@ -269,11 +269,7 @@ async function proximoNumero(tabela, ucId, run = q) {
 }
 async function prepararConteudo(corpo, uc, unidadeId, run = q) {
   const d = validar(E.conteudos.campos, corpo);
-  d.docente_id = fk(d.docente_id);
-  if (d.docente_id && !(await run('SELECT 1 FROM funcionario_unidade WHERE funcionario_id=? AND unidade_id=?', [d.docente_id, unidadeId])).length) {
-    throw new Erro('Docente não pertence a esta unidade.');
-  }
-  return d;
+  return d; // v2.10.17: sem "docente habilitado" (o docente vem da turma, do Plano Coletivo e das Afinidades)
 }
 router.post('/ucs/:id/conteudos', async (req, res) => {
   exigir(req.u, 'conteudos', 2);
