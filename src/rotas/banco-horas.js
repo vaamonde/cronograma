@@ -45,7 +45,7 @@ const normDia = (d) => ({ ...d, data: String(d.data).slice(0, 10), e1: D.hora5(d
 /** Aulas do docente no dia: o que a compensação ou a folga afeta no cronograma. */
 async function impacto(un, fid, data) {
   const r = await q(`SELECT a.id, a.periodo, a.horas, a.status, t.codigo turma FROM aulas a JOIN turmas t ON t.id=a.turma_id
-    WHERE a.unidade_id=? AND a.docente_id=? AND a.data=? AND a.status NOT LIKE 'Cancelad%' ORDER BY FIELD(a.periodo,'Manhã','Tarde','Noite'), a.id`, [un, fid, data]);
+    WHERE a.unidade_id=? AND (a.docente_id=? OR a.docente2_id=?) AND a.data=? AND a.status NOT LIKE 'Cancelad%' ORDER BY FIELD(a.periodo,'Manhã','Tarde','Noite'), a.id`, [un, fid, fid, data]);
   return { aulas: r.length, horas: r.reduce((s, x) => s + Number(x.horas), 0), turmas: [...new Set(r.map((x) => x.turma))], periodos: [...new Set(r.map((x) => x.periodo))] };
 }
 

@@ -67,7 +67,7 @@ async function telaTurma(id) {
     const sab = dt(data).getUTCDay() === 6;
     return d.bloqueios.find((b) => b.data === data && String(b.periodos).split(',').includes(sab ? 'Sábado' : t.periodo));
   };
-  const podeEditar = (a) => coordena || (pode('aulas', 2) && a.docente_id === eu);
+  const podeEditar = (a) => coordena || (pode('aulas', 2) && (a.docente_id === eu || a.docente2_id === eu));
   const atualizar = async () => { d = await api(`/turmas/${id}/aulas`); desenhar(); };
 
   // ----- um cartão por dia: conteúdos que dividem a aula do dia aparecem juntos -----
@@ -81,7 +81,7 @@ async function telaTurma(id) {
     return { ...g[0], _trechos: g, horas: g.reduce((s, x) => s + Number(x.horas), 0), numero: null, previstas: null, parte: null, partes_total: null, plano_aula_id: null,
       conteudo_chave: g.map((x) => x.conteudo_chave).join(' + '), conteudo_nome: g.map((x) => `${x.conteudo_nome} (${fmtH(x.horas)}h)`).join(' + '),
       uc_nome: un((x) => x.uc_nome).join(' + '), uc_ch: un((x) => x.uc_ch).join(' + '), conteudo_ch: g.map((x) => x.conteudo_ch).join(' + '),
-      docente_nome: un((x) => x.docente_nome).join(', '), sala_acronimo: un((x) => x.sala_acronimo).join(', '), status: status.length === 1 ? status[0] : status.join(' / '),
+      docente_nome: un((x) => x.docentes_nomes).join(', '), docentes_nomes: un((x) => x.docentes_nomes).join(', '), sala_acronimo: un((x) => x.sala_acronimo).join(', '), status: status.length === 1 ? status[0] : status.join(' / '),
       motivo: un((x) => x.motivo).join('; '), recursos: un((x) => x.recursos).join('; '), observacoes: un((x) => x.observacoes).join('; '), marco: un((x) => x.marco).join('/'),
       conflitos: g.flatMap((x) => x.conflitos || []).filter((c) => { const k = `${c.nivel}|${c.texto}`; if (vistos.has(k)) return false; vistos.add(k); return true; }) };
   };
@@ -118,7 +118,7 @@ async function telaTurma(id) {
     const el = h('div', {
       class: `chip-aula st-${a.status} ${nivel === 3 ? 'cf-danger' : nivel === 2 ? 'cf-warning' : ''} ${a.modalidade === 'EAD' ? 'ead' : ''}`,
       role: 'button', tabindex: 0, draggable: coordena && a.status !== 'Cancelada' ? 'true' : null,
-      title: [`${dataBR(a.data)} ${a.dia_semana}`, a.conteudo_nome, a.docente_nome, a.sala_acronimo, ...a.conflitos.map((c) => `⚠ ${c.texto}`)].filter(Boolean).join('\n'),
+      title: [`${dataBR(a.data)} ${a.dia_semana}`, a.conteudo_nome, a.docentes_nomes || a.docente_nome, a.dupla && a.tema_dupla ? `Dupla docência: ${a.tema_dupla}` : null, a.sala_acronimo, ...a.conflitos.map((c) => `⚠ ${c.texto}`)].filter(Boolean).join('\n'),
       onclick: () => abrir(a), onkeydown: (e) => { if (e.key === 'Enter') abrir(a); },
       ondragstart: (e) => { e.dataTransfer.setData('text/plain', String(a.id)); e.dataTransfer.effectAllowed = 'move'; },
     },
@@ -180,7 +180,7 @@ async function telaTurma(id) {
     ['Dia', (a) => a.dia_efetivo ?? ''], ['Data', (a) => dataBR(a.data)], ['Dia da semana', (a) => a.dia_semana], ['Sem. ano', (a) => a.semana_ano], ['Sem. mês', (a) => a.semana_mes],
     ['Conteúdo', (a) => a.conteudo_chave || ''], ['UC', (a) => a.uc_nome || ''], ['CH UC', (a) => a.uc_ch ?? ''], ['Conteúdo da aula', (a) => a.conteudo_nome || a.titulo || a.tipo], ['CH conteúdo', (a) => a.conteudo_ch ?? ''],
     ['Início/Fim', (a) => a.marco || ''], ['Aulas prev.', (a) => a.previstas ?? ''], ['Aula nº', (a) => a.numero ?? ''], ['Parte', (a) => (a.partes_total ? `${a.parte}/${a.partes_total}` : '')], ['Grupo', (a) => a.grupo], ['Modalidade', (a) => a.modalidade],
-    ['Docente', (a) => a.docente_nome || ''], ['Sala', (a) => a.sala_acronimo || ''], ['Situação', (a) => a.status], ['Motivo', (a) => a.motivo || ''], ['Recursos', (a) => a.recursos || ''], ['Observação', (a) => a.observacoes || ''],
+    ['Docente', (a) => a.docentes_nomes || a.docente_nome || ''], ['Tema da dupla', (a) => a.tema_dupla || ''], ['Sala', (a) => a.sala_acronimo || ''], ['Situação', (a) => a.status], ['Motivo', (a) => a.motivo || ''], ['Recursos', (a) => a.recursos || ''], ['Observação', (a) => a.observacoes || ''],
   ];
   const tabela = () => {
     const linhas = juntar(visiveis());
@@ -230,6 +230,7 @@ async function telaTurma(id) {
     const todos = base.map((c) => {
       if (c.nome === 'conteudo_id') return opc('conteudo_id', d.conteudos.map((k) => ({ valor: k.id, texto: `${k.chave} - ${k.nome} (${k.ch} h)` })));
       if (c.nome === 'docente_id') return opc('docente_id', d.docentes.map((x) => ({ valor: x.id, texto: x.nome })));
+      if (c.nome === 'docente2_id') return opc('docente2_id', d.docentes.map((x) => ({ valor: x.id, texto: x.nome })));
       if (c.nome === 'sala_id') return opc('sala_id', d.salas.map((x) => ({ valor: x.id, texto: `${x.acronimo} - ${x.nome} (${x.capacidade_alunos ?? '?'})` })));
       return c;
     });
@@ -246,7 +247,7 @@ async function telaTurma(id) {
       h('p', { class: 'small text-muted' }, `A aula deste dia (${fmtH(a.horas)} h) é dividida entre ${ts.length} conteúdos. Eles aparecem juntos na agenda; cada um continua ligado ao seu conteúdo no Plano Coletivo.`),
       h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle' },
         h('thead', {}, h('tr', {}, ['Conteúdo', 'Horas', 'Docente', 'Sala', 'Situação', ''].map((x) => h('th', {}, x)))),
-        h('tbody', {}, ts.map((t) => h('tr', {}, h('td', {}, `${t.conteudo_chave} ${t.conteudo_nome}`), h('td', {}, `${fmtH(t.horas)} h`), h('td', {}, t.docente_nome || 'A definir'), h('td', {}, t.sala_acronimo || ''),
+        h('tbody', {}, ts.map((t) => h('tr', {}, h('td', {}, `${t.conteudo_chave} ${t.conteudo_nome}`), h('td', {}, `${fmtH(t.horas)} h`), h('td', {}, t.docentes_nomes || t.docente_nome || 'A definir'), h('td', {}, t.sala_acronimo || ''),
           h('td', {}, selo(t.status, COR_ST[t.status] || 'secondary')),
           h('td', { class: 'text-end' }, h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => { m.hide(); formAula(t); } }, icone('pencil'), ' Editar'))))))),
       h('div', { class: 'd-flex flex-wrap gap-2 justify-content-end' },
@@ -514,7 +515,7 @@ function unidas(lista) {
   const mapa = new Map(), saida = [];
   for (const a of lista) {
     if (!a.conteudo_id || a.status === 'Cancelada') { saida.push(a); continue; }
-    const k = [a.turma_id, a.periodo, a.grupo, a.uc_id, a.docente_id, a.sala_id, a.status, a.modalidade].join('|');
+    const k = [a.turma_id, a.periodo, a.grupo, a.uc_id, a.docente_id, a.docente2_id, a.sala_id, a.status, a.modalidade].join('|');
     const g = mapa.get(k);
     if (g) { g.conteudo_nome = `${g.conteudo_nome} + ${a.conteudo_nome}`; g.conflitos = [...g.conflitos, ...a.conflitos.filter((c) => !g.conflitos.some((x) => x.texto === c.texto))]; } else { const c = { ...a }; mapa.set(k, c); saida.push(c); }
   }
@@ -556,7 +557,7 @@ async function agenda() {
       h('div', { class: 'd-flex justify-content-between align-items-center mb-2' }, h('span', { class: 'text-muted small' }, `${d.aulas.length} aula(s) em ${dias.length} dia(s)`),
         h('button', { class: 'btn btn-sm btn-outline-secondary nao-imprime', onclick: () => exportarCSV('agenda-aulas', [
           { rotulo: 'Data', texto: (a) => dataBR(a.data) }, { rotulo: 'Dia', texto: (a) => a.dia_semana }, { rotulo: 'Período', texto: (a) => a.periodo }, { rotulo: 'Turma', texto: (a) => a.turma_codigo },
-          { rotulo: 'Conteúdo', texto: (a) => a.uc_chave || a.titulo || a.tipo }, { rotulo: 'Docente', texto: (a) => a.docente_nome || '' }, { rotulo: 'Sala', texto: (a) => a.sala_acronimo || '' },
+          { rotulo: 'Conteúdo', texto: (a) => a.uc_chave || a.titulo || a.tipo }, { rotulo: 'Docente', texto: (a) => a.docentes_nomes || a.docente_nome || '' }, { rotulo: 'Sala', texto: (a) => a.sala_acronimo || '' },
           { rotulo: 'Modalidade', texto: (a) => a.modalidade }, { rotulo: 'Situação', texto: (a) => a.status }, { rotulo: 'Recursos', texto: (a) => a.recursos || '' }], d.aulas) }, icone('download'), ' CSV')),
       ...(todosDias.length ? todosDias.map((dia) => h('div', { class: 'card mb-2' },
         h('div', { class: 'card-header py-1 d-flex justify-content-between' }, h('strong', {}, `${dataBR(dia)} · ${SEMANA[(dt(dia).getUTCDay() + 6) % 7] || 'Domingo'}`), h('span', { class: 'small text-muted' }, `Sem. ${d.aulas.find((a) => a.data === dia)?.semana_ano || ''}`)),
@@ -566,7 +567,7 @@ async function agenda() {
             h('div', { class: 'd-flex flex-wrap justify-content-between gap-2' },
               h('span', {}, h('a', { href: `#/aulas/${a.turma_id}`, class: 'fw-semibold' }, a.turma_codigo), ` · ${a.periodo} · ${a.uc_chave || a.titulo || a.tipo}${a.conteudo_nome ? ` - ${a.conteudo_nome}` : ''}${a.grupo !== 'Todos' ? ` · Grupo ${a.grupo}` : ''}`),
               h('span', { class: 'd-flex gap-1 flex-wrap' }, a.modalidade === 'EAD' ? selo('EAD', 'info') : null, selo(a.status, COR_ST[a.status] || 'secondary'))),
-            h('div', { class: 'small text-muted' }, [a.docente_nome, a.sala_acronimo, a.recursos ? `Recursos: ${a.recursos}` : ''].filter(Boolean).join(' · ') || 'Sem docente/sala'),
+            h('div', { class: 'small text-muted' }, [a.docentes_nomes || a.docente_nome, a.dupla && a.tema_dupla ? `Dupla: ${a.tema_dupla}` : null, a.sala_acronimo, a.recursos ? `Recursos: ${a.recursos}` : ''].filter(Boolean).join(' · ') || 'Sem docente/sala'),
             listaAvisos(a.conflitos.filter((c) => c.nivel !== 'info'))))))) : [h('p', { class: 'text-muted' }, 'Nenhuma aula no período.')]));
   }
   lista();

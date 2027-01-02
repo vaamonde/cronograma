@@ -24,7 +24,7 @@ async function carga(unidadeId, { semanas = 4, docenteId = null, desde = null } 
   const ids = docs.map((d) => d.id);
   const eadConta = Number(await valor(unidadeId, 'ead_conta_aula')) !== 0;
   // Reunião Pedagógica não é hora de aula (é parte do planejamento dos 30%); EAD conta conforme o parâmetro
-  const aulas = await q(`SELECT docente_id, YEARWEEK(data, 1) sem, SUM(horas) h FROM aulas WHERE unidade_id=? AND docente_id IN (?) AND data BETWEEN ? AND ? AND status<>'Cancelada' AND tipo<>'Reunião Pedagógica'${eadConta ? '' : " AND modalidade<>'EAD'"} GROUP BY docente_id, YEARWEEK(data, 1)`, [unidadeId, ids, inicio, fim]);
+  const aulas = await q(`SELECT doc_id docente_id, YEARWEEK(data, 1) sem, SUM(horas) h FROM aulas_docente WHERE unidade_id=? AND doc_id IN (?) AND data BETWEEN ? AND ? AND status<>'Cancelada' AND tipo<>'Reunião Pedagógica'${eadConta ? '' : " AND modalidade<>'EAD'"} GROUP BY doc_id, YEARWEEK(data, 1)`, [unidadeId, ids, inicio, fim]);
   // Projetos (PI e Lab Maker): horas registradas valem na semana em que ocorreram; as horas alocadas ainda não
   // registradas são distribuídas nas semanas que faltam até o fim do projeto (entram no 70/30 e no aviso de sobrecarga)
   const projLog = await q(`SELECT h.funcionario_id, YEARWEEK(h.data, 1) sem, SUM(h.horas) h FROM projeto_horas h JOIN projetos p ON p.id=h.projeto_id

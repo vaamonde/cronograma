@@ -60,7 +60,7 @@ router.get('/anos/:ano/mes/:mes', async (req, res) => {
   if (d.dias.length && pode(req.u, 'aulas')) {
     const eA = escopo.porTurma(req.u, 'a.turma_id');
     const aulas = await q(`SELECT a.data, COALESCE(a.periodo, t.periodo) periodo, t.codigo FROM aulas a JOIN turmas t ON t.id=a.turma_id
-      WHERE t.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status='Planejada' AND a.excecao_calendario=0 ${equipe ? '' : 'AND a.docente_id=?'}${eA.sql}`, [...(equipe ? [req.u.unidade_id, de, ate] : [req.u.unidade_id, de, ate, req.u.id]), ...eA.params]);
+      WHERE t.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status='Planejada' AND a.excecao_calendario=0 ${equipe ? '' : 'AND (a.docente_id=? OR a.docente2_id=?)'}${eA.sql}`, [...(equipe ? [req.u.unidade_id, de, ate] : [req.u.unidade_id, de, ate, req.u.id, req.u.id]), ...eA.params]);
     const porData = new Map(d.dias.map((x) => [x.data, x.periodos]));
     const afetadas = aulas.filter((a) => (porData.get(a.data) || []).includes(a.periodo));
     if (afetadas.length) {

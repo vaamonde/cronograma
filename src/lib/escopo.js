@@ -25,9 +25,9 @@ const vazio = { sql: '', params: [] };
 function cursos(u, c = 'c') {
   const e = u.escopo;
   if (!e?.ativo) return vazio;
-  const partes = [`${c}.area IS NULL`, `EXISTS (SELECT 1 FROM turmas _t JOIN plano_aulas _pa ON _pa.turma_id=_t.id WHERE _t.curso_id=${c}.id AND _pa.docente_id=?)`,
-    `EXISTS (SELECT 1 FROM turmas _t2 JOIN aulas _a ON _a.turma_id=_t2.id WHERE _t2.curso_id=${c}.id AND _a.docente_id=?)`];
-  const params = [u.id, u.id];
+  const partes = [`${c}.area IS NULL`, `EXISTS (SELECT 1 FROM turmas _t JOIN plano_aulas _pa ON _pa.turma_id=_t.id WHERE _t.curso_id=${c}.id AND (_pa.docente_id=? OR _pa.docente2_id=?))`,
+    `EXISTS (SELECT 1 FROM turmas _t2 JOIN aulas _a ON _a.turma_id=_t2.id WHERE _t2.curso_id=${c}.id AND (_a.docente_id=? OR _a.docente2_id=?))`];
+  const params = [u.id, u.id, u.id, u.id];
   if (e.areas.length) { partes.push(`${c}.area IN (?)`); params.push(e.areas); }
   return { sql: ` AND (${partes.join(' OR ')})`, params };
 }
@@ -36,8 +36,8 @@ function cursos(u, c = 'c') {
 function turmas(u, t = 't', c = 'c') {
   const e = u.escopo;
   if (!e?.ativo) return vazio;
-  const partes = [`${c}.area IS NULL`, `EXISTS (SELECT 1 FROM plano_aulas _pa WHERE _pa.turma_id=${t}.id AND _pa.docente_id=?)`, `EXISTS (SELECT 1 FROM aulas _a WHERE _a.turma_id=${t}.id AND _a.docente_id=?)`];
-  const params = [u.id, u.id];
+  const partes = [`${c}.area IS NULL`, `EXISTS (SELECT 1 FROM plano_aulas _pa WHERE _pa.turma_id=${t}.id AND (_pa.docente_id=? OR _pa.docente2_id=?))`, `EXISTS (SELECT 1 FROM aulas _a WHERE _a.turma_id=${t}.id AND (_a.docente_id=? OR _a.docente2_id=?))`];
+  const params = [u.id, u.id, u.id, u.id];
   if (e.areas.length) { partes.push(`${c}.area IN (?)`); params.push(e.areas); }
   return { sql: ` AND (${partes.join(' OR ')})`, params };
 }
@@ -62,7 +62,7 @@ function equipe(u, f = 'f') {
   if (!e?.ativo) return vazio;
   if (u.perfil !== 'Coordenador') return { sql: ` AND (${f}.id=? OR ${f}.perfil<>'Docente')`, params: [u.id] }; // docente vê a equipe de apoio, não os colegas de outras áreas
   const partes = [`${f}.id=?`, `NOT EXISTS (SELECT 1 FROM funcionario_areas _fa WHERE _fa.funcionario_id=${f}.id)`, `${f}.coordenador_id=?`];
-  const params = [u.id, u.id];
+  const params = [u.id, u.id, u.id, u.id];
   if (e.areas.length) { partes.push(`EXISTS (SELECT 1 FROM funcionario_areas _fb WHERE _fb.funcionario_id=${f}.id AND _fb.area IN (?))`); params.push(e.areas); }
   return { sql: ` AND (${partes.join(' OR ')})`, params };
 }

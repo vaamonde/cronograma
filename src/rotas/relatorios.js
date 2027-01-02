@@ -252,7 +252,7 @@ router.get('/relatorios/estatisticas', async (req, res) => {
   if (eA.sql) { w.push(eA.sql.replace(/^ AND /, '')); p.push(...eA.params); }
   if (de) { w.push('a.data>=?'); p.push(de); }
   if (ate) { w.push('a.data<=?'); p.push(ate); }
-  if (docenteId) { w.push('a.docente_id=?'); p.push(docenteId); }
+  if (docenteId) { w.push('(a.docente_id=? OR a.docente2_id=?)'); p.push(docenteId, docenteId); }
   const onde = w.join(' AND ');
   const n = (v) => Number(v || 0);
   const tot = await um(`SELECT COUNT(*) aulas, SUM(a.status='Planejada') planejadas, SUM(a.status='Executada') executadas, SUM(a.status='Cancelada') canceladas,
@@ -260,11 +260,11 @@ router.get('/relatorios/estatisticas', async (req, res) => {
       COALESCE(SUM(CASE WHEN a.status='Executada' AND a.modalidade='Presencial' THEN a.horas END),0) h_exec_presencial,
       COALESCE(SUM(CASE WHEN a.status='Executada' AND a.modalidade='EAD' THEN a.horas END),0) h_exec_ead,
       COALESCE(SUM(CASE WHEN a.status<>'Cancelada' AND a.modalidade='EAD' THEN 1 END),0) aulas_ead FROM aulas a WHERE ${onde}`, p);
-  const docentes = await q(`SELECT f.id, f.nome, COUNT(*) aulas, SUM(a.status='Executada') executadas, COUNT(DISTINCT a.turma_id) turmas,
+  const docentes = (await q(`SELECT f.id, f.nome, COUNT(*) aulas, SUM(a.status='Executada') executadas, COUNT(DISTINCT a.turma_id) turmas,
       COALESCE(SUM(a.horas),0) horas, COALESCE(SUM(CASE WHEN a.status='Executada' THEN a.horas END),0) horas_executadas,
       COALESCE(SUM(CASE WHEN a.modalidade='Presencial' AND EXISTS (SELECT 1 FROM funcionario_jornada j WHERE j.funcionario_id=f.id)
         AND NOT EXISTS (SELECT 1 FROM funcionario_jornada j WHERE j.funcionario_id=f.id AND j.dia=WEEKDAY(a.data)+1) THEN a.horas END),0) horas_fora_escala
-    FROM aulas a JOIN funcionarios f ON f.id=a.docente_id WHERE ${onde} AND a.status<>'Cancelada' GROUP BY f.id, f.nome ORDER BY horas DESC, f.nome`, p);
+    FROM aulas_docente a JOIN funcionarios f ON f.id=a.doc_id WHERE ${onde} AND a.status<>'Cancelada' GROUP BY f.id, f.nome ORDER BY horas DESC, f.nome`, p)).filter((x) => !docenteId || x.id === docenteId);
   const salas = await q(`SELECT s.id, s.acronimo, s.nome, COUNT(*) aulas, COUNT(DISTINCT a.turma_id) turmas, COUNT(DISTINCT a.data) dias, COALESCE(SUM(a.horas),0) horas
     FROM aulas a JOIN salas s ON s.id=a.sala_id WHERE ${onde} AND a.status<>'Cancelada' AND a.modalidade='Presencial' GROUP BY s.id, s.acronimo, s.nome ORDER BY horas DESC`, p);
   const meses = await q(`SELECT DATE_FORMAT(a.data,'%Y-%m') mes, SUM(a.status='Planejada') planejadas, SUM(a.status='Executada') executadas, SUM(a.status='Cancelada') canceladas
@@ -339,7 +339,7 @@ router.get('/dashboard', async (req, res) => {
     new Set(dg.map((c) => c.tipo)).forEach((t) => { porTipo[t] = (porTipo[t] || 0) + 1; });
   }
   const meses = await q(`SELECT MONTH(data) mes, SUM(status='Planejada') planejadas, SUM(status='Executada') executadas, SUM(status='Cancelada') canceladas FROM aulas WHERE unidade_id=? AND YEAR(data)=?${eA.sql} GROUP BY mes ORDER BY mes`, [un, ano, ...eA.params]);
-  const carga = await q(`SELECT f.nome, COALESCE(SUM(a.horas),0) horas FROM aulas a JOIN funcionarios f ON f.id=a.docente_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada'${eAt.sql} GROUP BY f.id, f.nome ORDER BY horas DESC LIMIT 10`, [un, h0, L.somar(h0, 27), ...eAt.params]);
+  const carga = await q(`SELECT f.nome, COALESCE(SUM(a.horas),0) horas FROM aulas_docente a JOIN funcionarios f ON f.id=a.doc_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada'${eAt.sql} GROUP BY f.id, f.nome ORDER BY horas DESC LIMIT 10`, [un, h0, L.somar(h0, 27), ...eAt.params]);
   const salas = await q(`SELECT s.acronimo, COUNT(DISTINCT a.data) dias, COALESCE(SUM(a.horas),0) horas FROM aulas a JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada' AND a.modalidade='Presencial'${eAt.sql} GROUP BY s.id, s.acronimo ORDER BY horas DESC LIMIT 10`, [un, h0, L.somar(h0, 27), ...eAt.params]);
   const turmas = await q(`SELECT t.id, t.codigo, c.acronimo curso,
       (SELECT COALESCE(SUM(CEIL(k.ch/t.horas_dia)),0) FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=t.curso_id) previstas,
@@ -347,7 +347,7 @@ router.get('/dashboard', async (req, res) => {
       (SELECT COUNT(*) FROM aulas x WHERE x.turma_id=t.id AND x.data<CURDATE() AND x.status='Planejada') atrasadas
     FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.unidade_id=? AND ${ativasSql}${eT.sql} ORDER BY t.codigo LIMIT 40`, [un, ...ENCERRADAS, ...eT.params]);
   const meus = await q(`SELECT a.id, a.data, a.periodo, a.status, a.tipo, a.titulo, t.codigo turma, s.acronimo sala, kk.nome conteudo FROM aulas a JOIN turmas t ON t.id=a.turma_id
-    LEFT JOIN salas s ON s.id=a.sala_id LEFT JOIN conteudos kk ON kk.id=a.conteudo_id WHERE a.unidade_id=? AND a.docente_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada' ORDER BY a.data, a.periodo LIMIT 8`, [un, req.u.id, h0, L.somar(h0, 14)]);
+    LEFT JOIN salas s ON s.id=a.sala_id LEFT JOIN conteudos kk ON kk.id=a.conteudo_id WHERE a.unidade_id=? AND (a.docente_id=? OR a.docente2_id=?) AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada' ORDER BY a.data, a.periodo LIMIT 8`, [un, req.u.id, req.u.id, h0, L.somar(h0, 14)]);
   const saidas = await um(`SELECT COUNT(*) n FROM alunos WHERE unidade_id=? AND situacao IN (${SAIDAS.map(() => '?').join(',')})${eA.sql}`, [un, ...SAIDAS, ...eA.params]);
   res.json({
     kpis: { turmas: n(k.turmas), aulas_hoje: n(k.hoje), aulas_semana: n(k.semana), atrasadas: n(k.atrasadas), sem_docente: n(k.sem_docente), sem_sala: n(k.sem_sala), conflitos: abertos, alunos_ativos: n(k.alunos), alunos_saidas: n(saidas.n) },

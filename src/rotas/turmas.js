@@ -131,6 +131,8 @@ function aulasDoConteudo(trechos, h, datasDe) {
     const base = { ...ts[0] };
     for (const c of ['planejada', 'executada', 'recursos', 'observacoes']) base[c] = ts.find((x) => x[c])?.[c] ?? base[c];
     base.docente_id = ts.find((x) => x.docente_id)?.docente_id ?? null;
+    base.docente2_id = ts.find((x) => x.docente2_id)?.docente2_id ?? null;
+    base.tema_dupla = ts.find((x) => x.tema_dupla)?.tema_dupla ?? null;
     const total = ts.reduce((z, x) => z + Math.round(Number(x.horas ?? h) * 10), 0) / 10;
     base.numero = n;
     base.horas = total === h ? null : total;
@@ -168,7 +170,8 @@ async function plano(turma, run = q) {
       k.trechos = aulas.filter((a) => a.conteudo_id === k.id);
       k.aulas = aulasDoConteudo(k.trechos, h, datasDe);
       total += k.aulas.length;
-      k.docentes = [...new Set(k.aulas.map((a) => a.docente_id).filter(Boolean))];
+      k.docentes = [...new Set(k.aulas.flatMap((a) => [a.docente_id, a.docente2_id]).filter(Boolean))];
+      k.dupla = k.aulas.some((a) => a.docente2_id);
       k.sem_docente = k.aulas.filter((a) => !a.docente_id).length;
       k.planejadas = k.aulas.filter((a) => a.planejada).length;
       k.executadas = k.aulas.filter((a) => a.executada).length;
@@ -245,7 +248,18 @@ router.put('/turmas/:id/plano/docente', async (req, res) => {
     if (!a) avisos.push(`${d.nome} não registrou afinidade com este conteúdo. A coordenação e o docente foram avisados na tela; a escolha continua valendo.`);
     else if (a.nivel === 1) avisos.push(`${d.nome} marcou afinidade básica com este conteúdo.`);
   }
-  await q('UPDATE plano_aulas SET docente_id=? WHERE turma_id=? AND conteudo_id=?', [did, t.id, k.id]);
+  // dupla docência (opcional): mesmo conteúdo com dois docentes; só se o campo vier no corpo
+  let d2 = null, dupla = req.body?.docente2_id !== undefined;
+  if (dupla) {
+    d2 = fk(req.body.docente2_id);
+    if (d2) {
+      if (!did) throw new Erro('Dupla docência: defina primeiro o docente principal.');
+      if (d2 === did) throw new Erro('Dupla docência: o segundo docente precisa ser diferente do principal.');
+      await docenteDaUnidade(d2, t.unidade_id);
+    }
+  }
+  await q(`UPDATE plano_aulas SET docente_id=?${dupla ? ', docente2_id=?, tema_dupla=?' : ', docente2_id=IF(docente2_id=?, NULL, docente2_id)'} WHERE turma_id=? AND conteudo_id=?`,
+    dupla ? [did, d2, d2 ? String(req.body.tema_dupla || '').trim().slice(0, 120) || null : null, t.id, k.id] : [did, did, t.id, k.id]);
   await auditar(req, 'docente', 'plano_aulas', t.id);
   res.json({ avisos });
 });
@@ -260,7 +274,7 @@ async function aulaDe(id, u) {
 function podeEditarAula(u, a) {
   const n = nivelDe(u, 'planos');
   if (n >= 3) return true;
-  return n >= 2 && a.docente_id === u.id;
+  return n >= 2 && (a.docente_id === u.id || a.docente2_id === u.id);
 }
 router.put('/plano/:id', async (req, res) => {
   const a = await aulaDe(req.params.id, req.u);
@@ -270,6 +284,15 @@ router.put('/plano/:id', async (req, res) => {
   if (req.body?.docente_id !== undefined && nivelDe(req.u, 'planos') >= 3) {
     d.docente_id = fk(req.body.docente_id);
     if (d.docente_id) await docenteDaUnidade(d.docente_id, a.unidade_id);
+  }
+  if (req.body?.docente2_id !== undefined && nivelDe(req.u, 'planos') >= 3) {
+    d.docente2_id = fk(req.body.docente2_id);
+    const principal = d.docente_id !== undefined ? d.docente_id : a.docente_id;
+    if (d.docente2_id) {
+      if (!principal) throw new Erro('Dupla docência: defina primeiro o docente principal.');
+      if (d.docente2_id === principal) throw new Erro('Dupla docência: o segundo docente precisa ser diferente do principal.');
+      await docenteDaUnidade(d.docente2_id, a.unidade_id);
+    } else d.tema_dupla = null;
   }
   await q('UPDATE plano_aulas SET ? WHERE turma_id=? AND conteudo_id=? AND COALESCE(aula_n, numero)=?', [d, a.turma_id, a.conteudo_id, a.aula_n ?? a.numero]); // todos os trechos da mesma aula
   res.json({ id: a.id });

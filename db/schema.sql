@@ -288,12 +288,15 @@ CREATE TABLE IF NOT EXISTS plano_aulas (
   aula_n INT NULL,                              -- nº da aula do conteúdo (trechos do mesmo dia/aula de referência compartilham o número)
   dia_uc INT NULL,                              -- dia dentro da UC: aulas com o mesmo número caem na mesma data
   docente_id INT NULL,
+  docente2_id INT NULL,                         -- dupla docência: segundo docente na mesma aula
+  tema_dupla VARCHAR(120) NULL,
   planejada TEXT, executada TEXT,
   recursos VARCHAR(500), observacoes VARCHAR(1000),
   UNIQUE (turma_id, conteudo_id, numero),
   FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE,
   FOREIGN KEY (conteudo_id) REFERENCES conteudos(id) ON DELETE RESTRICT,
-  FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE SET NULL
+  FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE SET NULL,
+  CONSTRAINT fk_plano_aulas_docente2 FOREIGN KEY (docente2_id) REFERENCES funcionarios(id) ON DELETE SET NULL
 );
 
 -- Projeto Integrador: um padrão por UC de projeto (turma_id NULL) e, se quiser, versões por turma
@@ -455,6 +458,8 @@ CREATE TABLE IF NOT EXISTS aulas (
   horas DECIMAL(3,1) NOT NULL,
   ead_link VARCHAR(500),
   docente_id INT NULL,
+  docente2_id INT NULL,                         -- dupla docência: segundo docente, na mesma turma, horário e sala (conta como aula dada para os dois)
+  tema_dupla VARCHAR(120) NULL,                 -- tema transversal tratado em dupla (ex.: Cyberbullying)
   sala_id INT NULL,
   status VARCHAR(40) NOT NULL DEFAULT 'Planejada',
   motivo VARCHAR(80),
@@ -469,6 +474,7 @@ CREATE TABLE IF NOT EXISTS aulas (
   FOREIGN KEY (conteudo_id) REFERENCES conteudos(id) ON DELETE RESTRICT,
   FOREIGN KEY (plano_aula_id) REFERENCES plano_aulas(id) ON DELETE SET NULL,
   FOREIGN KEY (docente_id) REFERENCES funcionarios(id) ON DELETE SET NULL,
+  CONSTRAINT fk_aulas_docente2 FOREIGN KEY (docente2_id) REFERENCES funcionarios(id) ON DELETE SET NULL,
   FOREIGN KEY (sala_id) REFERENCES salas(id) ON DELETE SET NULL
 );
 

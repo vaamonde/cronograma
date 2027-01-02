@@ -45,8 +45,14 @@ async function validarVinculos(d, turma, u, run = q) {
   if (d.docente_id && !(await run(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.id=? AND f.ativo=1 AND f.perfil IN ('Docente','Coordenador')`, [u.unidade_id, d.docente_id]))[0]) {
     throw new Erro('Docente inválido para esta unidade.');
   }
+  if (d.docente2_id && !(await run(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.id=? AND f.ativo=1 AND f.perfil IN ('Docente','Coordenador')`, [u.unidade_id, d.docente2_id]))[0]) {
+    throw new Erro('Segundo docente inválido para esta unidade.');
+  }
   if (d.sala_id && !(await run('SELECT id FROM salas WHERE id=? AND unidade_id=?', [d.sala_id, u.unidade_id]))[0]) throw new Erro('Sala inválida para esta unidade.');
 }
+
+/** Docente da aula: o principal ou o da dupla docência. */
+const ehDocenteDe = (a, u) => a.docente_id === u.id || a.docente2_id === u.id;
 
 // ---------- conflitos (nunca impedem: avisam) ----------
 async function conflitos(unidadeId, alvos, run = q) {
@@ -54,12 +60,13 @@ async function conflitos(unidadeId, alvos, run = q) {
   const resultado = new Map(alvos.map((a) => [a.id ?? a._tmp, []]));
   if (!ativos.length) return resultado;
   const datas = ativos.map((a) => a.data).sort();
-  const outras = await run(`SELECT a.id, a.data, a.periodo, a.grupo, a.horas, a.docente_id, a.sala_id, a.modalidade, a.turma_id, t.codigo turma, c.acronimo curso, x.numero uc_numero, k.nome conteudo,
+  const outras = await run(`SELECT a.id, a.data, a.periodo, a.grupo, a.horas, a.docente_id, a.docente2_id, a.sala_id, a.modalidade, a.turma_id, t.codigo turma, c.acronimo curso, x.numero uc_numero, k.nome conteudo,
       f.nome docente, s.acronimo sala FROM aulas a JOIN turmas t ON t.id=a.turma_id JOIN cursos c ON c.id=t.curso_id LEFT JOIN conteudos k ON k.id=a.conteudo_id LEFT JOIN ucs x ON x.id=k.uc_id
       LEFT JOIN funcionarios f ON f.id=a.docente_id LEFT JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada'`, [unidadeId, datas[0], datas[datas.length - 1]]);
   const porData = new Map();
   outras.forEach((o) => { const e = porData.get(o.data) || []; e.push(o); porData.set(o.data, e); });
-  const docIds = [...new Set(ativos.map((a) => a.docente_id).filter(Boolean))];
+  const docentesDe = (x) => [x.docente_id, x.docente2_id].filter(Boolean); // dupla docência: os dois ficam ocupados
+  const docIds = [...new Set(ativos.flatMap(docentesDe))];
   const salaIds = [...new Set(ativos.map((a) => a.sala_id).filter(Boolean))];
   const turmaIds = [...new Set(ativos.map((a) => a.turma_id))];
   const jornada = docIds.length ? await run('SELECT funcionario_id, dia, horas FROM funcionario_jornada WHERE funcionario_id IN (?)', [docIds]) : [];
@@ -93,15 +100,15 @@ async function conflitos(unidadeId, alvos, run = q) {
       }
       if (!presencial || o.modalidade === 'EAD' || !mesmoPeriodo) continue;
       const mesmoGrupo = mesmaTurma && (o.grupo === a.grupo || o.grupo === 'Todos' || a.grupo === 'Todos');
-      if (a.docente_id && o.docente_id === a.docente_id && o.turma_id !== a.turma_id) add('danger', 'docente', `${o.docente} já está na turma ${o.turma} (${nomeUc(o)}) neste dia e período.`);
+      if (o.turma_id !== a.turma_id) for (const did of docentesDe(a)) if (docentesDe(o).includes(did)) add('danger', 'docente', `${docs.find((x) => x.id === did)?.nome || o.docente} já está na turma ${o.turma} (${nomeUc(o)}) neste dia e período.`);
       if (a.sala_id && o.sala_id === a.sala_id && !mesmoGrupo && !ehExterna(a.sala_id)) add('danger', 'sala', `Sala ${o.sala} ocupada pela turma ${o.turma} - ${nomeUc(o)}${o.docente ? ` - ${o.docente}` : ''}.`);
     }
     // acompanhantes da atividade externa (desta aula e de outras) × aulas do mesmo dia e período
     const meusAcomp = acomp.filter((x) => x.aula_id === a.id);
     for (const o of porData.get(a.data) || []) {
       if (o.id === a.id || !presencial || o.modalidade === 'EAD' || o.periodo !== a.periodo) continue;
-      for (const x of meusAcomp) if (o.docente_id === x.funcionario_id) add('warning', 'docente', `${x.nome} acompanha esta atividade externa e tem aula na turma ${o.turma} (${nomeUc(o)}) no mesmo dia e período.`);
-      if (a.docente_id) for (const x of acomp.filter((z) => z.aula_id === o.id && z.funcionario_id === a.docente_id)) add('warning', 'docente', `${x.nome} acompanha a atividade externa da turma ${o.turma} neste dia e período.`);
+      for (const x of meusAcomp) if (docentesDe(o).includes(x.funcionario_id)) add('warning', 'docente', `${x.nome} acompanha esta atividade externa e tem aula na turma ${o.turma} (${nomeUc(o)}) no mesmo dia e período.`);
+      for (const did of docentesDe(a)) for (const x of acomp.filter((z) => z.aula_id === o.id && z.funcionario_id === did)) add('warning', 'docente', `${x.nome} acompanha a atividade externa da turma ${o.turma} neste dia e período.`);
     }
     const dia = L.dow(a.data);
     if (t) {
@@ -111,27 +118,27 @@ async function conflitos(unidadeId, alvos, run = q) {
       if (a.tipo === 'Aula' && !diasDaAula.includes(L.NOMES[dia])) add('warning', 'calendario', `${L.NOMES[dia]} não é dia de ${a.modalidade === 'EAD' ? 'EAD' : 'aula'} da turma.`);
       if (a.tipo === 'Aula' && t.data_inicio && a.data < t.data_inicio) add('info', 'calendario', 'Data anterior ao início do curso.');
     }
-    if (a.docente_id) {
-      const dc = docs.find((x) => x.id === a.docente_id);
-      const jor = jornada.filter((j) => j.funcionario_id === a.docente_id);
+    for (const did of docentesDe(a)) {
+      const dc = docs.find((x) => x.id === did);
+      const jor = jornada.filter((j) => j.funcionario_id === did);
       if (jor.length && dia >= 1 && !jor.some((j) => j.dia === dia)) add('warning', 'escala', `Fora da escala: ${dc?.nome} não trabalha ${L.NOMES[dia].toLowerCase()} (banco de horas).`);
       else if (jor.length && dia === 0) add('warning', 'escala', `Fora da escala: ${dc?.nome} em domingo.`);
       // Escala flexível: o período da aula (horário da unidade) precisa caber na entrada e saída do docente naquele dia
-      const esc = escalas.find((x) => x.funcionario_id === a.docente_id && x.dia === dia);
+      const esc = escalas.find((x) => x.funcionario_id === did && x.dia === dia);
       const jan = presencial ? ESC.janelaPeriodo(horarios, dia, a.periodo) : null;
       if (esc && jan) {
         const ent = ESC.minutos(esc.entrada), sai = ESC.minutos(esc.saida);
         if (jan.inicio < ent || jan.fim > sai) add('warning', 'escala', `Fora da escala: ${dc?.nome} trabalha ${L.NOMES[dia].toLowerCase()} das ${esc.entrada} às ${esc.saida} e a aula é ${a.periodo === 'Sábado' ? 'de sábado' : `da ${a.periodo.toLowerCase()}`} (${ESC.hhmm(jan.inicio)} às ${ESC.hhmm(jan.fim)}).`);
       }
       // Contratos: PJ/PF só lecionam dentro do período contratado
-      const meus = contratos.filter((x) => x.funcionario_id === a.docente_id);
+      const meus = contratos.filter((x) => x.funcionario_id === did);
       if (meus.length && !meus.some((x) => x.inicio <= a.data && (!x.fim || x.fim >= a.data))) {
         const ult = meus.filter((x) => x.fim && x.fim < a.data).sort((p, q2) => (p.fim < q2.fim ? 1 : -1))[0];
         add('warning', 'contrato', ult ? `${dc?.nome}: o contrato ${ult.vinculo} terminou em ${ult.fim.split('-').reverse().join('/')} e a aula é depois disso.` : `${dc?.nome}: a aula é antes do início do contrato.`);
       }
       const turnos = String(dc?.turnos || '').split(',').filter(Boolean);
       if (turnos.length && !turnos.includes(dia === 6 ? 'Sábado' : a.periodo)) add('warning', 'escala', `Fora da escala: ${dc?.nome} não atua no turno ${dia === 6 ? 'Sábado' : a.periodo}.`);
-      const fe = ferias.find((f) => f.funcionario_id === a.docente_id && f.inicio <= a.data && f.fim >= a.data);
+      const fe = ferias.find((f) => f.funcionario_id === did && f.inicio <= a.data && f.fim >= a.data);
       if (fe) add('danger', 'escala', `${dc?.nome} está de férias aprovadas neste dia.`);
     }
     if (a.sala_id) {
@@ -192,7 +199,8 @@ function enriquecer(aulas, turma, ctx, docentes, salas, avisos) {
       conteudo_chave: k?.chave || null, conteudo_nome: k?.nome || null, conteudo_ch: k?.ch ?? null, previstas: (pl ? k?.aulas_previstas : k?.previstas) ?? null,
       numero: a.numero_manual || numero || null, dia_efetivo: a.conta_dia && a.status !== 'Cancelada' ? datasEfetivas.indexOf(a.data) + 1 : null,
       marco: [...new Set(marcos.get(`${a.id}`) || [])].join('/') || null,
-      docente_nome: docentes.get(a.docente_id) || null, sala_acronimo: salas.get(a.sala_id) || null,
+      docente_nome: docentes.get(a.docente_id) || null, docente2_nome: docentes.get(a.docente2_id) || null,
+    docentes_nomes: [docentes.get(a.docente_id), docentes.get(a.docente2_id)].filter(Boolean).join(' + ') || null, dupla: Boolean(a.docente2_id), sala_acronimo: salas.get(a.sala_id) || null,
       conflitos: avisos.get(a.id) || [],
     };
   });
@@ -279,12 +287,13 @@ router.get('/aulas/agenda', async (req, res) => {
   if (ate < de || (Date.parse(ate) - Date.parse(de)) / 86400000 > 93) throw new Erro('Informe um período de até 93 dias.');
   const filtros = [], p = [req.u.unidade_id, de, ate];
   for (const [chave, col] of [['turma_id', 'a.turma_id'], ['docente_id', 'a.docente_id'], ['sala_id', 'a.sala_id']]) {
-    if (fk(req.query[chave])) { filtros.push(`AND ${col}=?`); p.push(fk(req.query[chave])); }
+    if (fk(req.query[chave]) && chave === 'docente_id') { filtros.push('AND (a.docente_id=? OR a.docente2_id=?)'); p.push(fk(req.query[chave]), fk(req.query[chave])); } // dupla docência aparece para os dois
+    else if (fk(req.query[chave])) { filtros.push(`AND ${col}=?`); p.push(fk(req.query[chave])); }
   }
   const esc = escopo.turmas(req.u, 't', 'c');
-  const aulas = await q(`SELECT a.*, t.codigo turma_codigo, c.acronimo curso_acronimo, x.numero uc_numero, k.nome conteudo_nome, f.nome docente_nome, s.acronimo sala_acronimo
+  const aulas = await q(`SELECT a.*, t.codigo turma_codigo, c.acronimo curso_acronimo, x.numero uc_numero, k.nome conteudo_nome, f.nome docente_nome, f2.nome docente2_nome, s.acronimo sala_acronimo
     FROM aulas a JOIN turmas t ON t.id=a.turma_id JOIN cursos c ON c.id=t.curso_id LEFT JOIN conteudos k ON k.id=a.conteudo_id LEFT JOIN ucs x ON x.id=k.uc_id
-    LEFT JOIN funcionarios f ON f.id=a.docente_id LEFT JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? ${filtros.join(' ')}${esc.sql} ORDER BY a.data, a.periodo, a.id`, [...p, ...esc.params]);
+    LEFT JOIN funcionarios f ON f.id=a.docente_id LEFT JOIN funcionarios f2 ON f2.id=a.docente2_id LEFT JOIN salas s ON s.id=a.sala_id WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? ${filtros.join(' ')}${esc.sql} ORDER BY a.data, a.periodo, a.id`, [...p, ...esc.params]);
   const avisos = await conflitos(req.u.unidade_id, aulas);
   const fer = await q('SELECT data, periodos, tipo, descricao FROM feriados WHERE data BETWEEN ? AND ? AND (unidade_id IS NULL OR unidade_id=?) AND turma_id IS NULL ORDER BY data', [de, ate, req.u.unidade_id]);
   const escE = escopo.equipe(req.u, 'f');
@@ -306,7 +315,12 @@ async function ordinalDe(run, turmaId, conteudoId, grupo) {
 async function dadosAula(body, turma, u, run = q) {
   const campos = await resolver(E.agenda.campos, u.unidade_id);
   const d = validar(campos, body);
-  d.conteudo_id = fk(d.conteudo_id); d.docente_id = fk(d.docente_id); d.sala_id = fk(d.sala_id);
+  d.conteudo_id = fk(d.conteudo_id); d.docente_id = fk(d.docente_id); d.docente2_id = fk(d.docente2_id); d.sala_id = fk(d.sala_id);
+  if (d.docente2_id) {
+    if (!d.docente_id) throw new Erro('Dupla docência: informe primeiro o docente principal.');
+    if (d.docente2_id === d.docente_id) throw new Erro('Dupla docência: o segundo docente precisa ser diferente do docente principal.');
+  } else d.tema_dupla = null;
+  if (d.tema_dupla !== undefined && d.tema_dupla !== null) d.tema_dupla = String(d.tema_dupla).trim() || null;
   if (!['Todos', 'A', 'B'].includes(d.grupo)) throw new Erro('Grupo inválido.');
   if (body.conta_dia === undefined) d.conta_dia = d.tipo === 'Aula' || d.conteudo_id ? 1 : 0;
   if (d.tipo === EXT.TIPO) {
@@ -334,8 +348,8 @@ router.post('/turmas/:id/aulas', async (req, res) => {
   const id = await transacao(async (tq) => {
     if (d.conteudo_id) {
       const n = await ordinalDe(tq, turma.id, d.conteudo_id, d.grupo);
-      const pa = (await tq('SELECT id, docente_id, recursos FROM plano_aulas WHERE turma_id=? AND conteudo_id=? AND numero=?', [turma.id, d.conteudo_id, n]))[0];
-      if (pa) { d.plano_aula_id = pa.id; if (!d.docente_id && pa.docente_id) d.docente_id = pa.docente_id; if (!d.recursos && pa.recursos) d.recursos = pa.recursos; }
+      const pa = (await tq('SELECT id, docente_id, docente2_id, tema_dupla, recursos FROM plano_aulas WHERE turma_id=? AND conteudo_id=? AND numero=?', [turma.id, d.conteudo_id, n]))[0];
+      if (pa) { d.plano_aula_id = pa.id; if (!d.docente_id && pa.docente_id) { d.docente_id = pa.docente_id; if (!d.docente2_id && pa.docente2_id) { d.docente2_id = pa.docente2_id; d.tema_dupla ??= pa.tema_dupla; } } if (!d.recursos && pa.recursos) d.recursos = pa.recursos; }
     }
     const r = await tq('INSERT INTO aulas SET ?', [{ ...d, unidade_id: req.u.unidade_id, turma_id: turma.id, periodo: turma.periodo }]);
     if (d.tipo === EXT.TIPO && d.docente_id) EXT.incluirDocente(ext, d.docente_id);
@@ -366,7 +380,7 @@ router.put('/aulas/:id', async (req, res) => {
     ext = await EXT.normalizar(req.body.externa, req.u);
     if (d.conteudo_id !== a.conteudo_id) d.plano_aula_id = null;
   } else { // docente: só a própria aula e só o que é do dia a dia
-    if (a.docente_id !== req.u.id) throw new Erro('Você só altera as suas aulas.', 403);
+    if (!ehDocenteDe(a, req.u)) throw new Erro('Você só altera as suas aulas.', 403);
     const parcial = (await resolver(E.agenda.campos, req.u.unidade_id)).filter((c) => ['status', 'motivo', 'recursos', 'observacoes'].includes(c.nome));
     d = validar(parcial, { status: a.status, motivo: a.motivo, recursos: a.recursos, observacoes: a.observacoes, ...req.body });
   }
@@ -388,7 +402,7 @@ router.post('/aulas/:id/situacao', async (req, res) => {
   const a = await aulaDe(req.params.id, req.u);
   const status = req.body?.status;
   if (!['Planejada', 'Executada'].includes(status)) throw new Erro('Use Planejada ou Executada. Para cancelar, use o cancelamento com motivo.');
-  if (nivel(req.u) < 3 && a.docente_id !== req.u.id) throw new Erro('Você só altera as suas aulas.', 403);
+  if (nivel(req.u) < 3 && !ehDocenteDe(a, req.u)) throw new Erro('Você só altera as suas aulas.', 403);
   if (a.status === 'Cancelada') throw new Erro('Aula cancelada: reative pela edição da coordenação.');
   if (status === 'Executada' && a.data > hoje()) throw new Erro('Não é possível marcar como executada uma aula futura.');
   if (a.status !== status) {
@@ -532,7 +546,7 @@ router.post('/aulas/:id/cancelar', async (req, res) => {
   const turma = await turmaDe(a.turma_id, req.u);
   const b = req.body || {};
   const repor = Boolean(b.repor);
-  if (nivel(req.u) < 3 && (a.docente_id !== req.u.id || repor)) throw new Erro('Docente cancela só a própria aula; a reposição é feita pela coordenação.', 403);
+  if (nivel(req.u) < 3 && (!ehDocenteDe(a, req.u) || repor)) throw new Erro('Docente cancela só a própria aula; a reposição é feita pela coordenação.', 403);
   if (a.status === 'Cancelada') throw new Erro('A aula já está cancelada.');
   const motivo = String(b.motivo || '').trim();
   if (!motivo || !(await itens('motivo_aula', req.u.unidade_id)).includes(motivo)) throw new Erro('Escolha o motivo do cancelamento.');
@@ -588,7 +602,7 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
   if (existentes.length >= MAX_POR_TURMA) throw new Erro(`Limite de ${MAX_POR_TURMA} aulas por turma.`);
   const bloq = await bloqueios(turma, b.data_inicio, L.somar(b.data_inicio, 1500), run);
   const ocupados = new Set(existentes.filter((x) => x.status !== 'Cancelada' && (x.grupo === grupo || x.grupo === 'Todos' || grupo === 'Todos')).map((x) => x.data));
-  const planoAulas = await run('SELECT id, conteudo_id, numero, docente_id, recursos, horas, dia_uc FROM plano_aulas WHERE turma_id=?', [turma.id]);
+  const planoAulas = await run('SELECT id, conteudo_id, numero, docente_id, docente2_id, tema_dupla, recursos, horas, dia_uc FROM plano_aulas WHERE turma_id=?', [turma.id]);
   const novas = [];
   let cursor = b.data_inicio;
   // Sequência do PO (após / em concomitância): lançamento novo de UCs inteiras, com as UCs que correm juntas presentes, usa a linha do tempo da sequência
@@ -637,7 +651,7 @@ async function lancarAulas(req, turma, b, { simular = false, tx = null, max = 60
         ocupados.add(dia); cursor = L.somar(dia, 1);
         if (chave) dataDoDia.set(chave, dia);
       }
-      novas.push({ data: dia, conteudo_id: cid, plano_aula_id: pa?.id || null, docente_id: docente || pa?.docente_id || null, recursos: pa?.recursos || null, horas: horasAula !== null && horasAula !== undefined ? Number(horasAula) : horas });
+      novas.push({ data: dia, conteudo_id: cid, plano_aula_id: pa?.id || null, docente_id: docente || pa?.docente_id || null, docente2_id: (docente && docente !== pa?.docente_id ? null : pa?.docente2_id) || null, tema_dupla: (docente && docente !== pa?.docente_id ? null : pa?.tema_dupla) || null, recursos: pa?.recursos || null, horas: horasAula !== null && horasAula !== undefined ? Number(horasAula) : horas });
     }
   }
   if (porPosicao) novas.sort((x, y) => (x.data < y.data ? -1 : x.data > y.data ? 1 : 0)); // UCs intercaladas: em ordem de data

@@ -7,9 +7,9 @@ const OBS_TURMA = { Planejada: 'Curso planejado', Encerrada: 'Curso encerrado', 
 async function programacaoDoDia(unidadeId, data, { periodos = ['Manhã', 'Tarde', 'Noite'], encerradas = false } = {}) {
   const linhas = await q(`SELECT a.id, a.periodo, a.grupo, a.status, a.motivo, a.obs_tv, a.modalidade, a.titulo, a.tipo aula_tipo,
       t.codigo turma, t.situacao turma_situacao, t.hora_entrada, t.hora_saida, c.acronimo curso_acronimo, c.nome curso_nome, c.tipo curso_tipo,
-      x.numero uc_numero, x.nome uc_nome, s.acronimo sala, s.nome sala_nome, s.andar, s.localizacao, f.nome docente
+      x.numero uc_numero, x.nome uc_nome, s.acronimo sala, s.nome sala_nome, s.andar, s.localizacao, CONCAT_WS(' e ', f.nome, f2.nome) docente
     FROM aulas a JOIN turmas t ON t.id=a.turma_id JOIN cursos c ON c.id=t.curso_id LEFT JOIN conteudos k ON k.id=a.conteudo_id LEFT JOIN ucs x ON x.id=k.uc_id
-    LEFT JOIN salas s ON s.id=a.sala_id LEFT JOIN funcionarios f ON f.id=a.docente_id
+    LEFT JOIN salas s ON s.id=a.sala_id LEFT JOIN funcionarios f ON f.id=a.docente_id LEFT JOIN funcionarios f2 ON f2.id=a.docente2_id
     WHERE a.unidade_id=? AND a.data=? AND a.periodo IN (?) ORDER BY FIELD(a.periodo,'Manhã','Tarde','Noite'), s.andar, s.acronimo, t.codigo, a.grupo`, [unidadeId, data, periodos.length ? periodos : ['-']]);
   const vistos = new Set(); // dois conteúdos da mesma UC no mesmo dia (aula dividida) aparecem uma vez só
   return linhas.filter((l) => encerradas || !['Encerrada', 'Encerrado'].includes(l.turma_situacao)).filter((l) => {

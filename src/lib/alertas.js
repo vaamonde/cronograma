@@ -159,7 +159,7 @@ async function candidatosDocencia(un) {
   // Docente de curso técnico sem a formação de docência exigida pelo MEC (aviso suave)
   const mec = await q(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND f.perfil='Docente'
     AND (f.formacao_docencia IS NULL OR f.formacao_docencia='' OR f.formacao_docencia IN ('Não possui','Em andamento'))
-    AND EXISTS (SELECT 1 FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs x ON x.id=k.uc_id JOIN cursos c ON c.id=x.curso_id WHERE a.docente_id=f.id AND c.tipo LIKE '%Técnic%' AND a.data >= CURDATE() - INTERVAL 6 MONTH)`, [un]);
+    AND EXISTS (SELECT 1 FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs x ON x.id=k.uc_id JOIN cursos c ON c.id=x.curso_id WHERE (a.docente_id=f.id OR a.docente2_id=f.id) AND c.tipo LIKE '%Técnic%' AND a.data >= CURDATE() - INTERVAL 6 MONTH)`, [un]);
   for (const d of mec) add({ chave: `mec:${d.id}`, tipo: 'formacao', nivel: 'info', docente_id: d.id, rota: `funcionarios/${d.id}`, titulo: 'Formação de docência (MEC)',
     texto: `${d.nome} leciona em curso técnico e ainda não tem Licenciatura, Pedagogia ou Pós em Docência do Ensino Técnico registrada (exigência do MEC a partir de 2030).` });
   // Chamadas pendentes: aulas executadas de UC com controle de frequência, sem chamada, há mais de 1 dia

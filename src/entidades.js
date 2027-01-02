@@ -219,6 +219,7 @@ module.exports = {
   aulas: { // Plano Coletivo: campos editados pelo docente
     tabela: 'plano_aulas', titulo: 'Aula', ordem: 'numero',
     campos: [
+      c('tema_dupla', 'Tema da dupla docência', 'texto', { max: 120, dica: 'Só se a aula for em dupla docência. Ex.: Cyberbullying.' }),
       c('planejada', 'Aula planejada', 'area', { max: 5000 }),
       c('executada', 'Aula executada', 'area', { max: 5000 }),
       c('recursos', 'Recursos necessários', 'area', { max: 500 }),
@@ -302,6 +303,8 @@ module.exports = {
       c('horas', 'Horas da aula', 'dec', { col: 4, min: 0.5, maxv: 12, dica: 'Em branco: horas por dia da turma.' }),
       c('numero_manual', 'Nº da aula no conteúdo', 'int', { col: 4, min: 1, maxv: 200, dica: 'Em branco: contagem automática.' }),
       c('docente_id', 'Docente', 'int', { col: 6, min: 0, maxv: 2147483647 }), // lista montada na tela
+      c('docente2_id', 'Segundo docente (dupla docência)', 'int', { col: 6, min: 0, maxv: 2147483647, dica: 'Dois docentes juntos na mesma aula, turma e sala. A aula conta como dada para os dois (70/30 e carga).' }), // lista montada na tela
+      c('tema_dupla', 'Tema da dupla docência', 'texto', { max: 120, col: 6, dica: 'Ex.: Cyberbullying, Racismo, Homofobia.' }),
       c('sala_id', 'Sala / laboratório', 'int', { col: 6, min: 0, maxv: 2147483647 }), // lista montada na tela
       c('ead_link', 'Link / atividade EAD', 'url', { col: 12 }),
       c('status', 'Situação', 'enum', { obrig: true, col: 6, inicial: 'Planejada', dinamica: 'status_aula', opcoes: [] }),

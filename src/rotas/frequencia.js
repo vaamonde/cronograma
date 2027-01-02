@@ -19,7 +19,7 @@ async function aulaDe(id, u) {
 // A coordenação (Aulas nível 3) faz a chamada de qualquer aula; o docente, só das suas
 function podeChamar(u, a) {
   exigir(u, 'aulas', 2);
-  if (nivelAulas(u) < 3 && a.docente_id !== u.id) throw new Erro('Você só faz a chamada das suas aulas.', 403);
+  if (nivelAulas(u) < 3 && a.docente_id !== u.id && a.docente2_id !== u.id) throw new Erro('Você só faz a chamada das suas aulas.', 403);
 }
 async function alunosDaAula(a) {
   const todos = await q(`SELECT id, numero, nome, nome_social, situacao FROM alunos WHERE turma_id=? AND situacao<>'Fila de espera' ORDER BY COALESCE(numero, 9999), nome`, [a.turma_id]);

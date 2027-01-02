@@ -85,9 +85,11 @@ router.get('/calendario/:ano/dia/:data', async (req, res) => {
     return { nome, funciona: dow === 6 ? !bloq.has('Sábado') : !bloq.has(nome), inicio: hr?.inicio || null, fim: hr?.fim || null, horas };
   });
   const visiveis = await docentesVisiveis(req.u);
-  const aulas = await q(`SELECT a.id, a.periodo, a.horas, a.status, a.docente_id, t.codigo, c.acronimo curso, f.nome docente FROM aulas a JOIN turmas t ON t.id=a.turma_id JOIN cursos c ON c.id=t.curso_id
-    LEFT JOIN funcionarios f ON f.id=a.docente_id WHERE t.unidade_id=? AND a.data=? AND a.status<>'Cancelada' ORDER BY FIELD(a.periodo,'Manhã','Tarde','Noite'), t.codigo`, [req.u.unidade_id, data]);
-  const doEscopo = aulas.filter((a) => !visiveis || (a.docente_id && visiveis.has(a.docente_id)));
+  const aulas = await q(`SELECT a.id, a.periodo, a.horas, a.status, a.docente_id, a.docente2_id, t.codigo, c.acronimo curso, f.nome docente, f2.nome docente2 FROM aulas a JOIN turmas t ON t.id=a.turma_id JOIN cursos c ON c.id=t.curso_id
+    LEFT JOIN funcionarios f ON f.id=a.docente_id LEFT JOIN funcionarios f2 ON f2.id=a.docente2_id WHERE t.unidade_id=? AND a.data=? AND a.status<>'Cancelada' ORDER BY FIELD(a.periodo,'Manhã','Tarde','Noite'), t.codigo`, [req.u.unidade_id, data]);
+  // dupla docência: a aula vale para os dois docentes
+  const porDocente = aulas.flatMap((a) => (a.docente2_id ? [a, { ...a, docente_id: a.docente2_id, docente: a.docente2 }] : [a]));
+  const doEscopo = porDocente.filter((a) => !visiveis || (a.docente_id && visiveis.has(a.docente_id)));
   const fechado = (p) => (dow === 6 ? bloq.has('Sábado') : bloq.has(p));
   const turmas = doEscopo.map((a) => ({ turma: a.codigo, curso: a.curso, periodo: a.periodo, docente: a.docente, horas: a.horas, status: a.status, sem_aula: fechado(a.periodo) }));
   const ids = [...new Set(doEscopo.map((a) => a.docente_id).filter(Boolean))];

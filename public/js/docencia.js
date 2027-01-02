@@ -58,7 +58,9 @@ async function plano(id) {
   const nomeDoc = (i) => d.docentes.find((x) => x.id === i)?.nome || '';
   const aulaForm = (k, a) => {
     const defs = [...(coord ? [{ nome: 'docente_id', rotulo: 'Docente', tipo: 'enum', col: 12,
-      opcoes: [{ valor: '', texto: 'A definir' }, ...d.docentes.map((x) => ({ valor: x.id, texto: x.nome }))] }] : []), ...ent('aulas').campos];
+      opcoes: [{ valor: '', texto: 'A definir' }, ...d.docentes.map((x) => ({ valor: x.id, texto: x.nome }))] },
+      { nome: 'docente2_id', rotulo: 'Segundo docente (dupla docência)', tipo: 'enum', col: 12, dica: 'Dois docentes juntos na mesma aula, turma e sala. A aula conta como dada para os dois.',
+        opcoes: [{ valor: '', texto: 'Sem dupla docência' }, ...d.docentes.map((x) => ({ valor: x.id, texto: x.nome }))] }] : []), ...ent('aulas').campos.filter((c) => coord || c.nome !== 'tema_dupla')];
     return editor({ titulo: `Aula ${a.numero}/${k.previstas} - ${k.chave} ${k.nome}`, defs, valores: a, url: `/plano/${a.id}`, existe: true, nivel: 'planos',
       extra: (f) => h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary mt-3', onclick: () => { f.elements.executada.value = f.elements.planejada.value; } },
         icone('clipboard-check'), ' Executada = planejada') });
@@ -90,18 +92,18 @@ async function plano(id) {
         h('summary', {}, h('strong', {}, k.chave), ` ${k.nome} · ${fmt(k.ch)}h`, ' ',
           selo(`${k.aulas.length}/${k.previstas} aulas`, k.aulas.length === k.previstas ? 'success' : k.aulas.length ? 'danger' : 'secondary'), ' ',
           h('small', { class: 'text-muted' }, `planejadas ${k.planejadas}, executadas ${k.executadas}`),
-          k.docentes.length ? h('small', { class: 'ms-2' }, k.docentes.map(nomeDoc).join(', ')) : null,
+          k.docentes.length ? h('small', { class: 'ms-2' }, k.docentes.map(nomeDoc).join(k.dupla ? ' + ' : ', '), k.dupla ? [' ', selo('dupla docência', 'info')] : '') : null,
           k.afinidades.some((a) => a.nivel === 0) ? h('span', { class: 'ms-2', title: 'Docente sem afinidade registrada com este conteúdo' }, selo('sem afinidade', 'warning')) : null),
         h('div', { class: 'd-flex flex-wrap gap-2 align-items-center my-2' },
           coord ? h('select', { class: 'form-select form-select-sm w-auto', 'aria-label': `Docente de ${k.chave}`, onchange: (ev) => trocarDocente(k, ev.target.value)(ev) },
-            h('option', { value: '' }, 'Docente a definir'), d.docentes.map((x) => h('option', { value: x.id, selected: k.docentes.length === 1 && k.docentes[0] === x.id }, x.nome))) : null,
+            h('option', { value: '' }, 'Docente a definir'), d.docentes.map((x) => h('option', { value: x.id, selected: k.docentes[0] === x.id && (k.docentes.length === 1 || k.dupla) }, x.nome))) : null,
           coord && !k.aulas.length ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: gerar(k.id) }, icone('magic'), ` Gerar ${k.previstas} aulas`) : null,
           coord && k.aulas.length ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: tentar(async () => { await api(`/turmas/${t.id}/plano/aula`, { method: 'POST', body: { conteudo_id: k.id } }); recarregar(); }) }, icone('plus-lg'), ' Aula') : null,
           pode('planos', 2) && k.aulas.length ? h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: copiar(k.id) }, icone('clipboard-check'), ' Executadas = planejadas') : null),
         k.aulas.length ? h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-hover align-middle bg-white cartoes mb-0' },
           h('thead', {}, h('tr', {}, ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'].map((x) => h('th', {}, x)))),
           h('tbody', {}, k.aulas.map((a) => h('tr', { role: 'button', onclick: () => aulaForm(k, a) },
-            [h('div', {}, `${a.numero}/${k.previstas}${a.horas ? ` · ${fmt(a.horas)}h` : ''}`, a.dividida ? h('div', { class: 'small text-muted' }, `Agenda: ${a.partes.map((x) => `${x.data ? dataBR(x.data).slice(0, 5) : `dia ${x.dia_uc}`} (${fmt(x.horas)}h)`).join(' + ')}`) : null), resumo(a.planejada, 60), resumo(a.executada, 60), resumo(a.recursos, 40), resumo(a.observacoes, 40), nomeDoc(a.docente_id)]
+            [h('div', {}, `${a.numero}/${k.previstas}${a.horas ? ` · ${fmt(a.horas)}h` : ''}`, a.dividida ? h('div', { class: 'small text-muted' }, `Agenda: ${a.partes.map((x) => `${x.data ? dataBR(x.data).slice(0, 5) : `dia ${x.dia_uc}`} (${fmt(x.horas)}h)`).join(' + ')}`) : null), resumo(a.planejada, 60), resumo(a.executada, 60), resumo(a.recursos, 40), resumo(a.observacoes, 40), a.docente2_id ? h('span', {}, nomeDoc(a.docente_id), ' + ', nomeDoc(a.docente2_id), a.tema_dupla ? h('div', { class: 'small text-muted' }, `Dupla: ${a.tema_dupla}`) : null) : nomeDoc(a.docente_id)]
               .map((v, i) => h('td', { 'data-r': ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'][i] }, v))))))) : h('p', { class: 'text-muted small mb-0' }, 'Sem aulas lançadas.'))) });
   }));
   desenhar();

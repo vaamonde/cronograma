@@ -306,7 +306,7 @@ REL['agenda-docente'] = async (req) => {
   const fim = somar(seg, 5);
   const aulas = await q(`SELECT a.data, a.periodo, a.horas, a.status, a.tipo, a.titulo, t.codigo turma, COALESCE(k.nome, u.nome, a.titulo, a.tipo) assunto, s.acronimo sala, a.modalidade
     FROM aulas a JOIN turmas t ON t.id=a.turma_id LEFT JOIN conteudos k ON k.id=a.conteudo_id LEFT JOIN ucs u ON u.id=COALESCE(k.uc_id, a.uc_id) LEFT JOIN salas s ON s.id=a.sala_id
-    WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada' AND (a.docente_id=? OR EXISTS (SELECT 1 FROM aula_acompanhantes x WHERE x.aula_id=a.id AND x.funcionario_id=?)) ORDER BY a.data, a.id`, [un, seg, fim, f.id, f.id]);
+    WHERE a.unidade_id=? AND a.data BETWEEN ? AND ? AND a.status<>'Cancelada' AND (a.docente_id=? OR a.docente2_id=? OR EXISTS (SELECT 1 FROM aula_acompanhantes x WHERE x.aula_id=a.id AND x.funcionario_id=?)) ORDER BY a.data, a.id`, [un, seg, fim, f.id, f.id, f.id]);
   const dias = Array.from({ length: 6 }, (_, i) => somar(seg, i));
   const linhas = ['Manhã', 'Tarde', 'Noite'].map((p) => [p, ...dias.map((d) => {
     const x = aulas.filter((a) => a.data === d && a.periodo === p);

@@ -33,7 +33,7 @@ router.get('/funcionarios', async (req, res) => {
       (SELECT GROUP_CONCAT(a.area ORDER BY a.area SEPARATOR ', ') FROM funcionario_areas a WHERE a.funcionario_id=f.id) areas,
       (SELECT c.nome FROM funcionarios c WHERE c.id=f.coordenador_id) coordenador,
       (SELECT GROUP_CONCAT(p.nome ORDER BY p.nome SEPARATOR ', ') FROM funcionario_apoios fa JOIN funcionarios p ON p.id=fa.apoio_id WHERE fa.funcionario_id=f.id) apoios,
-      (SELECT GROUP_CONCAT(DISTINCT c.acronimo ORDER BY c.acronimo SEPARATOR ', ') FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.situacao<>'Encerrada' AND (EXISTS (SELECT 1 FROM plano_aulas pa WHERE pa.turma_id=t.id AND pa.docente_id=f.id) OR EXISTS (SELECT 1 FROM aulas au WHERE au.turma_id=t.id AND au.docente_id=f.id))) cursos,
+      (SELECT GROUP_CONCAT(DISTINCT c.acronimo ORDER BY c.acronimo SEPARATOR ', ') FROM turmas t JOIN cursos c ON c.id=t.curso_id WHERE t.situacao<>'Encerrada' AND (EXISTS (SELECT 1 FROM plano_aulas pa WHERE pa.turma_id=t.id AND (pa.docente_id=f.id OR pa.docente2_id=f.id)) OR EXISTS (SELECT 1 FROM aulas au WHERE au.turma_id=t.id AND (au.docente_id=f.id OR au.docente2_id=f.id)))) cursos,
       COALESCE((SELECT c.vinculo FROM contratos c WHERE c.funcionario_id=f.id ORDER BY (c.inicio<=CURDATE() AND (c.fim IS NULL OR c.fim>=CURDATE())) DESC, c.inicio DESC LIMIT 1), 'CLT') vinculo,
       (SELECT c.fim FROM contratos c WHERE c.funcionario_id=f.id AND c.fim IS NOT NULL AND c.fim>=CURDATE() AND c.inicio<=CURDATE() ORDER BY c.fim LIMIT 1) contrato_fim,
       CASE WHEN f.ativo=0 THEN 'Desativado' WHEN f.bloqueado=1 THEN 'Bloqueado' ELSE 'Ativo' END situacao
@@ -62,8 +62,8 @@ router.get('/funcionarios/:id', async (req, res) => {
 // Cursos e turmas em que o docente está enturmado (plano coletivo ou agenda), sem as turmas encerradas
 const cursosDoDocente = (id) => q(`SELECT c.id, c.acronimo, c.nome, GROUP_CONCAT(DISTINCT t.codigo ORDER BY t.codigo SEPARATOR ', ') turmas
   FROM turmas t JOIN cursos c ON c.id=t.curso_id
-  WHERE t.situacao<>'Encerrada' AND (EXISTS (SELECT 1 FROM plano_aulas pa WHERE pa.turma_id=t.id AND pa.docente_id=?) OR EXISTS (SELECT 1 FROM aulas au WHERE au.turma_id=t.id AND au.docente_id=?))
-  GROUP BY c.id, c.acronimo, c.nome ORDER BY c.acronimo`, [id, id]);
+  WHERE t.situacao<>'Encerrada' AND (EXISTS (SELECT 1 FROM plano_aulas pa WHERE pa.turma_id=t.id AND (pa.docente_id=? OR pa.docente2_id=?)) OR EXISTS (SELECT 1 FROM aulas au WHERE au.turma_id=t.id AND (au.docente_id=? OR au.docente2_id=?)))
+  GROUP BY c.id, c.acronimo, c.nome ORDER BY c.acronimo`, [id, id, id, id]);
 // Docentes que têm este funcionário como coordenador direto ou apoio, com os cursos de cada um
 async function equipeDe(id, u) {
   const l = await q(`SELECT f.id, f.nome, f.perfil, f.ativo, IF(f.coordenador_id=?, 'Coordenador direto', 'Apoio') papel FROM funcionarios f

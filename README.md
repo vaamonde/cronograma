@@ -472,6 +472,13 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.16 - Dupla Docência
+
+- **Dois docentes na mesma aula, turma, horário e sala** (ex.: infraestrutura + psicossocial em Cyberbullying, Racismo, Homofobia). Campos novos "Segundo docente (dupla docência)" e "Tema da dupla docência" na Agenda e no Plano Coletivo (por aula ou por conteúdo). A dupla do plano é copiada ao lançar as aulas.
+- A aula continua sendo **uma só** (sem conflito de turma/sala) e conta como dada para os dois: 70/30, carga semanal, agenda, TV, relatórios, escopo por docente e banco de horas.
+- O segundo docente altera a situação e faz a chamada da aula; conflitos, escala, contrato e férias são verificados para os dois.
+- Banco: colunas `docente2_id` e `tema_dupla` em `aulas` e `plano_aulas` e a visão `aulas_docente` (uma linha por docente). Migração automática; manual novo em Aulas.
+
 ## Versão 2.10.15 - Textos e contagens da noite de 3,5 h
 
 - **Assistente de turma nova, Lançar e Gerar plano:** a prévia diz "10 aulas planejadas (uma por conteúdo)" e "12 dias de aula" (com a explicação do dia dividido) em vez de 20 aulas.

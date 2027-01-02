@@ -84,7 +84,7 @@ router.get('/docentes/formacoes', async (req, res) => {
   const itens = await q(`SELECT fo.id, fo.funcionario_id, f.nome docente, fo.tipo, fo.titulo, fo.emissor, fo.obtido_em, fo.vence_em, fo.registrado_ss, DATEDIFF(fo.vence_em, ?) dias
     FROM funcionario_formacoes fo JOIN funcionarios f ON f.id=fo.funcionario_id JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1${escE.sql} ORDER BY fo.vence_em IS NULL, fo.vence_em, f.nome`, [hoje, req.u.unidade_id, ...escE.params]);
   const docs = await q(`SELECT f.id, f.nome, f.perfil, f.formacao_docencia,
-      (SELECT COUNT(*) FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs x ON x.id=k.uc_id JOIN cursos c ON c.id=x.curso_id WHERE a.docente_id=f.id AND c.tipo LIKE '%Técnic%' AND a.data >= CURDATE() - INTERVAL 12 MONTH) aulas_tecnico
+      (SELECT COUNT(*) FROM aulas a JOIN conteudos k ON k.id=a.conteudo_id JOIN ucs x ON x.id=k.uc_id JOIN cursos c ON c.id=x.curso_id WHERE (a.docente_id=f.id OR a.docente2_id=f.id) AND c.tipo LIKE '%Técnic%' AND a.data >= CURDATE() - INTERVAL 12 MONTH) aulas_tecnico
     FROM funcionarios f JOIN funcionario_unidade u ON u.funcionario_id=f.id AND u.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador')${escE.sql} ORDER BY f.nome`, [req.u.unidade_id, ...escE.params]);
   res.json({
     hoje, formacoes: itens.map((x) => ({ ...x, situacao: x.vence_em === null ? 'Sem validade' : x.dias < 0 ? 'Vencida' : x.dias <= 60 ? 'Vence em até 60 dias' : 'Em dia' })),

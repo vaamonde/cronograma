@@ -2569,6 +2569,57 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await admin('DELETE', `/api/plano/${kn[5].aulas[0].id}`)).s, 200);
       assert.strictEqual((await pool.query('SELECT id FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [tid, kn[5].id]))[0].length, 0);
     });
+    await t.test('Etapa36: dupla docência (dois docentes na mesma aula, turma e sala)', async () => {
+      const tokDoc = require('node:crypto').randomBytes(32).toString('hex'); // sessão própria do docente (as anteriores podem ter sido encerradas por outros testes)
+      await pool.query('INSERT INTO sessoes (token_hash, funcionario_id, unidade_id, expira_em) VALUES (SHA2(?,256),?,?, NOW() + INTERVAL 1 DAY)', [tokDoc, docenteId, tit]);
+      const doc = async (metodo, url, corpo) => { const r = await fetch(base + url, { method: metodo, body: corpo && JSON.stringify(corpo), headers: { cookie: `sid=${tokDoc}`, 'X-Requested-With': 'cronograma', ...(corpo ? { 'Content-Type': 'application/json' } : {}) } }); return { s: r.status, d: await r.json().catch(() => null) }; };
+      const mid = (await um("SELECT id FROM turmas WHERE codigo='AUTO34-M'")).id;
+      const ag = (await admin('GET', `/api/turmas/${mid}/aulas`)).d.aulas;
+      const [a1, a2] = ag;
+      const corpo = (a, extra) => ({ data: a.data, periodo: a.periodo, tipo: a.tipo, grupo: a.grupo, modalidade: a.modalidade, conteudo_id: a.conteudo_id, sala_id: a.sala_id, horas: a.horas, status: a.status, ...extra });
+      // validações
+      assert.strictEqual((await admin('PUT', `/api/aulas/${a1.id}`, corpo(a1, { docente2_id: coordId }))).s, 400, 'dupla exige docente principal');
+      assert.strictEqual((await admin('PUT', `/api/aulas/${a1.id}`, corpo(a1, { docente_id: docenteId, docente2_id: docenteId }))).s, 400, 'os dois docentes precisam ser diferentes');
+      assert.strictEqual((await admin('PUT', `/api/aulas/${a1.id}`, corpo(a1, { docente_id: docenteId, docente2_id: 999999 }))).s, 400);
+      // grava a dupla com tema
+      const r = await admin('PUT', `/api/aulas/${a1.id}`, corpo(a1, { docente_id: coordId, docente2_id: docenteId, tema_dupla: ' Cyberbullying ' }));
+      assert.strictEqual(r.s, 200, JSON.stringify(r.d));
+      const l = (await pool.query('SELECT docente_id, docente2_id, tema_dupla FROM aulas WHERE id=?', [a1.id]))[0][0];
+      assert.deepStrictEqual([l.docente_id, l.docente2_id, l.tema_dupla], [coordId, docenteId, 'Cyberbullying']);
+      // sem docente2 o tema é descartado
+      assert.strictEqual((await admin('PUT', `/api/aulas/${a2.id}`, corpo(a2, { docente_id: docenteId, tema_dupla: 'Racismo' }))).s, 200);
+      assert.strictEqual((await pool.query('SELECT tema_dupla FROM aulas WHERE id=?', [a2.id]))[0][0].tema_dupla, null);
+      // a agenda mostra os dois nomes e o segundo docente enxerga a aula
+      const dia = (await admin('GET', `/api/turmas/${mid}/aulas`)).d.aulas.find((x) => x.id === a1.id);
+      assert.strictEqual(dia.dupla, true);
+      assert.match(dia.docentes_nomes, /Coord Teste \+ Docente Teste/);
+      const ag2 = (await doc('GET', `/api/aulas/agenda?de=${a1.data}&ate=${a1.data}&docente_id=${docenteId}`)).d;
+      assert.ok(ag2.aulas, JSON.stringify(ag2)); assert.ok(ag2.aulas.some((x) => x.id === a1.id), 'dupla aparece na agenda do segundo docente');
+      // a carga 70/30 conta a aula para os dois
+      const vista = (await pool.query('SELECT doc_id, papel FROM aulas_docente WHERE id=? ORDER BY papel DESC', [a1.id]))[0];
+      assert.deepStrictEqual(vista.map((x) => [x.doc_id, x.papel]), [[coordId, 'Principal'], [docenteId, 'Dupla']]);
+      // o segundo docente altera a situação e a frequência da aula
+      const rx = await doc('PUT', `/api/aulas/${a1.id}`, { status: 'Executada', observacoes: 'Dada em dupla' }); assert.strictEqual(rx.s, 200, JSON.stringify(rx.d));
+      // conflito: o segundo docente em outra turma no mesmo dia e período
+      const out = (await pool.query("SELECT id FROM turmas WHERE codigo='AUTO34-N'"))[0][0].id;
+      const ag3 = (await admin('GET', `/api/turmas/${out}/aulas`)).d.aulas;
+      const b3 = ag3[0];
+      await pool.query('UPDATE aulas SET data=?, periodo=? WHERE id=?', [a1.data, a1.periodo, b3.id]); // mesmo dia e período da dupla
+      const rc = await admin('PUT', `/api/aulas/${b3.id}`, { data: a1.data, periodo: a1.periodo, tipo: b3.tipo, grupo: b3.grupo, modalidade: b3.modalidade, conteudo_id: b3.conteudo_id, sala_id: b3.sala_id, horas: b3.horas, status: b3.status, docente_id: docenteId });
+      assert.strictEqual(rc.s, 200, JSON.stringify(rc.d));
+      const conf = (await admin('GET', `/api/turmas/${out}/aulas`)).d.aulas.find((x) => x.id === b3.id).conflitos;
+      assert.ok(conf.some((c) => c.tipo === 'docente'), 'segundo docente da dupla ocupa o horário');
+      // plano coletivo: dupla no conteúdo
+      const pl = (await admin('GET', `/api/turmas/${mid}/plano`)).d;
+      const k0 = pl.ucs[0].conteudos[0];
+      const rp = await admin('PUT', `/api/turmas/${mid}/plano/docente`, { conteudo_id: k0.id, docente_id: docenteId, docente2_id: coordId, tema_dupla: 'Homofobia' });
+      assert.strictEqual(rp.s, 200, JSON.stringify(rp.d));
+      const pl2 = (await admin('GET', `/api/turmas/${mid}/plano`)).d.ucs[0].conteudos[0];
+      assert.strictEqual(pl2.dupla, true);
+      assert.ok(pl2.docentes.includes(docenteId) && pl2.docentes.includes(coordId));
+      assert.strictEqual((await admin('PUT', `/api/turmas/${mid}/plano/docente`, { conteudo_id: k0.id, docente_id: docenteId, docente2_id: docenteId })).s, 400);
+      assert.strictEqual((await admin('PUT', `/api/turmas/${mid}/plano/docente`, { conteudo_id: k0.id, docente_id: '', docente2_id: coordId })).s, 400);
+    });
   } finally {
     srv.close();
     await pool.end();
