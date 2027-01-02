@@ -70,6 +70,33 @@ async function telaTurma(id) {
   const podeEditar = (a) => coordena || (pode('aulas', 2) && a.docente_id === eu);
   const atualizar = async () => { d = await api(`/turmas/${id}/aulas`); desenhar(); };
 
+  // ----- um cartão por dia: conteúdos que dividem a aula do dia aparecem juntos -----
+  const fmtH = (n) => String(Number(n)).replace('.', ',');
+  const mesmoDia = (x, a) => x.data === a.data && x.grupo === a.grupo && x.modalidade === a.modalidade && x.tipo === a.tipo && x.conteudo_id && a.conteudo_id && x.status !== 'Cancelada' && a.status !== 'Cancelada';
+  const irmas = (a, base = d.aulas) => (a.conteudo_id && a.status !== 'Cancelada' ? base.filter((x) => mesmoDia(x, a)) : [a]);
+  const fundir = (g) => {
+    const un = (f) => [...new Set(g.map(f).filter(Boolean))];
+    const status = un((x) => x.status);
+    const vistos = new Set();
+    return { ...g[0], _trechos: g, horas: g.reduce((s, x) => s + Number(x.horas), 0), numero: null, previstas: null, parte: null, partes_total: null, plano_aula_id: null,
+      conteudo_chave: g.map((x) => x.conteudo_chave).join(' + '), conteudo_nome: g.map((x) => `${x.conteudo_nome} (${fmtH(x.horas)}h)`).join(' + '),
+      uc_nome: un((x) => x.uc_nome).join(' + '), uc_ch: un((x) => x.uc_ch).join(' + '), conteudo_ch: g.map((x) => x.conteudo_ch).join(' + '),
+      docente_nome: un((x) => x.docente_nome).join(', '), sala_acronimo: un((x) => x.sala_acronimo).join(', '), status: status.length === 1 ? status[0] : status.join(' / '),
+      motivo: un((x) => x.motivo).join('; '), recursos: un((x) => x.recursos).join('; '), observacoes: un((x) => x.observacoes).join('; '), marco: un((x) => x.marco).join('/'),
+      conflitos: g.flatMap((x) => x.conflitos || []).filter((c) => { const k = `${c.nivel}|${c.texto}`; if (vistos.has(k)) return false; vistos.add(k); return true; }) };
+  };
+  const juntar = (lista) => {
+    const vistos = new Set(), saida = [];
+    for (const a of lista) {
+      if (vistos.has(a.id)) continue;
+      const g = irmas(a, lista);
+      g.forEach((x) => vistos.add(x.id));
+      saida.push(g.length > 1 ? fundir(g) : a);
+    }
+    return saida;
+  };
+  const abrir = (a) => (a._trechos ? formDia(a) : formAula(a));
+
   // ----- calendário mensal com arrastar e soltar -----
   const mover = async (a, data) => {
     if (a.data === data) return;
@@ -79,8 +106,9 @@ async function telaTurma(id) {
       if (!window.confirm(`${dataBR(data)} é dia sem aula (${b.descricao}).\n\nManter a aula neste dia mesmo assim? (ficará marcada como exceção do calendário)`)) return;
       excecao = true;
     }
-    const r = await api(`/aulas/${a.id}/mover`, { method: 'POST', body: { data, excecao, motivo: b ? 'Exceção do calendário' : undefined } });
-    const av = (r.avisos || []).filter((x) => x.nivel !== 'info');
+    const rs = [];
+    for (const x of irmas(a)) rs.push(await api(`/aulas/${x.id}/mover`, { method: 'POST', body: { data, excecao, motivo: b ? 'Exceção do calendário' : undefined } })); // o dia inteiro se move junto
+    const av = rs.flatMap((r) => r.avisos || []).filter((x) => x.nivel !== 'info');
     aviso(av.length ? `Movida para ${dataBR(data)}. Atenção: ${av.map((x) => x.texto).join(' ')}` : `Movida para ${dataBR(data)}.`, av.length ? 'warning' : 'success');
     await atualizar();
   };
@@ -91,11 +119,11 @@ async function telaTurma(id) {
       class: `chip-aula st-${a.status} ${nivel === 3 ? 'cf-danger' : nivel === 2 ? 'cf-warning' : ''} ${a.modalidade === 'EAD' ? 'ead' : ''}`,
       role: 'button', tabindex: 0, draggable: coordena && a.status !== 'Cancelada' ? 'true' : null,
       title: [`${dataBR(a.data)} ${a.dia_semana}`, a.conteudo_nome, a.docente_nome, a.sala_acronimo, ...a.conflitos.map((c) => `⚠ ${c.texto}`)].filter(Boolean).join('\n'),
-      onclick: () => formAula(a), onkeydown: (e) => { if (e.key === 'Enter') formAula(a); },
+      onclick: () => abrir(a), onkeydown: (e) => { if (e.key === 'Enter') abrir(a); },
       ondragstart: (e) => { e.dataTransfer.setData('text/plain', String(a.id)); e.dataTransfer.effectAllowed = 'move'; },
     },
     h('div', { class: 'd-flex justify-content-between gap-1' }, h('strong', {}, rotulo), a.numero && a.previstas ? h('span', {}, `${a.numero}/${a.previstas}`) : null),
-    h('div', { class: 'chip-det' }, [Number(a.horas) !== Number(turma().horas_dia) ? `${String(Number(a.horas)).replace('.', ',')}h` : '', a.grupo !== 'Todos' ? `Grupo ${a.grupo}` : '', a.modalidade === 'EAD' ? 'EAD' : a.sala_acronimo, a.docente_nome?.split(' ')[0]].filter(Boolean).join(' · ')),
+    h('div', { class: 'chip-det' }, [Number(a.horas) !== Number(turma().horas_dia) ? `${String(Number(a.horas)).replace('.', ',')}h` : '', a.partes_total ? `parte ${a.parte}/${a.partes_total}` : '', a.grupo !== 'Todos' ? `Grupo ${a.grupo}` : '', a.modalidade === 'EAD' ? 'EAD' : a.sala_acronimo, a.docente_nome?.split(' ')[0]].filter(Boolean).join(' · ')),
     a.marco ? h('span', { class: 'badge text-bg-dark me-1' }, a.marco) : null,
     nivel >= 2 ? icone('exclamation-triangle-fill') : null);
     return el;
@@ -129,7 +157,7 @@ async function telaTurma(id) {
         h('span', { class: 'num-dia' }, String(Number(dia.slice(8)))),
         coordena && !fora ? h('button', { class: 'btn btn-sm btn-link p-0 nao-imprime', title: 'Nova aula neste dia', 'aria-label': `Nova aula em ${dataBR(dia)}`, onclick: () => formAula(null, { data: dia }) }, icone('plus-circle')) : null),
       b ? h('div', { class: 'motivo-bloqueio', title: `${b.tipo}: ${b.descricao}` }, b.descricao) : null,
-      doDia.map(chip));
+      juntar(doDia).map(chip));
       return td;
     };
     return h('div', {},
@@ -150,11 +178,11 @@ async function telaTurma(id) {
   const COLS = [
     ['Dia', (a) => a.dia_efetivo ?? ''], ['Data', (a) => dataBR(a.data)], ['Dia da semana', (a) => a.dia_semana], ['Sem. ano', (a) => a.semana_ano], ['Sem. mês', (a) => a.semana_mes],
     ['Conteúdo', (a) => a.conteudo_chave || ''], ['UC', (a) => a.uc_nome || ''], ['CH UC', (a) => a.uc_ch ?? ''], ['Conteúdo da aula', (a) => a.conteudo_nome || a.titulo || a.tipo], ['CH conteúdo', (a) => a.conteudo_ch ?? ''],
-    ['Início/Fim', (a) => a.marco || ''], ['Aulas prev.', (a) => a.previstas ?? ''], ['Aula nº', (a) => a.numero ?? ''], ['Grupo', (a) => a.grupo], ['Modalidade', (a) => a.modalidade],
+    ['Início/Fim', (a) => a.marco || ''], ['Aulas prev.', (a) => a.previstas ?? ''], ['Aula nº', (a) => a.numero ?? ''], ['Parte', (a) => (a.partes_total ? `${a.parte}/${a.partes_total}` : '')], ['Grupo', (a) => a.grupo], ['Modalidade', (a) => a.modalidade],
     ['Docente', (a) => a.docente_nome || ''], ['Sala', (a) => a.sala_acronimo || ''], ['Situação', (a) => a.status], ['Motivo', (a) => a.motivo || ''], ['Recursos', (a) => a.recursos || ''], ['Observação', (a) => a.observacoes || ''],
   ];
   const tabela = () => {
-    const linhas = visiveis();
+    const linhas = juntar(visiveis());
     const fUc = h('select', { class: 'form-select form-select-sm w-auto mw-100', style: 'max-width:24rem', 'aria-label': 'Filtrar por UC', onchange: (e) => { filtro.uc = e.target.value; desenhar(); } },
       h('option', { value: '' }, 'Todas as UCs'), d.ucs.map((u) => h('option', { value: u.id, selected: String(u.id) === filtro.uc }, `${u.chave} - ${u.nome}`)));
     const fSt = h('select', { class: 'form-select form-select-sm w-auto', 'aria-label': 'Filtrar por situação', onchange: (e) => { filtro.situacao = e.target.value; desenhar(); } },
@@ -162,11 +190,11 @@ async function telaTurma(id) {
     return h('div', {},
       h('div', { class: 'd-flex flex-wrap gap-2 align-items-center mb-2' }, fUc, fSt,
         h('div', { class: 'form-check ms-1' }, h('input', { class: 'form-check-input', type: 'checkbox', id: 'so-avisos', checked: filtro.avisos, onchange: (e) => { filtro.avisos = e.target.checked; desenhar(); } }), h('label', { class: 'form-check-label', for: 'so-avisos' }, 'Só com avisos')),
-        h('span', { class: 'text-muted small ms-auto' }, `${linhas.length} de ${d.aulas.length} aula(s)`),
+        h('span', { class: 'text-muted small ms-auto' }, `${linhas.length} de ${juntar(d.aulas).length} aula(s)/dia(s)`),
         h('button', { class: 'btn btn-sm btn-outline-secondary', onclick: () => exportarCSV(`aulas-${turma().codigo}`, COLS.map(([rotulo, texto]) => ({ rotulo, texto })), linhas) }, icone('download'), ' CSV')),
       h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-hover align-middle cartoes tab-aulas' },
         h('thead', {}, h('tr', {}, h('th', {}, ''), COLS.map(([r]) => h('th', {}, r)))),
-        h('tbody', {}, linhas.length ? linhas.map((a) => h('tr', { class: `${a.status === 'Cancelada' ? 'text-decoration-line-through text-muted' : ''}`, role: 'button', onclick: () => formAula(a) },
+        h('tbody', {}, linhas.length ? linhas.map((a) => h('tr', { class: `${a.status === 'Cancelada' ? 'text-decoration-line-through text-muted' : ''}`, role: 'button', onclick: () => abrir(a) },
           h('td', { 'data-r': 'Aviso' }, pior(a) === 3 ? h('span', { class: 'text-danger', title: a.conflitos.map((c) => c.texto).join('\n') }, icone('exclamation-octagon-fill')) : pior(a) === 2 ? h('span', { class: 'text-warning', title: a.conflitos.map((c) => c.texto).join('\n') }, icone('exclamation-triangle-fill')) : ''),
           COLS.map(([r, f]) => h('td', { 'data-r': r }, r === 'Situação' ? selo(f(a), COR_ST[f(a)] || 'secondary') : String(f(a)))))) : [h('tr', {}, h('td', { colspan: COLS.length + 1, class: 'text-muted' }, 'Nenhuma aula lançada.'))]))));
   };
@@ -186,7 +214,7 @@ async function telaTurma(id) {
       )),
       h('h2', { class: 'h6 mt-3' }, 'Por conteúdo / competência'),
       h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle' },
-        h('thead', {}, h('tr', {}, ['Conteúdo', 'Previstas', 'Lançadas', 'Executadas', 'Canceladas', 'Início', 'Fim', ''].map((x) => h('th', {}, x)))),
+        h('thead', {}, h('tr', {}, ['Conteúdo', 'Dias previstos', 'Lançadas', 'Executadas', 'Canceladas', 'Início', 'Fim', ''].map((x) => h('th', {}, x)))),
         h('tbody', {}, r.por_conteudo.map((k) => h('tr', { class: k.agendadas === 0 ? 'text-muted' : '' }, h('td', {}, `${k.chave} ${k.nome}`), h('td', {}, String(k.previstas)), h('td', {}, String(k.agendadas)), h('td', {}, String(k.executadas)), h('td', {}, String(k.canceladas)),
           h('td', {}, dataBR(k.inicio)), h('td', {}, dataBR(k.fim)), h('td', {}, barra(k.agendadas, k.previstas))))))));
   };
@@ -203,6 +231,29 @@ async function telaTurma(id) {
     });
     return coordena ? todos : todos.filter((c) => ['status', 'motivo', 'recursos', 'observacoes'].includes(c.nome));
   }
+  // Dia com mais de um conteúdo (a aula do dia é dividida): uma visão só, com acesso a cada trecho
+  function formDia(a) {
+    const ts = a._trechos;
+    let m;
+    const hoje = hojeISO();
+    const todos = ts.every((x) => podeEditar(x));
+    const corpo = h('div', {},
+      listaAvisos(a.conflitos),
+      h('p', { class: 'small text-muted' }, `A aula deste dia (${fmtH(a.horas)} h) é dividida entre ${ts.length} conteúdos. Eles aparecem juntos na agenda; cada um continua ligado ao seu conteúdo no Plano Coletivo.`),
+      h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle' },
+        h('thead', {}, h('tr', {}, ['Conteúdo', 'Horas', 'Docente', 'Sala', 'Situação', ''].map((x) => h('th', {}, x)))),
+        h('tbody', {}, ts.map((t) => h('tr', {}, h('td', {}, `${t.conteudo_chave} ${t.conteudo_nome}`), h('td', {}, `${fmtH(t.horas)} h`), h('td', {}, t.docente_nome || 'A definir'), h('td', {}, t.sala_acronimo || ''),
+          h('td', {}, selo(t.status, COR_ST[t.status] || 'secondary')),
+          h('td', { class: 'text-end' }, h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => { m.hide(); formAula(t); } }, icone('pencil'), ' Editar'))))))),
+      h('div', { class: 'd-flex flex-wrap gap-2 justify-content-end' },
+        todos && ts.every((x) => x.status === 'Planejada') && a.data <= hoje ? h('button', { class: 'btn btn-outline-success', onclick: tentar(async () => {
+          for (const t of ts) await api(`/aulas/${t.id}/situacao`, { method: 'POST', body: { status: 'Executada' } });
+          aviso('Dia marcado como executado.'); m.hide(); await atualizar();
+        }) }, icone('check-circle'), ' Marcar o dia como executado') : null,
+        todos && ts.every((x) => x.status === 'Executada') ? h('button', { class: 'btn btn-outline-primary', onclick: tentar(async () => { m.hide(); await abrirChamada(ts[0].id, atualizar); }) }, icone('person-x'), ' Chamada do dia (faltas)') : null));
+    m = modal(`${dataBR(a.data)} ${a.dia_semana} · ${a.conteudo_chave}`, corpo, { largo: true });
+  }
+
   function formAula(a, inicial = {}) {
     const defs = defsAula(a);
     const novo = !a;
@@ -453,6 +504,18 @@ async function telaTurma(id) {
 }
 
 // ---------- agenda por período, docente, sala ou turma ----------
+// Conteúdos da mesma UC, com o mesmo docente e sala no dia, aparecem em uma linha só (a aula do dia é dividida entre eles)
+function unidas(lista) {
+  const mapa = new Map(), saida = [];
+  for (const a of lista) {
+    if (!a.conteudo_id || a.status === 'Cancelada') { saida.push(a); continue; }
+    const k = [a.turma_id, a.periodo, a.grupo, a.uc_id, a.docente_id, a.sala_id, a.status, a.modalidade].join('|');
+    const g = mapa.get(k);
+    if (g) { g.conteudo_nome = `${g.conteudo_nome} + ${a.conteudo_nome}`; g.conflitos = [...g.conflitos, ...a.conflitos.filter((c) => !g.conflitos.some((x) => x.texto === c.texto))]; } else { const c = { ...a }; mapa.set(k, c); saida.push(c); }
+  }
+  return saida;
+}
+
 async function agenda() {
   const ehCoord = pode('aulas', 3);
   const f = { de: hojeISO(), ate: somar(hojeISO(), 30), turma_id: '', docente_id: '', sala_id: '' };
@@ -494,7 +557,7 @@ async function agenda() {
         h('div', { class: 'card-header py-1 d-flex justify-content-between' }, h('strong', {}, `${dataBR(dia)} · ${SEMANA[(dt(dia).getUTCDay() + 6) % 7] || 'Domingo'}`), h('span', { class: 'small text-muted' }, `Sem. ${d.aulas.find((a) => a.data === dia)?.semana_ano || ''}`)),
         h('ul', { class: 'list-group list-group-flush' },
           bloq(dia).map((b) => h('li', { class: 'list-group-item py-1 small bg-light' }, icone('calendar-x'), ` ${b.tipo}: ${b.descricao} (${String(b.periodos).replaceAll(',', ', ')})`)),
-          d.aulas.filter((a) => a.data === dia).map((a) => h('li', { class: `list-group-item py-2 ${a.status === 'Cancelada' ? 'text-muted text-decoration-line-through' : ''}` },
+          unidas(d.aulas.filter((a) => a.data === dia)).map((a) => h('li', { class: `list-group-item py-2 ${a.status === 'Cancelada' ? 'text-muted text-decoration-line-through' : ''}` },
             h('div', { class: 'd-flex flex-wrap justify-content-between gap-2' },
               h('span', {}, h('a', { href: `#/aulas/${a.turma_id}`, class: 'fw-semibold' }, a.turma_codigo), ` · ${a.periodo} · ${a.uc_chave || a.titulo || a.tipo}${a.conteudo_nome ? ` - ${a.conteudo_nome}` : ''}${a.grupo !== 'Todos' ? ` · Grupo ${a.grupo}` : ''}`),
               h('span', { class: 'd-flex gap-1 flex-wrap' }, a.modalidade === 'EAD' ? selo('EAD', 'info') : null, selo(a.status, COR_ST[a.status] || 'secondary'))),

@@ -472,6 +472,12 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.14 - Aula única por conteúdo e um cartão por dia
+
+- **Plano Coletivo** com uma aula por conteúdo, igual em qualquer turno (4 h = "1/1 · 4 h" na manhã e na noite). Quando a aula ocupa dois dias (3,5 h + 0,5 h) a linha mostra as datas da agenda; planejada, executada, recursos, observações e docente valem para a aula inteira. Coluna "Aulas" da lista de turmas igual nos dois turnos; o cabeçalho da UC mostra "6 aulas em 7 dias de aula".
+- **Agenda** (calendário, lista e Agenda geral) com um cartão por dia: conteúdos que dividem o dia aparecem juntos, com janela para editar cada um, marcar o dia como executado e chamada do dia; arrastar move o dia todo. Programação do Dia (TV) sem linhas repetidas. Aulas com "parte 1/2".
+- Nova coluna `plano_aulas.aula_n` (migração automática numera as turmas existentes; nada é apagado). 62 testes.
+
 ## Versão 2.10.13 - Arredondamento Automático (noite de 3,5 h)
 
 - Novo arredondamento **Automático** (padrão para cursos novos): por conteúdo onde os conteúdos fecham em dias inteiros, Por UC onde não fecham. UC de 24 h com 6 conteúdos de 4 h = 6 dias de manhã/tarde e 7 dias à noite, sem a sobra de 18 h; um só curso atende todos os turnos. Cursos existentes não mudam até trocar o arredondamento.

@@ -228,13 +228,13 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const tid = tr.d.id;
       assert.strictEqual((await admin('POST', '/api/turmas', turma)).s, 409);
       assert.strictEqual((await admin('GET', '/api/turmas')).d[0].horas_dia, 3.5); // noite: padrão do curso
-      // gerar aulas: 30h, 14h e 40h em aulas de 3,5h = 9 + 4 + 12
+      // gerar aulas: 30h, 14h e 40h em aulas de 3,5h = 9 + 4 + 12 trechos (no Plano: 8 + 4 + 10 aulas de referência de 4h)
       assert.strictEqual((await doc('POST', `/api/turmas/${tid}/plano/gerar`, {})).s, 403);
       assert.deepStrictEqual((await admin('POST', `/api/turmas/${tid}/plano/gerar`, {})).d, { criadas: 25 });
       assert.deepStrictEqual((await admin('POST', `/api/turmas/${tid}/plano/gerar`, {})).d, { criadas: 0 });
       let p = (await admin('GET', `/api/turmas/${tid}/plano`)).d;
       const conts = p.ucs.find((x) => x.numero === 1).conteudos;
-      assert.deepStrictEqual(conts.map((k) => [k.previstas, k.aulas.length]), [[9, 9], [4, 4], [12, 12]]);
+      assert.deepStrictEqual(conts.map((k) => [k.previstas, k.aulas.length]), [[8, 8], [4, 4], [10, 10]]);
       assert.ok(!p.avisos.some((a) => a.nivel === 'danger'));
       // docente sem afinidade: avisa mas aceita
       const ap = await admin('PUT', `/api/turmas/${tid}/plano/docente`, { conteudo_id: k1, docente_id: docenteId });
@@ -267,7 +267,7 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       // faltando uma aula, o sistema acusa que a carga não fecha
       await admin('DELETE', `/api/plano/${alheia}`);
       p = (await admin('GET', `/api/turmas/${tid}/plano`)).d;
-      assert.ok(p.avisos.some((a) => a.nivel === 'danger' && a.texto.includes('pede 12')));
+      assert.ok(p.avisos.some((a) => a.nivel === 'danger' && a.texto.includes('pede 10')));
       assert.strictEqual((await admin('DELETE', `/api/conteudos/${k1}`)).s, 409); // há plano ligado ao conteúdo
       assert.strictEqual((await admin('POST', `/api/turmas/${tid}/plano/aula`, { conteudo_id: k3 })).s, 201);
       // projeto integrador
@@ -2521,7 +2521,7 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.deepStrictEqual([N.r.length, N.datas, N.horas], [12, 7, 24]); // 7 dias de aula, 12 trechos, 24 h exatas
       // Plano Coletivo: 7 dias (12 trechos)
       const pl = (await admin('GET', `/api/turmas/${N.tid}/plano`)).d;
-      assert.deepStrictEqual([pl.ucs[0].dias_total, pl.ucs[0].aulas_total], [7, 12]);
+      assert.deepStrictEqual([pl.ucs[0].dias_total, pl.ucs[0].aulas_total], [7, 6]); // 7 dias, mas 6 aulas (uma por conteúdo)
       // chamada do dia vale para o outro trecho do mesmo dia
       const aluno = (await pool.query("INSERT INTO alunos (unidade_id, turma_id, nome, situacao) SELECT unidade_id, id, 'Aluno Teste34', 'Ativo' FROM turmas WHERE id=?", [N.tid]))[0].insertId;
       await pool.query("UPDATE aulas SET status='Executada' WHERE turma_id=?", [N.tid]);
@@ -2530,6 +2530,35 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await admin('PUT', `/api/aulas/${dup[0].id}/chamada`, { faltas: [{ aluno_id: aluno, situacao: 'Falta' }] })).s, 200);
       const f = (await pool.query('SELECT aula_id FROM frequencia WHERE aluno_id=?', [aluno]))[0].map((x) => x.aula_id).sort();
       assert.deepStrictEqual(f, dup.map((x) => x.id).sort());
+    });
+    await t.test('Etapa35: aula única por conteúdo no Plano (noite 3,5 h igual à manhã) e agenda por dia', async () => {
+      const cod = 'AUTO34-N';
+      const tid = (await um('SELECT id FROM turmas WHERE codigo=?', [cod])).id;
+      const mid = (await um("SELECT id FROM turmas WHERE codigo='AUTO34-M'")).id;
+      const pn = (await admin('GET', `/api/turmas/${tid}/plano`)).d, pm = (await admin('GET', `/api/turmas/${mid}/plano`)).d;
+      const kn = pn.ucs[0].conteudos, km = pm.ucs[0].conteudos;
+      assert.deepStrictEqual(kn.map((k) => k.aulas.length), [1, 1, 1, 1, 1, 1]);
+      assert.deepStrictEqual(kn.map((k) => k.previstas), km.map((k) => k.previstas));
+      assert.deepStrictEqual(kn.map((k) => k.aulas[0].horas), [4, 4, 4, 4, 4, 4]); // 4 h nas duas turmas
+      assert.ok(kn.every((k) => k.aulas[0].dividida) && km.every((k) => !k.aulas[0].dividida));
+      assert.strictEqual(kn[0].aulas[0].partes.length, 2);
+      assert.ok(kn[0].aulas[0].partes.every((p) => p.data), 'cada parte mostra a data da agenda');
+      // textos valem para a aula inteira (todos os trechos)
+      const a0 = kn[0].aulas[0];
+      assert.strictEqual((await admin('PUT', `/api/plano/${a0.id}`, { planejada: 'Fusão de fibras', recursos: 'Fusionadora' })).s, 200);
+      const linhas = (await pool.query('SELECT planejada, recursos FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [tid, kn[0].id]))[0];
+      assert.strictEqual(linhas.length, 2);
+      assert.ok(linhas.every((l) => l.planejada === 'Fusão de fibras' && l.recursos === 'Fusionadora'));
+      // lista de turmas: 6 aulas nas duas
+      const ls = (await admin('GET', '/api/turmas')).d;
+      assert.deepStrictEqual([cod, 'AUTO34-M'].map((c) => Number(ls.find((x) => x.codigo === c).aulas_cadastradas)), [6, 6]);
+      // agenda: trechos ligados à mesma aula do conteúdo (aula 1/1, parte 1/2 e 2/2)
+      const ag = (await admin('GET', `/api/turmas/${tid}/aulas`)).d;
+      const doc1 = ag.aulas.filter((x) => x.conteudo_id === kn[0].id).sort((x, y) => (x.data < y.data ? -1 : 1));
+      assert.deepStrictEqual(doc1.map((x) => [x.numero, x.previstas, x.parte, x.partes_total]), [[1, 1, 1, 2], [1, 1, 2, 2]]);
+      // excluir a aula do Plano remove todos os trechos do plano
+      assert.strictEqual((await admin('DELETE', `/api/plano/${kn[5].aulas[0].id}`)).s, 200);
+      assert.strictEqual((await pool.query('SELECT id FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [tid, kn[5].id]))[0].length, 0);
     });
   } finally {
     srv.close();

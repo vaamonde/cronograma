@@ -63,7 +63,7 @@ async function diasPrevistos(turmas) {
   }));
 }
 const SELECT_TURMA = `SELECT t.*, c.livre, c.acronimo curso_acronimo, c.nome curso_nome, c.ch_total, c.ch_presencial,
-    (SELECT COUNT(*) FROM plano_aulas WHERE turma_id=t.id) aulas_cadastradas,
+    (SELECT COUNT(DISTINCT conteudo_id, COALESCE(aula_n, numero)) FROM plano_aulas WHERE turma_id=t.id) aulas_cadastradas,
     (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao='Ativo') alunos_ativos,
     (SELECT COUNT(*) FROM alunos WHERE turma_id=t.id AND situacao<>'Fila de espera') alunos_cadastrados
     FROM turmas t JOIN cursos c ON c.id=t.curso_id`;
@@ -120,11 +120,32 @@ router.delete('/turmas/:id', async (req, res) => {
 });
 
 // ---------- Plano Coletivo ----------
+/**
+ * Junta os trechos de uma mesma aula do conteúdo (ex.: 3,5 h na segunda + 0,5 h na terça) em uma linha só.
+ * O texto (planejada, executada, recursos, observações) e o docente valem para a aula inteira.
+ */
+function aulasDoConteudo(trechos, h, datasDe) {
+  const grupos = new Map();
+  for (const t of trechos) { const n = t.aula_n ?? t.numero; if (!grupos.has(n)) grupos.set(n, []); grupos.get(n).push(t); }
+  return [...grupos.entries()].map(([n, ts]) => {
+    const base = { ...ts[0] };
+    for (const c of ['planejada', 'executada', 'recursos', 'observacoes']) base[c] = ts.find((x) => x[c])?.[c] ?? base[c];
+    base.docente_id = ts.find((x) => x.docente_id)?.docente_id ?? null;
+    const total = ts.reduce((z, x) => z + Math.round(Number(x.horas ?? h) * 10), 0) / 10;
+    base.numero = n;
+    base.horas = total === h ? null : total;
+    base.partes = ts.map((x) => ({ id: x.id, horas: Number(x.horas ?? h), dia_uc: x.dia_uc, data: datasDe.get(x.id) || null }));
+    base.dividida = ts.length > 1;
+    return base;
+  });
+}
 async function plano(turma, run = q) {
   const curso = (await run('SELECT * FROM cursos WHERE id=?', [turma.curso_id]))[0];
   const ucs = await run('SELECT id, numero, nome, tipo, ch, apos_ucs, concomitante_ucs FROM ucs WHERE curso_id=? ORDER BY numero', [curso.id]);
   const conteudos = await run('SELECT k.* FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ORDER BY u.numero, k.numero', [curso.id]);
   const aulas = await run('SELECT * FROM plano_aulas WHERE turma_id=? ORDER BY conteudo_id, numero', [turma.id]);
+  const datasDe = new Map();
+  for (const x of await run("SELECT plano_aula_id, data FROM aulas WHERE turma_id=? AND plano_aula_id IS NOT NULL AND status<>'Cancelada'", [turma.id])) datasDe.set(x.plano_aula_id, x.data);
   const docentes = await run(`SELECT f.id, f.nome FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=?
     WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador') ORDER BY f.nome`, [turma.unidade_id]);
   const afin = new Map((await run(`SELECT a.funcionario_id, a.conteudo_id, a.nivel FROM afinidades a JOIN conteudos k ON k.id=a.conteudo_id
@@ -143,8 +164,9 @@ async function plano(turma, run = q) {
     for (const k of uc.conteudos) {
       k.chave = `${uc.chave}-${k.numero}`;
       k.fatias = dist.fatias.get(k.id) || [];
-      k.previstas = k.fatias.length;
-      k.aulas = aulas.filter((a) => a.conteudo_id === k.id);
+      k.previstas = new Set(k.fatias.map((f) => f.aula_n ?? f.numero)).size; // aulas do conteúdo (iguais em qualquer turno)
+      k.trechos = aulas.filter((a) => a.conteudo_id === k.id);
+      k.aulas = aulasDoConteudo(k.trechos, h, datasDe);
       total += k.aulas.length;
       k.docentes = [...new Set(k.aulas.map((a) => a.docente_id).filter(Boolean))];
       k.sem_docente = k.aulas.filter((a) => !a.docente_id).length;
@@ -156,8 +178,8 @@ async function plano(turma, run = q) {
       if (k.sem_docente) avisos.push({ nivel: 'info', texto: `${k.chave}: ${k.sem_docente} aula(s) sem docente.` });
     }
     uc.aulas_total = total;
-    uc.dias_total = new Set(uc.conteudos.flatMap((k) => k.aulas.map((a) => a.dia_uc)).filter((x) => x != null)).size;
-    uc.horas_total = uc.conteudos.reduce((z, k) => z + k.aulas.reduce((y, a) => y + Number(a.horas ?? h), 0), 0);
+    uc.dias_total = new Set(uc.conteudos.flatMap((k) => k.trechos.map((a) => a.dia_uc)).filter((x) => x != null)).size;
+    uc.horas_total = uc.conteudos.reduce((z, k) => z + k.trechos.reduce((y, a) => y + Number(a.horas ?? h), 0), 0);
     if (total && uc.horas_total < uc.ch) avisos.push({ nivel: 'danger', texto: `${uc.chave}: as aulas somam ${uc.horas_total}h, abaixo das ${uc.ch}h da UC.` });
     if (!uc.conteudos.length && uc.tipo === 'Competência') vazias.push(uc.chave);
   }
@@ -178,7 +200,7 @@ async function gerarPlano(t, lista, tx = null) {
       const ja = new Set((await tq('SELECT numero FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [t.id, k.id])).map((x) => x.numero));
       for (const f of dist.fatias.get(k.id) || []) {
         if (ja.has(f.numero)) continue;
-        await tq('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, horas, dia_uc, docente_id) VALUES (?,?,?,?,?,?)', [t.id, k.id, f.numero, horasGravar(f, t.horas_dia), f.dia, k.docente_id]);
+        await tq('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, horas, dia_uc, aula_n, docente_id) VALUES (?,?,?,?,?,?,?)', [t.id, k.id, f.numero, horasGravar(f, t.horas_dia), f.dia, f.aula_n, k.docente_id]);
         criadas++;
       }
     }
@@ -202,9 +224,9 @@ router.post('/turmas/:id/plano/aula', async (req, res) => {
   const t = await turmaDe(req.params.id, req.u);
   const k = (await q('SELECT k.id FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE k.id=? AND u.curso_id=?', [fk(req.body?.conteudo_id), t.curso_id]))[0];
   if (!k) throw new Erro('Conteúdo não encontrado neste curso.', 404);
-  const prox = (await q('SELECT COALESCE(MAX(numero),0)+1 n FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [t.id, k.id]))[0].n;
+  const { n: prox, an } = (await q('SELECT COALESCE(MAX(numero),0)+1 n, COALESCE(MAX(COALESCE(aula_n, numero)),0)+1 an FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [t.id, k.id]))[0];
   const ult = (await q('SELECT docente_id FROM plano_aulas WHERE turma_id=? AND conteudo_id=? ORDER BY numero DESC LIMIT 1', [t.id, k.id]))[0];
-  const r = await q('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, docente_id) VALUES (?,?,?,?)', [t.id, k.id, prox, ult?.docente_id ?? null]);
+  const r = await q('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, aula_n, docente_id) VALUES (?,?,?,?,?)', [t.id, k.id, prox, an, ult?.docente_id ?? null]);
   res.status(201).json({ id: r.insertId });
 });
 // Docente de um conteúdo na turma (vale para todas as aulas dele). Falta de afinidade só avisa.
@@ -248,14 +270,14 @@ router.put('/plano/:id', async (req, res) => {
     d.docente_id = fk(req.body.docente_id);
     if (d.docente_id) await docenteDaUnidade(d.docente_id, a.unidade_id);
   }
-  await q('UPDATE plano_aulas SET ? WHERE id=?', [d, a.id]);
+  await q('UPDATE plano_aulas SET ? WHERE turma_id=? AND conteudo_id=? AND COALESCE(aula_n, numero)=?', [d, a.turma_id, a.conteudo_id, a.aula_n ?? a.numero]); // todos os trechos da mesma aula
   res.json({ id: a.id });
 });
 router.post('/plano/:id/copiar', async (req, res) => {
   const a = await aulaDe(req.params.id, req.u);
   exigir(req.u, 'planos', 2);
   if (!podeEditarAula(req.u, a)) throw new Erro('Você só edita as aulas em que é o docente.', 403);
-  await q('UPDATE plano_aulas SET executada=planejada WHERE id=?', [a.id]);
+  await q('UPDATE plano_aulas SET executada=planejada WHERE turma_id=? AND conteudo_id=? AND COALESCE(aula_n, numero)=?', [a.turma_id, a.conteudo_id, a.aula_n ?? a.numero]);
   res.json({ ok: true });
 });
 // "Foi como planejado": copia planejada para executada nas aulas ainda sem executada
@@ -271,7 +293,7 @@ router.post('/turmas/:id/plano/copiar', async (req, res) => {
 router.delete('/plano/:id', async (req, res) => {
   exigir(req.u, 'planos', 3);
   const a = await aulaDe(req.params.id, req.u);
-  await q('DELETE FROM plano_aulas WHERE id=?', [a.id]);
+  await q('DELETE FROM plano_aulas WHERE turma_id=? AND conteudo_id=? AND COALESCE(aula_n, numero)=?', [a.turma_id, a.conteudo_id, a.aula_n ?? a.numero]);
   await auditar(req, 'excluir', 'plano_aulas', a.id);
   res.json({ ok: true });
 });
@@ -282,9 +304,12 @@ router.delete('/plano/:id', async (req, res) => {
 async function copiarPlano(tx, origemId, destino, o, unidadeId) {
   const r = { docentes: 0, docentes_ignorados: 0, planejadas: 0, mantidos: 0 };
   const validos = new Set((await tx(`SELECT f.id FROM funcionarios f JOIN funcionario_unidade x ON x.funcionario_id=f.id AND x.unidade_id=? WHERE f.ativo=1 AND f.perfil IN ('Docente','Coordenador')`, [unidadeId])).map((x) => x.id));
-  const atuais = new Map((await tx(`SELECT p.conteudo_id, p.numero, p.docente_id, p.planejada, p.recursos, k.docente_id padrao FROM plano_aulas p JOIN conteudos k ON k.id=p.conteudo_id WHERE p.turma_id=?`, [destino.id])).map((x) => [`${x.conteudo_id}-${x.numero}`, x]));
-  for (const p of await tx('SELECT conteudo_id, numero, docente_id, planejada, recursos FROM plano_aulas WHERE turma_id=?', [origemId])) {
-    const d = atuais.get(`${p.conteudo_id}-${p.numero}`);
+  const atuais = new Map((await tx(`SELECT p.conteudo_id, COALESCE(p.aula_n, p.numero) an, p.docente_id, p.planejada, p.recursos, k.docente_id padrao FROM plano_aulas p JOIN conteudos k ON k.id=p.conteudo_id WHERE p.turma_id=? ORDER BY p.numero`, [destino.id])).reverse().map((x) => [`${x.conteudo_id}-${x.an}`, x]));
+  const vistas = new Set();
+  for (const p of await tx('SELECT conteudo_id, COALESCE(aula_n, numero) an, docente_id, planejada, recursos FROM plano_aulas WHERE turma_id=? ORDER BY numero', [origemId])) {
+    if (vistas.has(`${p.conteudo_id}-${p.an}`)) continue; // aula com vários trechos: conta uma vez
+    vistas.add(`${p.conteudo_id}-${p.an}`);
+    const d = atuais.get(`${p.conteudo_id}-${p.an}`);
     if (!d) continue;
     const set = {};
     if (o.copiar_docentes !== false && p.docente_id && p.docente_id !== d.docente_id) {
@@ -295,7 +320,7 @@ async function copiarPlano(tx, origemId, destino, o, unidadeId) {
       if (p.planejada && !d.planejada) { set.planejada = p.planejada; r.planejadas++; } else if (p.planejada) r.mantidos++;
       if (p.recursos && !d.recursos) set.recursos = p.recursos;
     }
-    if (Object.keys(set).length) await tx('UPDATE plano_aulas SET ? WHERE turma_id=? AND conteudo_id=? AND numero=?', [set, destino.id, p.conteudo_id, p.numero]);
+    if (Object.keys(set).length) await tx('UPDATE plano_aulas SET ? WHERE turma_id=? AND conteudo_id=? AND COALESCE(aula_n, numero)=?', [set, destino.id, p.conteudo_id, p.an]);
   }
   return r;
 }

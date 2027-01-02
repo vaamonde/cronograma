@@ -151,8 +151,9 @@ async function contextoTurma(turma, run = q) {
   aplicarEad(ucs, conteudos); // conteúdos e UCs mostram só as horas presenciais; o EAD é lançado à parte
   const dist = await distribuicaoDaTurma(turma, run);
   ucs.forEach((u) => { u.chave = `${turma.curso_acronimo}-${u.numero}`; u.dias = dist.diasUc.get(u.id) || 0; });
-  conteudos.forEach((k) => { const u = ucs.find((x) => x.id === k.uc_id); k.uc_numero = u.numero; k.chave = `${u.chave}-${k.numero}`; k.fatias = dist.fatias.get(k.id) || []; k.previstas = k.fatias.length; });
-  return { ucs, conteudos, modo: dist.modo, sequencia: dist.sequencia };
+  conteudos.forEach((k) => { const u = ucs.find((x) => x.id === k.uc_id); k.uc_numero = u.numero; k.chave = `${u.chave}-${k.numero}`; k.fatias = dist.fatias.get(k.id) || []; k.previstas = k.fatias.length; k.aulas_previstas = new Set(k.fatias.map((f) => f.aula_n ?? f.numero)).size; });
+  const plano = new Map((await run('SELECT id, conteudo_id, COALESCE(aula_n, numero) n FROM plano_aulas WHERE turma_id=?', [turma.id])).map((x) => [x.id, x]));
+  return { plano, ucs, conteudos, modo: dist.modo, sequencia: dist.sequencia };
 }
 const seq = (grupo) => (g) => (grupo === 'Todos' ? g === 'Todos' : g === 'Todos' || g === grupo);
 
@@ -179,11 +180,16 @@ function enriquecer(aulas, turma, ctx, docentes, salas, avisos) {
       const pares = ativas.filter((x) => x.conteudo_id === a.conteudo_id && seq(a.grupo)(x.grupo)).sort(ordem);
       numero = pares.findIndex((x) => x.id === a.id) + 1;
     }
+    // nº da aula do conteúdo (igual em qualquer turno) e parte do dia: 3,5 h + 0,5 h são a mesma aula de 4 h
+    const pl = a.plano_aula_id ? ctx.plano?.get(a.plano_aula_id) : null;
+    const partesDaAula = pl ? aulas.filter((x) => x.status !== 'Cancelada' && ctx.plano.get(x.plano_aula_id)?.n === pl.n && x.conteudo_id === a.conteudo_id && seq(a.grupo)(x.grupo)).sort(ordem) : [];
+    if (pl && k && numero !== null) numero = pl.n;
     return {
       ...a,
+      parte: partesDaAula.length > 1 ? partesDaAula.findIndex((x) => x.id === a.id) + 1 : null, partes_total: partesDaAula.length > 1 ? partesDaAula.length : null,
       dia_semana: L.NOMES[L.dow(a.data)], semana_ano: L.semanaAno(a.data), semana_mes: L.semanaMes(a.data),
       uc_id: uc?.id || null, uc_chave: uc?.chave || null, uc_nome: uc?.nome || null, uc_ch: uc?.ch ?? null,
-      conteudo_chave: k?.chave || null, conteudo_nome: k?.nome || null, conteudo_ch: k?.ch ?? null, previstas: k?.previstas ?? null,
+      conteudo_chave: k?.chave || null, conteudo_nome: k?.nome || null, conteudo_ch: k?.ch ?? null, previstas: (pl ? k?.aulas_previstas : k?.previstas) ?? null,
       numero: a.numero_manual || numero || null, dia_efetivo: a.conta_dia && a.status !== 'Cancelada' ? datasEfetivas.indexOf(a.data) + 1 : null,
       marco: [...new Set(marcos.get(`${a.id}`) || [])].join('/') || null,
       docente_nome: docentes.get(a.docente_id) || null, sala_acronimo: salas.get(a.sala_id) || null,

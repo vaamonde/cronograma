@@ -285,6 +285,7 @@ CREATE TABLE IF NOT EXISTS plano_aulas (
   conteudo_id INT NOT NULL,
   numero INT NOT NULL,
   horas DECIMAL(3,1) NULL,                      -- aula parcial (dia compartilhado ou último dia da UC); NULL = aula inteira da turma
+  aula_n INT NULL,                              -- nº da aula do conteúdo (trechos do mesmo dia/aula de referência compartilham o número)
   dia_uc INT NULL,                              -- dia dentro da UC: aulas com o mesmo número caem na mesma data
   docente_id INT NULL,
   planejada TEXT, executada TEXT,

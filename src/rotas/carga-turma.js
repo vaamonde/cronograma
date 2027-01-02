@@ -67,7 +67,7 @@ class Simulacao extends Error { constructor(r) { super('simulacao'); this.result
 async function sincronizarPlano(tx, turma, ucIds = null) {
   const dist = await distribuicaoDaTurma(turma, tx);
   const r = { criadas: 0, ajustadas: 0, removidas: 0, mantidas_com_texto: 0 };
-  const linhas = await tx('SELECT id, conteudo_id, numero, horas, dia_uc, planejada, executada FROM plano_aulas WHERE turma_id=?', [turma.id]);
+  const linhas = await tx('SELECT id, conteudo_id, numero, horas, dia_uc, aula_n, planejada, executada FROM plano_aulas WHERE turma_id=?', [turma.id]);
   for (const k of dist.conteudos.filter((x) => !ucIds || ucIds.has(x.uc_id))) {
     const fs = dist.fatias.get(k.id) || [];
     const meus = linhas.filter((l) => l.conteudo_id === k.id);
@@ -75,8 +75,8 @@ async function sincronizarPlano(tx, turma, ucIds = null) {
     for (const f of fs) {
       const l = meus.find((x) => x.numero === f.numero);
       const h = horasGravar(f, turma.horas_dia);
-      if (!l) { await tx('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, horas, dia_uc, docente_id) VALUES (?,?,?,?,?,?)', [turma.id, k.id, f.numero, h, f.dia, meus.find((x) => x.docente_id)?.docente_id ?? k.docente_id]); r.criadas++; }
-      else if ((l.horas === null ? null : Number(l.horas)) !== h || l.dia_uc !== f.dia) { await tx('UPDATE plano_aulas SET horas=?, dia_uc=? WHERE id=?', [h, f.dia, l.id]); r.ajustadas++; }
+      if (!l) { await tx('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, horas, dia_uc, aula_n, docente_id) VALUES (?,?,?,?,?,?,?)', [turma.id, k.id, f.numero, h, f.dia, f.aula_n, meus.find((x) => x.docente_id)?.docente_id ?? k.docente_id]); r.criadas++; }
+      else if ((l.horas === null ? null : Number(l.horas)) !== h || l.dia_uc !== f.dia || l.aula_n !== f.aula_n) { await tx('UPDATE plano_aulas SET horas=?, dia_uc=?, aula_n=? WHERE id=?', [h, f.dia, f.aula_n, l.id]); r.ajustadas++; }
     }
     for (const l of meus.filter((x) => x.numero > fs.length)) {
       if (l.planejada || l.executada) { r.mantidas_com_texto++; continue; }
