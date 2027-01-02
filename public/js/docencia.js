@@ -65,7 +65,7 @@ async function plano(id) {
   };
   const gerar = (conteudo_id) => tentar(async () => {
     const r = await api(`/turmas/${t.id}/plano/gerar`, { method: 'POST', body: conteudo_id ? { conteudo_id } : {} });
-    aviso(r.criadas ? `${r.criadas} aula(s) criada(s).` : 'Nenhuma aula nova: o plano já está completo.');
+    aviso(r.criadas ? `${r.aulas ?? r.criadas} aula(s) criada(s).` : 'Nenhuma aula nova: o plano já está completo.');
     recarregar();
   });
   const copiar = (conteudo_id) => tentar(async () => {
@@ -120,6 +120,7 @@ async function plano(id) {
     h('p', { class: 'text-muted' }, [`${d.curso.acronimo} - ${d.curso.nome}`, t.periodo, `${fmt(t.horas_dia)}h por dia`, t.dias_semana.replaceAll(',', ', '),
       t.hora_entrada ? `${hm(t.hora_entrada)} às ${hm(t.hora_saida)}` : '', t.situacao,
       t.data_inicio ? `início ${dataBR(t.data_inicio)}` : '', prev.termino_previsto ? `término previsto ${dataBR(prev.termino_previsto)}` : ''].filter(Boolean).join(' · ')),
+    d.ucs.some((u) => u.dias_total && u.dias_total !== u.aulas_total) ? h('div', { class: 'alert alert-info py-2 small' }, icone('info-circle'), ` Aulas de ${fmt(t.horas_dia)} h (${t.periodo}): cada aula do Plano é de ${fmt(d.curso.horas_dia_diurno)} h, igual à da manhã e da tarde, e pode ocupar partes de dois dias de aula. Em cada aula, a linha "Agenda" mostra as datas e as horas de cada dia. O que você escreve vale para a aula inteira.`) : null,
     alertas.length || infos.length ? h('details', { class: 'card card-body mb-3', open: alertas.length > 0 },
       h('summary', { class: 'fw-semibold' }, icone('bell'), ` Conferências (${alertas.length} alerta(s), ${infos.length} informação(ões))`),
       h('ul', { class: 'mb-0 mt-2 small' }, [...alertas, ...infos].map((a) => h('li', { class: a.nivel === 'danger' ? 'text-danger' : a.nivel === 'warning' ? 'text-warning-emphasis' : 'text-muted' }, a.texto)))) : null,

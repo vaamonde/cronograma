@@ -194,6 +194,7 @@ router.get('/turmas/:id/plano', async (req, res) => {
 // Cria as aulas do Plano Coletivo que faltam. `tx` = transação aberta por quem chamou (assistente/cópia).
 async function gerarPlano(t, lista, tx = null) {
   let criadas = 0;
+  const vistas = new Set(); // aulas do conteúdo (um trecho de 3,5 h + outro de 0,5 h contam como 1 aula de 4 h)
   const trabalho = async (tq) => {
     const dist = await distribuicaoDaTurma(t, tq); // respeita a regra do curso (Por UC / Por conteúdo) e as horas da turma
     for (const k of lista) {
@@ -201,12 +202,12 @@ async function gerarPlano(t, lista, tx = null) {
       for (const f of dist.fatias.get(k.id) || []) {
         if (ja.has(f.numero)) continue;
         await tq('INSERT INTO plano_aulas (turma_id, conteudo_id, numero, horas, dia_uc, aula_n, docente_id) VALUES (?,?,?,?,?,?,?)', [t.id, k.id, f.numero, horasGravar(f, t.horas_dia), f.dia, f.aula_n, k.docente_id]);
-        criadas++;
+        criadas++; vistas.add(`${k.id}:${f.aula_n ?? f.numero}`);
       }
     }
   };
   if (tx) await trabalho(tx); else await transacao(trabalho);
-  return criadas;
+  return { criadas, aulas: vistas.size };
 }
 // Cria as aulas que faltam (n = carga do conteúdo ÷ horas por dia da turma, para cima)
 router.post('/turmas/:id/plano/gerar', async (req, res) => {
@@ -215,9 +216,9 @@ router.post('/turmas/:id/plano/gerar', async (req, res) => {
   const so = fk(req.body?.conteudo_id);
   const lista = await q(`SELECT k.* FROM conteudos k JOIN ucs u ON u.id=k.uc_id WHERE u.curso_id=? ${so ? 'AND k.id=?' : ''} ORDER BY u.numero, k.numero`, so ? [t.curso_id, so] : [t.curso_id]);
   if (so && !lista.length) throw new Erro('Conteúdo não encontrado neste curso.', 404);
-  const criadas = await gerarPlano(t, lista);
+  const g = await gerarPlano(t, lista);
   await auditar(req, 'gerar', 'plano_aulas', t.id);
-  res.json({ criadas });
+  res.json(g);
 });
 router.post('/turmas/:id/plano/aula', async (req, res) => {
   exigir(req.u, 'planos', 3);
@@ -348,7 +349,7 @@ const TODOS_CONTEUDOS = `SELECT k.id, k.ch, k.docente_id, k.uc_id FROM conteudos
 async function montarDentro(req, turma, o, tx) {
   const lista = await tx(TODOS_CONTEUDOS, [turma.curso_id]);
   if (!lista.length) throw new Erro('O curso desta turma ainda não tem conteúdos cadastrados: não há o que planejar.');
-  const plano = { criadas: await gerarPlano(turma, lista, tx) };
+  const plano = await gerarPlano(turma, lista, tx);
   let aulas = null;
   if (o.lancar_aulas !== false) {
     if (!dataValida(o.data_inicio || turma.data_inicio)) throw new Erro('Informe a data de início das aulas.');
@@ -467,7 +468,7 @@ router.post('/turmas/:id/copiar', async (req, res) => {
     // 1º o Plano Coletivo, depois os dados copiados, depois as aulas (que herdam docente e recursos do Plano)
     const lista = await tx(TODOS_CONTEUDOS, [turma.curso_id]);
     if (!lista.length) throw new Erro('O curso desta turma não tem conteúdos cadastrados.');
-    const plano = { criadas: await gerarPlano(turma, lista, tx) };
+    const plano = await gerarPlano(turma, lista, tx);
     const copia = await copiarPlano(tx, origem.id, turma, o, req.u.unidade_id);
     let aulas = null;
     if (o.lancar_aulas !== false) {
@@ -495,7 +496,7 @@ router.post('/turmas/:id/plano/copiar-de', async (req, res) => {
   if (origem.curso_id !== destino.curso_id) throw new Erro('A turma de origem precisa ser do mesmo curso.');
   const r = await emTransacao(simular, async (tx) => {
     const lista = await tx(TODOS_CONTEUDOS, [destino.curso_id]);
-    const plano = { criadas: await gerarPlano(destino, lista, tx) };
+    const plano = await gerarPlano(destino, lista, tx);
     const copia = await copiarPlano(tx, origem.id, destino, o, req.u.unidade_id);
     return { id: destino.id, codigo: destino.codigo, origem: origem.codigo, somente_plano: true, plano, copia, conferencias: await conferirTurma(tx, destino, null) };
   });

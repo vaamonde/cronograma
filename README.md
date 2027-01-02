@@ -472,6 +472,12 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.15 - Textos e contagens da noite de 3,5 h
+
+- **Assistente de turma nova, Lançar e Gerar plano:** a prévia diz "10 aulas planejadas (uma por conteúdo)" e "12 dias de aula" (com a explicação do dia dividido) em vez de 20 aulas.
+- **Aulas e Agenda > Resumo:** "10 aulas lançadas em 12 dias de aula", por UC e por conteúdo com Aulas (lançadas/previstas), Dias de aula previstos/lançados e Início/Fim com dia da semana e horas do dia dividido; avisos contam dias.
+- Textos explicativos novos no Plano Coletivo, no Lançar, na legenda do calendário e no manual. 62 testes.
+
 ## Versão 2.10.14 - Aula única por conteúdo e um cartão por dia
 
 - **Plano Coletivo** com uma aula por conteúdo, igual em qualquer turno (4 h = "1/1 · 4 h" na manhã e na noite). Quando a aula ocupa dois dias (3,5 h + 0,5 h) a linha mostra as datas da agenda; planejada, executada, recursos, observações e docente valem para a aula inteira. Coluna "Aulas" da lista de turmas igual nos dois turnos; o cabeçalho da UC mostra "6 aulas em 7 dias de aula".

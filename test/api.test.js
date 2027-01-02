@@ -230,8 +230,8 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       assert.strictEqual((await admin('GET', '/api/turmas')).d[0].horas_dia, 3.5); // noite: padrão do curso
       // gerar aulas: 30h, 14h e 40h em aulas de 3,5h = 9 + 4 + 12 trechos (no Plano: 8 + 4 + 10 aulas de referência de 4h)
       assert.strictEqual((await doc('POST', `/api/turmas/${tid}/plano/gerar`, {})).s, 403);
-      assert.deepStrictEqual((await admin('POST', `/api/turmas/${tid}/plano/gerar`, {})).d, { criadas: 25 });
-      assert.deepStrictEqual((await admin('POST', `/api/turmas/${tid}/plano/gerar`, {})).d, { criadas: 0 });
+      assert.deepStrictEqual((await admin('POST', `/api/turmas/${tid}/plano/gerar`, {})).d, { criadas: 25, aulas: 22 });
+      assert.deepStrictEqual((await admin('POST', `/api/turmas/${tid}/plano/gerar`, {})).d, { criadas: 0, aulas: 0 });
       let p = (await admin('GET', `/api/turmas/${tid}/plano`)).d;
       const conts = p.ucs.find((x) => x.numero === 1).conteudos;
       assert.deepStrictEqual(conts.map((k) => [k.previstas, k.aulas.length]), [[8, 8], [4, 4], [10, 10]]);
@@ -2516,6 +2516,8 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const noi = await admin('POST', '/api/turmas/assistente', { ...ini, codigo: 'AUTO34-N', periodo: 'Noite' });
       assert.strictEqual(man.s, 201, JSON.stringify(man.d)); assert.strictEqual(noi.s, 201, JSON.stringify(noi.d));
       const dias = async (cod) => { const tid = (await um('SELECT id FROM turmas WHERE codigo=?', [cod])).id; const r = (await pool.query("SELECT id, data, horas FROM aulas WHERE turma_id=? ORDER BY data, id", [tid]))[0]; return { tid, r, datas: new Set(r.map((x) => x.data)).size, horas: r.reduce((z, x) => z + Number(x.horas), 0) }; };
+      assert.deepStrictEqual([noi.d.plano.criadas, noi.d.plano.aulas, noi.d.aulas.criadas, noi.d.aulas.dias], [12, 6, 12, 7]); // mensagem do assistente: 6 aulas em 7 dias
+      assert.deepStrictEqual([man.d.plano.criadas, man.d.plano.aulas, man.d.aulas.criadas, man.d.aulas.dias], [6, 6, 6, 6]);
       const M = await dias('AUTO34-M'), N = await dias('AUTO34-N');
       assert.deepStrictEqual([M.r.length, M.datas, M.horas], [6, 6, 24]);
       assert.deepStrictEqual([N.r.length, N.datas, N.horas], [12, 7, 24]); // 7 dias de aula, 12 trechos, 24 h exatas
@@ -2556,6 +2558,13 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       const ag = (await admin('GET', `/api/turmas/${tid}/aulas`)).d;
       const doc1 = ag.aulas.filter((x) => x.conteudo_id === kn[0].id).sort((x, y) => (x.data < y.data ? -1 : 1));
       assert.deepStrictEqual(doc1.map((x) => [x.numero, x.previstas, x.parte, x.partes_total]), [[1, 1, 1, 2], [1, 1, 2, 2]]);
+      // resumo da agenda: aulas (6) x dias (7) x lançamentos (12)
+      const rs = ag.resumo;
+      assert.deepStrictEqual([rs.dias_efetivos, rs.aulas_lancadas, rs.lancamentos], [7, 6, 12]);
+      assert.deepStrictEqual([rs.por_uc[0].aulas, rs.por_uc[0].dias, rs.por_uc[0].trechos], [6, 7, 12]);
+      const c1 = rs.por_conteudo.find((x) => x.id === kn[0].id);
+      assert.deepStrictEqual([c1.aulas_lancadas, c1.aulas_previstas, c1.dias_previstos, c1.agendadas, c1.inicio_horas, c1.fim_horas], [1, 1, 2, 2, 3.5, 0.5]);
+      assert.ok(!rs.avisos.some((a) => /20 aula|12 aula/.test(a.texto)));
       // excluir a aula do Plano remove todos os trechos do plano
       assert.strictEqual((await admin('DELETE', `/api/plano/${kn[5].aulas[0].id}`)).s, 200);
       assert.strictEqual((await pool.query('SELECT id FROM plano_aulas WHERE turma_id=? AND conteudo_id=?', [tid, kn[5].id]))[0].length, 0);

@@ -170,6 +170,7 @@ async function telaTurma(id) {
       h('div', { class: 'small text-muted mt-2 d-flex flex-wrap gap-3' },
         h('span', {}, h('span', { class: 'leg st-Planejada' }), ' Planejada'), h('span', {}, h('span', { class: 'leg st-Executada' }), ' Executada'),
         h('span', {}, h('span', { class: 'leg st-Cancelada' }), ' Cancelada'), h('span', {}, h('span', { class: 'leg bloqueado' }), ' Dia sem aula (feriado, emenda...)'),
+        d.aulas.length && juntar(d.aulas).some((a) => a._trechos) ? h('span', {}, icone('layout-split'), ' Cartão com dois conteúdos (A + B): o dia de aula é dividido entre eles; clique para ver cada um.') : null,
         coordena ? h('span', {}, icone('hand-index'), ' Arraste uma aula para outro dia para movê-la (no celular, toque na aula e use "Mover para").') : null));
   };
 
@@ -200,23 +201,26 @@ async function telaTurma(id) {
   };
 
   // ----- resumo -----
+  const pontaDia = (data, horas) => (data ? h('div', {}, h('div', { class: 'text-nowrap' }, `${DIAS[(dt(data).getUTCDay() + 6) % 7]} ${dataBR(data)}`), horas && Number(horas) < Number(turma().horas_dia) ? h('div', { class: 'small text-muted' }, `só ${String(Number(horas)).replace('.', ',')} h do dia`) : null) : '');
   const resumoTela = () => {
     const r = d.resumo;
     const barra = (v, tot) => h('div', { class: 'progress', style: 'height:.6rem;min-width:5rem' }, h('div', { class: `progress-bar ${v > tot ? 'bg-warning' : ''}`, style: `width:${Math.min(100, tot ? (v / tot) * 100 : 0)}%` }));
     return h('div', {},
-      h('div', { class: 'row g-3 mb-3' }, [['Dias efetivos', r.dias_efetivos], ['Aulas lançadas', r.total], ['Executadas', r.executadas], ['Canceladas', r.canceladas]].map(([t, v]) =>
-        h('div', { class: 'col-6 col-md-3' }, h('div', { class: 'card card-body text-center py-2' }, h('div', { class: 'numero' }, String(v)), h('div', { class: 'small text-muted' }, t))))),
+      h('div', { class: 'row g-3 mb-3' }, [['Dias efetivos', r.dias_efetivos, 'dias de aula no calendário'], ['Aulas lançadas', r.aulas_lancadas ?? r.total, r.dias_efetivos !== (r.aulas_lancadas ?? r.total) ? `em ${r.dias_efetivos} dias de aula` : ''], ['Executadas', r.executadas, ''], ['Canceladas', r.canceladas, '']].map(([t, v, sub]) =>
+        h('div', { class: 'col-6 col-md-3' }, h('div', { class: 'card card-body text-center py-2' }, h('div', { class: 'numero' }, String(v)), h('div', { class: 'small text-muted' }, t), sub ? h('div', { class: 'small text-muted' }, sub) : null)))),
+      r.dias_efetivos !== (r.aulas_lancadas ?? r.total) ? h('p', { class: 'small text-muted' }, `Aula é a aula do conteúdo (a mesma em qualquer turno, ex.: 4 h); dia de aula é o dia no calendário. Com aulas de ${String(Number(turma().horas_dia)).replace('.', ',')} h, uma aula pode ocupar parte de dois dias, por isso há mais dias do que aulas (${r.lancamentos} lançamentos na agenda).`) : null,
       h('h2', { class: 'h6' }, 'Avisos'), listaAvisos(r.avisos, 'Nenhum aviso.'),
       h('h2', { class: 'h6 mt-3' }, 'Por UC (horas lançadas × carga horária)'),
       h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle' },
-        h('thead', {}, h('tr', {}, ['UC', 'CH', 'Presencial (h)', 'EAD (h)', 'Aulas', ''].map((x) => h('th', {}, x)))),
-        h('tbody', {}, r.por_uc.map((u) => h('tr', {}, h('td', {}, `${u.chave} ${u.nome}`), h('td', {}, String(u.ch)), h('td', {}, String(u.horas_presencial)), h('td', {}, String(u.horas_ead)), h('td', {}, String(u.aulas)), h('td', {}, barra(u.horas_presencial + u.horas_ead, u.ch)))))
+        h('thead', {}, h('tr', {}, ['UC', 'CH', 'Presencial (h)', 'EAD (h)', 'Aulas', 'Dias de aula', ''].map((x) => h('th', {}, x)))),
+        h('tbody', {}, r.por_uc.map((u) => h('tr', {}, h('td', {}, `${u.chave} ${u.nome}`), h('td', {}, String(u.ch)), h('td', {}, String(u.horas_presencial)), h('td', {}, String(u.horas_ead)), h('td', {}, String(u.aulas)), h('td', {}, String(u.dias ?? u.aulas)), h('td', {}, barra(u.horas_presencial + u.horas_ead, u.ch)))))
       )),
       h('h2', { class: 'h6 mt-3' }, 'Por conteúdo / competência'),
       h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm align-middle' },
-        h('thead', {}, h('tr', {}, ['Conteúdo', 'Dias previstos', 'Lançadas', 'Executadas', 'Canceladas', 'Início', 'Fim', ''].map((x) => h('th', {}, x)))),
-        h('tbody', {}, r.por_conteudo.map((k) => h('tr', { class: k.agendadas === 0 ? 'text-muted' : '' }, h('td', {}, `${k.chave} ${k.nome}`), h('td', {}, String(k.previstas)), h('td', {}, String(k.agendadas)), h('td', {}, String(k.executadas)), h('td', {}, String(k.canceladas)),
-          h('td', {}, dataBR(k.inicio)), h('td', {}, dataBR(k.fim)), h('td', {}, barra(k.agendadas, k.previstas))))))));
+        h('thead', {}, h('tr', {}, ['Conteúdo', 'Aulas (lançadas / previstas)', 'Dias de aula previstos', 'Dias lançados', 'Executados', 'Cancelados', 'Início', 'Fim', ''].map((x) => h('th', {}, x)))),
+        h('tbody', {}, r.por_conteudo.map((k) => h('tr', { class: k.agendadas === 0 ? 'text-muted' : '' }, h('td', {}, `${k.chave} ${k.nome}`), h('td', {}, `${k.aulas_lancadas ?? k.agendadas} / ${k.aulas_previstas ?? k.previstas}`), h('td', {}, String(k.previstas)), h('td', {}, String(k.agendadas)), h('td', {}, String(k.executadas)), h('td', {}, String(k.canceladas)),
+          h('td', {}, pontaDia(k.inicio, k.inicio_horas)), h('td', {}, pontaDia(k.fim, k.fim_horas)), h('td', {}, barra(k.agendadas, k.previstas))))))),
+      h('p', { class: 'small text-muted' }, 'Início e Fim mostram o dia da semana e, quando o conteúdo ocupa só parte do dia, as horas daquele dia. Em aulas de 3,5 h o último dia de um conteúdo costuma ser o primeiro do seguinte (o dia é dividido entre eles).'));
   };
 
   // ----- formulário da aula -----
@@ -356,13 +360,14 @@ async function telaTurma(id) {
     const mostrar = (r) => {
       const av = Object.entries(r.avisos || {}).map(([k, n]) => `${n} ${{ docente: 'conflito(s) de docente', sala: 'conflito(s) de sala', turma: 'dia(s) repetido(s)', calendario: 'aviso(s) de calendário', escala: 'aula(s) fora da escala', capacidade: 'aviso(s) de capacidade' }[k] || k}`);
       prev.replaceChildren(h('div', { class: `alert alert-${av.length ? 'warning' : 'info'} py-2 small mb-0` },
-        r.criadas ? `${r.simulado ? 'Serão criadas' : 'Criadas'} ${r.criadas} aula(s), de ${dataBR(r.primeira)} a ${dataBR(r.ultima)}.` : 'Nenhuma aula nova: os conteúdos escolhidos já estão completos.', av.length ? ` Avisos: ${av.join('; ')}.` : ''));
+        r.criadas ? `${r.simulado ? 'Serão criadas' : 'Criadas'} ${r.dias && r.dias !== r.criadas ? `${r.dias} dia(s) de aula (${r.criadas} lançamentos de conteúdo)` : `${r.criadas} aula(s)`}, de ${dataBR(r.primeira)} a ${dataBR(r.ultima)}.` : 'Nenhuma aula nova: os conteúdos escolhidos já estão completos.', av.length ? ` Avisos: ${av.join('; ')}.` : ''));
     };
     let m;
     const form = h('form', { onsubmit: tentar(async () => {
       const r = await api(`/turmas/${id}/aulas/lancar`, { method: 'POST', body: corpo() });
-      mostrar(r); aviso(`${r.criadas} aula(s) lançada(s).`); m.hide(); await atualizar();
+      mostrar(r); aviso(r.dias && r.dias !== r.criadas ? `${r.dias} dia(s) de aula lançado(s) (${r.criadas} lançamentos de conteúdo).` : `${r.criadas} aula(s) lançada(s).`); m.hide(); await atualizar();
     }) },
+    d.conteudos.some((k) => Math.round(Number(k.ch) * 10) % Math.round(Number(turma().horas_dia) * 10) !== 0) ? h('p', { class: 'small text-info-emphasis' }, icone('info-circle'), ` Aulas de ${fmtH(turma().horas_dia)} h: quando o conteúdo não fecha em dias inteiros (ex.: 4 h = 3,5 h + 0,5 h à noite), o dia é dividido entre dois conteúdos. O sistema lança um dia de aula por data; na Agenda cada dia é um cartão só.`) : null,
     h('p', { class: 'small text-muted' }, 'Escolha os conteúdos na ordem do curso. As aulas ocupam os dias de aula da turma a partir da data inicial, pulando feriados, emendas, dias sem aula da turma e dias já ocupados. Para uma UC que só acontece em alguns dias (ex.: seg, qua e sex) desmarque os outros dias da semana.'),
     h('fieldset', { class: 'border rounded p-2 mb-3 lista-lancar' }, h('legend', { class: 'fs-6 float-none w-auto px-1 mb-1' }, 'Conteúdos'), ucs),
     h('div', { class: 'row g-3' },

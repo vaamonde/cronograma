@@ -14,15 +14,18 @@ function resumo(r) {
   const li = (txt, cls = '') => itens.push(h('li', { class: cls }, txt));
   if (r.somente_plano) li(`Plano copiado de ${r.origem} para ${r.codigo}. A agenda não foi alterada.`);
   else if (r.origem) li(`Cópia de ${r.origem}: ${r.codigo}.`);
-  li(`Plano Coletivo: ${r.plano.criadas} aula(s) planejada(s) criada(s).`);
+  const nPlano = r.plano.aulas ?? r.plano.criadas;
+  li(`Plano Coletivo: ${nPlano} aula(s) planejada(s) criada(s)${r.plano.aulas != null && r.plano.criadas !== r.plano.aulas ? ' (uma por conteúdo)' : ''}.`);
   if (r.copia) {
     li(`Copiados da turma de origem: ${r.copia.docentes} docente(s) e ${r.copia.planejadas} aula(s) planejada(s). A aula executada nunca é copiada.`);
     if (r.copia.mantidos) li(`${r.copia.mantidos} item(ns) que já estavam preenchidos nesta turma foram mantidos.`, 'text-muted');
     if (r.copia.docentes_ignorados) li(`${r.copia.docentes_ignorados} docente(s) da turma antiga estão inativos ou fora da unidade e ficaram "a definir".`, 'text-warning-emphasis');
   }
   if (r.aulas) {
-    li(r.aulas.criadas ? `Agenda: ${r.aulas.criadas} aula(s), de ${dataBR(r.aulas.primeira)} (${diaDe(r.aulas.primeira)}) até ${dataBR(r.aulas.ultima)} (${diaDe(r.aulas.ultima)}).` : 'Agenda: nenhuma aula nova (já estava completa).');
+    const dividido = r.aulas.criadas && r.aulas.dias && r.aulas.dias !== r.aulas.criadas;
+    li(r.aulas.criadas ? `Agenda: ${dividido ? `${r.aulas.dias} dia(s) de aula` : `${r.aulas.criadas} aula(s)`}, de ${dataBR(r.aulas.primeira)} (${diaDe(r.aulas.primeira)}) até ${dataBR(r.aulas.ultima)} (${diaDe(r.aulas.ultima)}).` : 'Agenda: nenhuma aula nova (já estava completa).');
     if (r.aulas.sequencia?.length) li(`Sequência do PO aplicada: ${r.aulas.sequencia.map((s) => `${s.chave} (${dataBR(s.inicio)} a ${dataBR(s.fim)})`).join(' · ')}.`, 'text-muted');
+    if (dividido || (r.aulas.dias && r.plano.aulas != null && r.aulas.dias > r.plano.aulas)) li(`Aula menor que a do plano (ex.: noite de 3,5 h): as ${nPlano} aulas do Plano ocupam ${r.aulas.dias} dias de aula. O conteúdo que não cabe em um dia continua no dia seguinte, e o dia é dividido entre dois conteúdos. Na Agenda aparece um cartão por dia, e o Plano mostra as datas de cada aula.`, 'text-info-emphasis');
     if (r.aulas.inicio_ajustado) li(`O início pedido (${dataBR(r.aulas.inicio_pedido)}, ${diaDe(r.aulas.inicio_pedido)}) não é dia de aula; a primeira aula ficou em ${dataBR(r.aulas.primeira)}.`, 'text-warning-emphasis');
     const av = Object.entries(r.aulas.avisos || {});
     if (av.length) av.forEach(([t, n]) => li(`${n} aula(s) com ${TIPOS[t] || t}. Veja e ajuste na Agenda da turma.`, 'text-warning-emphasis'));

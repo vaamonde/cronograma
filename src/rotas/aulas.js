@@ -205,20 +205,26 @@ function resumo(aulas, ctx, turma) {
     const dias = (g) => new Set(f.filter((a) => a.grupo === g).map((a) => a.data)).size; // dia compartilhado por dois conteúdos conta uma vez em cada conteúdo
     return dias('Todos') + Math.max(dias('A'), dias('B'));
   };
+  // "Aula" = aula do conteúdo (a mesma em qualquer turno); os trechos de 3,5 h + 0,5 h de uma aula de 4 h contam uma vez só
+  const chaveAula = (a) => (a.conteudo_id && a.plano_aula_id && ctx.plano?.get(a.plano_aula_id) ? `${a.conteudo_id}:${ctx.plano.get(a.plano_aula_id).n}:${a.grupo}` : `id:${a.id}`);
+  const nAulas = (lista) => { const g = (x) => new Set(lista.filter((a) => a.grupo === x).map(chaveAula)).size; return g('Todos') + Math.max(g('A'), g('B')); };
+  const nAulasExec = (lista) => nAulas(lista.filter((a) => lista.filter((b) => chaveAula(b) === chaveAula(a)).every((b) => b.status === 'Executada')));
+  const horasEm = (k, data) => ativas.filter((a) => a.conteudo_id === k.id && a.data === data).reduce((s, a) => s + Number(a.horas), 0);
   const porConteudo = ctx.conteudos.map((k) => ({
-    id: k.id, chave: k.chave, nome: k.nome, uc_id: k.uc_id, ch: k.ch, previstas: k.previstas,
+    id: k.id, chave: k.chave, nome: k.nome, uc_id: k.uc_id, ch: k.ch, previstas: k.previstas, aulas_previstas: k.aulas_previstas ?? k.previstas,
+    aulas_lancadas: nAulas(ativas.filter((a) => a.conteudo_id === k.id)), dias_previstos: k.previstas,
     agendadas: contar(ativas, (a) => a.conteudo_id === k.id), executadas: contar(ativas, (a) => a.conteudo_id === k.id && a.status === 'Executada'),
     canceladas: aulas.filter((a) => a.conteudo_id === k.id && a.status === 'Cancelada').length,
     sem_docente: ativas.filter((a) => a.conteudo_id === k.id && !a.docente_id).length,
     inicio: ativas.filter((a) => a.conteudo_id === k.id).map((a) => a.data).sort()[0] || null,
     fim: ativas.filter((a) => a.conteudo_id === k.id).map((a) => a.data).sort().pop() || null,
-  }));
+  })).map((k) => ({ ...k, inicio_horas: k.inicio ? horasEm(k, k.inicio) : null, fim_horas: k.fim ? horasEm(k, k.fim) : null }));
   const porUc = ctx.ucs.map((u) => {
     const meus = ativas.filter((a) => (a.conteudo_id && ctx.conteudos.find((k) => k.id === a.conteudo_id)?.uc_id === u.id) || (!a.conteudo_id && a.uc_id === u.id && a.modalidade === 'EAD'));
     const grupo = (g) => meus.filter((a) => a.grupo === 'Todos' || a.grupo === g);
     const horas = (lista, mod) => lista.filter((a) => a.modalidade === mod).reduce((s, a) => s + Number(a.horas), 0);
     const base = Math.max(grupo('A').length, grupo('B').length) === 0 ? meus : (grupo('A').length >= grupo('B').length ? grupo('A') : grupo('B'));
-    return { id: u.id, chave: u.chave, nome: u.nome, tipo: u.tipo, ch: Number(u.ch), ch_ead: Number(u.ch_ead || 0), horas_presencial: horas(base, 'Presencial'), horas_ead: horas(base, 'EAD'), aulas: base.length };
+    return { id: u.id, chave: u.chave, nome: u.nome, tipo: u.tipo, ch: Number(u.ch), ch_ead: Number(u.ch_ead || 0), horas_presencial: horas(base, 'Presencial'), horas_ead: horas(base, 'EAD'), aulas: nAulas(base), dias: new Set(base.map((a) => a.data)).size, trechos: base.length };
   });
   const dias = [...new Set(ativas.filter((a) => a.conta_dia).map((a) => a.data))];
   const av = [];
@@ -229,17 +235,18 @@ function resumo(aulas, ctx, turma) {
   const esc = aulas.filter((a) => a.conflitos?.some((c) => c.tipo === 'escala')).length;
   if (esc) av.push({ nivel: 'warning', texto: `${esc} aula(s) fora da escala do docente (banco de horas).` });
   for (const k of porConteudo.filter((x) => x.agendadas > 0 && x.agendadas !== x.previstas)) {
-    av.push({ nivel: k.agendadas > k.previstas ? 'warning' : 'info', texto: `${k.chave}: ${k.agendadas} aula(s) lançada(s) para ${k.previstas} previstas.` });
+    av.push({ nivel: k.agendadas > k.previstas ? 'warning' : 'info', texto: `${k.chave}: ${k.agendadas} dia(s) de aula lançado(s) para ${k.previstas} previsto(s).` });
   }
   for (const u of porUc.filter((x) => x.ch_ead > 0)) {
     if (u.horas_ead !== u.ch_ead) av.push({ nivel: u.horas_ead > u.ch_ead ? 'warning' : 'info', texto: `${u.chave}: ${u.horas_ead}h de EAD lançadas para ${u.ch_ead}h previstas${turma.dia_ead ? '' : ' (defina o Dia das aulas EAD na turma)'}.` });
   }
   const sem = porConteudo.filter((k) => k.agendadas === 0).length;
   if (sem) av.push({ nivel: 'info', texto: `${sem} conteúdo(s) ainda sem aulas lançadas.` });
-  const semSala = ativas.filter((a) => a.modalidade === 'Presencial' && a.conteudo_id && !a.sala_id).length;
-  if (semSala) av.push({ nivel: 'info', texto: `${semSala} aula(s) presencial(is) sem sala.` });
+  const semSala = new Set(ativas.filter((a) => a.modalidade === 'Presencial' && a.conteudo_id && !a.sala_id).map((a) => a.data)).size;
+  if (semSala) av.push({ nivel: 'info', texto: `${semSala} dia(s) de aula presencial sem sala.` });
   if (dias.length > 500) av.push({ nivel: 'warning', texto: `${dias.length} dias efetivos lançados: acima do usual (500).` });
-  return { dias_efetivos: dias.length, total: aulas.length, canceladas: aulas.length - ativas.length, executadas: ativas.filter((a) => a.status === 'Executada').length, por_conteudo: porConteudo, por_uc: porUc, avisos: av };
+  const canc = aulas.filter((a) => a.status === 'Cancelada');
+  return { dias_efetivos: dias.length, total: aulas.length, aulas_lancadas: nAulas(ativas), lancamentos: aulas.length, canceladas: nAulas(canc), executadas: nAulasExec(ativas), por_conteudo: porConteudo, por_uc: porUc, avisos: av };
 }
 
 async function carregarTurma(turma, u, run = q) {
