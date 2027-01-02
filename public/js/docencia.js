@@ -82,7 +82,9 @@ async function plano(id) {
     const fecha = u.aulas_total === 0 ? null : u.horas_total >= Number(u.ch);
     return cartaoUc({ escopo: `plano:${t.id}`, id: u.id, padrao: d.ucs.length <= 4, forcar: Boolean(sel.value),
       titulo: h('span', {}, h('strong', {}, u.chave), ` ${u.nome}`, u.sequencia_texto ? h('span', { class: 'small text-muted ms-2' }, `(${u.sequencia_texto})`) : null),
-      extras: [h('span', { class: 'small' }, `${u.aulas_total} aula(s) × ${fmt(t.horas_dia)}h = ${fmt(u.horas_total)}h de ${fmt(u.ch)}h`),
+      extras: [h('span', { class: 'small' }, u.dias_total && u.dias_total !== u.aulas_total
+        ? `${u.dias_total} dia(s) de aula (${u.aulas_total} trechos por conteúdo) = ${fmt(u.horas_total)}h de ${fmt(u.ch)}h`
+        : `${u.aulas_total} aula(s) × ${fmt(t.horas_dia)}h = ${fmt(u.horas_total)}h de ${fmt(u.ch)}h`),
         fecha === null ? selo('Sem aulas', 'secondary') : selo(fecha ? 'Fecha a carga' : 'Abaixo da carga', fecha ? 'success' : 'danger')],
       corpo: u.conteudos.map((k) => h('details', { class: 'border-top py-2', open: Boolean(sel.value) },
         h('summary', {}, h('strong', {}, k.chave), ` ${k.nome} · ${fmt(k.ch)}h`, ' ',
@@ -99,7 +101,7 @@ async function plano(id) {
         k.aulas.length ? h('div', { class: 'table-responsive' }, h('table', { class: 'table table-sm table-hover align-middle bg-white cartoes mb-0' },
           h('thead', {}, h('tr', {}, ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'].map((x) => h('th', {}, x)))),
           h('tbody', {}, k.aulas.map((a) => h('tr', { role: 'button', onclick: () => aulaForm(k, a) },
-            [`${a.numero}/${k.previstas}${a.horas ? ` · ${fmt(a.horas)}h` : ''}`, resumo(a.planejada, 60), resumo(a.executada, 60), resumo(a.recursos, 40), resumo(a.observacoes, 40), nomeDoc(a.docente_id)]
+            [`${a.numero}/${k.previstas}${a.horas ? ` · ${fmt(a.horas)}h` : ''}${a.horas && a.dia_uc ? ` (dia ${a.dia_uc} da UC, divide o dia)` : ''}`, resumo(a.planejada, 60), resumo(a.executada, 60), resumo(a.recursos, 40), resumo(a.observacoes, 40), nomeDoc(a.docente_id)]
               .map((v, i) => h('td', { 'data-r': ['Aula', 'Planejada', 'Executada', 'Recursos', 'Observações', 'Docente'][i] }, v))))))) : h('p', { class: 'text-muted small mb-0' }, 'Sem aulas lançadas.'))) });
   }));
   desenhar();

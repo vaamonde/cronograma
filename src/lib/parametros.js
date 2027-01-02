@@ -11,7 +11,7 @@ const CATALOGO = [
   { grupo: 'Padrões para cursos novos', chave: 'curso_horas_noturno', rotulo: 'Horas por dia – noite', tipo: 'num', padrao: 3.5, min: 1, max: 12, passo: 0.5 },
   { grupo: 'Padrões para cursos novos', chave: 'curso_freq_minima', rotulo: 'Frequência mínima (%)', tipo: 'num', padrao: 75, min: 1, max: 100, passo: 1, inteiro: true },
   { grupo: 'Padrões para cursos novos', chave: 'curso_tolerancia', rotulo: 'Tolerância de excesso de carga (h)', tipo: 'num', padrao: 3.5, min: 0, max: 40, passo: 0.5 },
-  { grupo: 'Padrões para cursos novos', chave: 'curso_arredondamento', rotulo: 'Arredondar dias por', tipo: 'enum', padrao: 'Por UC', opcoes: ['Por UC', 'Por conteúdo'] },
+  { grupo: 'Padrões para cursos novos', chave: 'curso_arredondamento', rotulo: 'Arredondar dias por', tipo: 'enum', padrao: 'Automático', opcoes: ['Automático', 'Por UC', 'Por conteúdo'] },
   { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_conflitos_dias', rotulo: 'Conflitos de aula: olhar os próximos (dias)', tipo: 'num', padrao: 30, min: 1, max: 120, passo: 1, inteiro: true },
   { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_sem_docente_dias', rotulo: 'Aulas sem docente ou sala: olhar os próximos (dias)', tipo: 'num', padrao: 14, min: 1, max: 120, passo: 1, inteiro: true },
   { grupo: 'Alertas (janelas de aviso)', chave: 'alerta_formacao_dias', rotulo: 'Formações e certificações: avisar com (dias)', tipo: 'num', padrao: 60, min: 1, max: 365, passo: 1, inteiro: true },

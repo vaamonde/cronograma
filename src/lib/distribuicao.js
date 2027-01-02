@@ -1,6 +1,7 @@
 // Distribuição da carga horária de uma UC em aulas (dias), em décimos de hora para não errar com 3,5 h.
 //
 // 'Por conteúdo': cada conteúdo ocupa dias inteiros (arredonda para cima); a sobra de horas se perde.
+// 'Automático':   por conteúdo quando os conteúdos fecham em dias inteiros no turno (4 h em aula de 4 h); senão, Por UC.
 // 'Por UC':       as horas correm de um conteúdo para o próximo; o dia que sobra de um conteúdo é
 //                 aproveitado pelo seguinte (dia compartilhado) e só o último dia da UC fica parcial.
 //                 Ex.: UC de 100 h em aulas de 3,5 h = 29 dias (28 de 3,5 h e 1 de 2 h), sem aula excedente.
@@ -13,8 +14,16 @@ const dec = (n) => Math.round(Number(n) * 10);
  * @returns { dias, fatias: Map(conteudoId -> [{ numero, dia, horas }]) }
  *   horas = horas daquela aula; dia = nº do dia dentro da UC (aulas com o mesmo dia ficam na mesma data).
  */
-function distribuirUc(conteudos, horasDia, modo) {
+/** 'Automático': por conteúdo quando todos os conteúdos fecham em dias inteiros naquele turno; senão as horas correm na UC. */
+function modoEfetivo(modo, conteudos, horasDia) {
+  if (modo !== 'Automático') return modo === 'Por conteúdo' ? 'Por conteúdo' : 'Por UC';
   const H = dec(horasDia);
+  return conteudos.length && H > 0 && conteudos.every((k) => dec(k.ch) % H === 0) ? 'Por conteúdo' : 'Por UC';
+}
+
+function distribuirUc(conteudos, horasDia, modoConfig) {
+  const H = dec(horasDia);
+  const modo = modoEfetivo(modoConfig, conteudos, horasDia);
   const fatias = new Map();
   let dia = 0, resto = 0; // resto = horas já usadas no dia corrente (modo Por UC)
   for (const k of conteudos) {
@@ -50,4 +59,4 @@ function distribuirCurso(ucs, conteudos, horasDia, modo) {
 /** Horas gravadas no plano/aula: null quando a aula é um dia inteiro. */
 const horasGravar = (f, horasDia) => (dec(f.horas) === dec(horasDia) ? null : f.horas);
 
-module.exports = { distribuirUc, distribuirCurso, horasGravar };
+module.exports = { modoEfetivo, distribuirUc, distribuirCurso, horasGravar };

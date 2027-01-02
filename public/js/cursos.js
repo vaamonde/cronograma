@@ -281,23 +281,26 @@ function reaproveitarUc(d) {
 }
 function abaUcs(d) {
   const livre = Boolean(d.curso.livre);
-  const cab = livre ? ['Chave', livre ? 'Módulo / UC' : 'UC', 'CH', 'Dias (manhã-tarde / noite)', 'Pode faltar', 'Conteúdos'] : ['Chave', 'UC', 'CH', 'Dias (manhã-tarde / noite)', 'Pode faltar', 'Correquisito', 'Saída', 'Indic.', 'Conteúdos'];
+  const cab = livre ? ['Chave', livre ? 'Módulo / UC' : 'UC', 'CH', 'Dias (manhã-tarde / noite)', 'Pode faltar', 'Conteúdos'] : ['Chave', 'UC', 'CH', 'Dias (manhã-tarde / noite)', 'Pode faltar', 'Correquisito', 'Após as UCs', 'Junto com as UCs', 'Saída', 'Indic.', 'Conteúdos'];
+  const lista = (t) => (t ? String(t).split(',').join(', ') : '—');
   const saida = (id) => d.saidas.find((s) => s.id === id)?.ordem ?? '';
   return h('div', {},
     h('div', { class: 'd-flex flex-wrap gap-2 mb-3' },
       pode('ucs', 2) ? h('button', { class: 'btn btn-primary', onclick: () => formUc(d, null) }, icone('plus-lg'), livre ? ' Novo módulo / UC' : ' Nova UC') : null,
       pode('ucs', 2) ? h('button', { class: 'btn btn-outline-primary', onclick: () => reaproveitarUc(d) }, icone('copy'), ' Reaproveitar UC de outro curso') : null),
-    h('p', { class: 'small text-muted' }, d.curso.arredondamento === 'Por conteúdo'
+    h('p', { class: 'small text-muted' }, d.curso.arredondamento === 'Automático'
+      ? `Dias (automático): por conteúdo no turno em que os conteúdos fecham em dias inteiros; onde não fecham (ex.: 4 h na noite de 3,5 h) as horas correm dentro da UC e só o último dia fica parcial. "Pode faltar" usa ${100 - d.curso.frequencia_minima}% da carga (MEC).`
+      : d.curso.arredondamento === 'Por conteúdo'
       ? `Dias = cada conteúdo ÷ horas por dia, arredondado para cima. "Pode faltar" usa ${100 - d.curso.frequencia_minima}% da carga (MEC): acima disso o aluno reprova por falta na UC.`
       : `Dias = carga horária da UC ÷ horas por dia, arredondado para cima; as horas correm de um conteúdo para o outro e só o último dia fica parcial. "Pode faltar" usa ${100 - d.curso.frequencia_minima}% da carga (MEC): acima disso o aluno reprova por falta na UC.`),
     tabela(cab, d.ucs.map((u) => {
       const comuns = [u.calculo.chave,
-        h('div', {}, u.nome, u.tipo !== 'Competência' ? h('div', { class: 'small text-muted' }, u.tipo) : null, u.origem_chave ? h('div', { class: 'small text-muted' }, `Reaproveitada de ${u.origem_chave}`) : null, u.sequencia_texto ? h('div', { class: 'small text-muted' }, `Sequência: ${u.sequencia_texto}`) : null),
+        h('div', {}, u.nome, u.tipo !== 'Competência' ? h('div', { class: 'small text-muted' }, u.tipo) : null, u.origem_chave ? h('div', { class: 'small text-muted' }, `Reaproveitada de ${u.origem_chave}`) : null),
         `${fmt(u.ch)}h${u.ch_ead ? ` (${fmt(u.ch_ead)}h EAD)` : ''}`,
         `${u.calculo.dias_diurno} / ${u.calculo.dias_noturno}`,
         u.calculo.limite_falta_h === null ? 'Só menção' : `${fmt(u.calculo.limite_falta_h)}h (${u.calculo.limite_falta_dias_diurno} / ${u.calculo.limite_falta_dias_noturno} dias)`];
       const fim = selo(u.calculo.situacao, COR[u.calculo.situacao]);
-      return linha(cab, livre ? [...comuns, fim] : [...comuns, u.correquisito_texto, saida(u.saida_id), `${u.indicadores_cadastrados}${u.qtd_indicadores === null ? '' : `/${u.qtd_indicadores}`}`, fim], () => formUc(d, u));
+      return linha(cab, livre ? [...comuns, fim] : [...comuns, u.correquisito_texto, lista(u.apos_ucs), lista(u.concomitante_ucs), saida(u.saida_id), `${u.indicadores_cadastrados}${u.qtd_indicadores === null ? '' : `/${u.qtd_indicadores}`}`, fim], () => formUc(d, u));
     }), 'Nenhuma UC cadastrada.'));
 }
 
@@ -341,7 +344,7 @@ function abaConteudos(d) {
       extras: [selo(k.situacao, COR[k.situacao]), h('span', { class: 'small' }, `${fmt(k.soma_conteudos)}h de ${fmt(u.ch)}h · ${lst.length} conteúdo(s)`),
         pode('conteudos', 2) ? h('button', { class: 'btn btn-sm btn-outline-primary', onclick: () => formConteudo(d, u, null) }, icone('plus-lg'), ' Conteúdo') : null],
       corpo: [h('p', { class: 'small text-muted mb-2' },
-        `Dias necessários (${c.arredondamento.toLowerCase()}): ${k.dias_diurno} manhã/tarde, ${k.dias_noturno} noite. `
+        `Dias necessários (${c.arredondamento.toLowerCase()}): ${k.dias_diurno} manhã/tarde (${k.modo_diurno.toLowerCase()}), ${k.dias_noturno} noite (${k.modo_noturno.toLowerCase()}). `
         + `Arredondando por conteúdo: ${k.por_conteudo.diurno}/${k.por_conteudo.noturno}; por UC: ${k.por_uc.diurno}/${k.por_uc.noturno}. `
         + `Sobra no turno da noite: ${fmt(k.excesso_noturno)}h.`),
       tabela(cab, lst.map((x) => {

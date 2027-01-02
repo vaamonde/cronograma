@@ -472,6 +472,12 @@ Itens "Novo" do checklist.
 - Janelas abertas sobre outra janela agora ficam por cima corretamente.
 - Migração automática da permissão nos grupos padrão; 4 manuais novos.
 
+## Versão 2.10.13 - Arredondamento Automático (noite de 3,5 h)
+
+- Novo arredondamento **Automático** (padrão para cursos novos): por conteúdo onde os conteúdos fecham em dias inteiros, Por UC onde não fecham. UC de 24 h com 6 conteúdos de 4 h = 6 dias de manhã/tarde e 7 dias à noite, sem a sobra de 18 h; um só curso atende todos os turnos. Cursos existentes não mudam até trocar o arredondamento.
+- Plano Coletivo mostra "7 dias de aula (12 trechos)"; a chamada de um trecho vale para os outros trechos do mesmo dia sem chamada; o aviso de sobra de horas sugere o Automático.
+- Tela de UCs do curso ganha as colunas **Após as UCs** e **Junto com as UCs**. 61 testes.
+
 ## Versão 2.10.12 - Sequência das UCs (após e em concomitância)
 
 - UC ganhou "Desenvolver após as UCs" e "Em concomitância com as UCs" (seção "Sequência das UCs (PO)"), com validação (mesma UC nas duas listas e auto-referência são recusadas; UC inexistente e ciclo viram avisos).

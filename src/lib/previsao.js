@@ -1,6 +1,7 @@
 // Cálculos compartilhados pelos relatórios: dias por UC e previsão sequencial das UCs
 const { diasPara, dec, horas } = require('./carga');
 const L = require('./aulas');
+const { modoEfetivo } = require('./distribuicao');
 
 const SAIDAS = ['Desistente', 'Cancelado', 'Transferido', 'Trancado'];
 
@@ -8,7 +9,7 @@ const SAIDAS = ['Desistente', 'Cancelado', 'Transferido', 'Trancado'];
 function diasUc(uc, conteudos, curso, porDia) {
   const ch = Number(uc.ch);
   const soma = horas(conteudos.reduce((s, k) => s + dec(k.ch), 0));
-  if (curso.arredondamento === 'Por conteúdo' && conteudos.length) return conteudos.reduce((s, k) => s + diasPara(k.ch, porDia), 0);
+  if (modoEfetivo(curso.arredondamento, conteudos, porDia) === 'Por conteúdo' && conteudos.length) return conteudos.reduce((s, k) => s + diasPara(k.ch, porDia), 0);
   return diasPara(Math.max(ch, soma), porDia);
 }
 

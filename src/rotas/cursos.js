@@ -115,8 +115,9 @@ async function estrutura(curso, run = q) {
     if (k.situacao === 'Excedente') add('warning', `${nome}: conteúdos somam ${k.soma_conteudos}h, acima das ${uc.ch}h do PC.`);
     const tol = Number(curso.tolerancia_excesso);
     // Por UC as horas são exatas (o último dia fica parcial); a tolerância só vale para o arredondamento Por conteúdo
-    if (curso.arredondamento === 'Por conteúdo' && k.excesso_noturno > tol) add('warning', `${nome}: no turno da noite sobram ${k.excesso_noturno}h além do PC (tolerância ${tol}h).`);
-    if (curso.arredondamento === 'Por conteúdo' && k.excesso_diurno > tol) add('warning', `${nome}: no turno diurno sobram ${k.excesso_diurno}h além do PC (tolerância ${tol}h).`);
+    const dica = curso.arredondamento === 'Por conteúdo' ? ' Use o arredondamento Automático (ou Por UC) para as horas correrem dentro da UC.' : '';
+    if (k.modo_noturno === 'Por conteúdo' && k.excesso_noturno > tol) add('warning', `${nome}: no turno da noite sobram ${k.excesso_noturno}h além do PC (tolerância ${tol}h).${dica}`);
+    if (k.modo_diurno === 'Por conteúdo' && k.excesso_diurno > tol) add('warning', `${nome}: no turno diurno sobram ${k.excesso_diurno}h além do PC (tolerância ${tol}h).${dica}`);
     if (!curso.livre && uc.qtd_indicadores !== null && uc.indicadores_cadastrados !== uc.qtd_indicadores) {
       add('info', `${nome}: ${uc.indicadores_cadastrados} indicador(es) cadastrado(s) de ${uc.qtd_indicadores} previsto(s).`);
     }

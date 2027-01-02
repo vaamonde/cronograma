@@ -45,7 +45,7 @@ async function prepararTurma(corpo, u) {
 async function diasPrevistos(turmas) {
   const cursos = [...new Set(turmas.map((t) => t.curso_id))];
   if (!cursos.length) return new Map();
-  const modos = new Map((await q('SELECT id, arredondamento FROM cursos WHERE id IN (?)', [cursos])).map((c) => [c.id, c.arredondamento === 'Por conteúdo' ? 'Por conteúdo' : 'Por UC']));
+  const modos = new Map((await q('SELECT id, arredondamento FROM cursos WHERE id IN (?)', [cursos])).map((c) => [c.id, ['Por conteúdo', 'Automático'].includes(c.arredondamento) ? c.arredondamento : 'Por UC']));
   const ucs = await q('SELECT id, curso_id, numero, ch, ch_ead FROM ucs WHERE curso_id IN (?)', [cursos]);
   const conts = await q('SELECT id, uc_id, numero, ch FROM conteudos WHERE uc_id IN (SELECT id FROM ucs WHERE curso_id IN (?))', [cursos]);
   return new Map(turmas.map((t) => {
@@ -156,6 +156,7 @@ async function plano(turma, run = q) {
       if (k.sem_docente) avisos.push({ nivel: 'info', texto: `${k.chave}: ${k.sem_docente} aula(s) sem docente.` });
     }
     uc.aulas_total = total;
+    uc.dias_total = new Set(uc.conteudos.flatMap((k) => k.aulas.map((a) => a.dia_uc)).filter((x) => x != null)).size;
     uc.horas_total = uc.conteudos.reduce((z, k) => z + k.aulas.reduce((y, a) => y + Number(a.horas ?? h), 0), 0);
     if (total && uc.horas_total < uc.ch) avisos.push({ nivel: 'danger', texto: `${uc.chave}: as aulas somam ${uc.horas_total}h, abaixo das ${uc.ch}h da UC.` });
     if (!uc.conteudos.length && uc.tipo === 'Competência') vazias.push(uc.chave);

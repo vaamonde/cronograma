@@ -2502,6 +2502,35 @@ test('API', { skip: process.env.TESTE_DB !== '1' && 'defina TESTE_DB=1' }, async
       await admin('PUT', `/api/ucs/${u1}`, { numero: 1, nome: 'UC um', tipo: 'Competência', ch: 16, apos_ucs: '2' });
       assert.ok((await admin('GET', `/api/cursos/${cid}/estrutura`)).d.avisos.some((a) => /circular/i.test(a.texto)));
     });
+    await t.test('Etapa34: arredondamento Automático (4 h na manhã, horas corridas na noite de 3,5 h)', async () => {
+      const cid = (await pool.query("INSERT INTO cursos (unidade_id, nome, acronimo, versao, tipo, situacao, ch_total, ch_presencial, ch_ead, horas_dia_diurno, horas_dia_noturno, arredondamento, livre) SELECT unidade_id, 'Curso AUTO', 'AUTO34', 1, tipo, situacao, 24, 24, 0, 4, 3.5, 'Automático', 1 FROM cursos LIMIT 1"))[0].insertId;
+      const uid = (await pool.query("INSERT INTO ucs (curso_id, numero, nome, tipo, ch) VALUES (?,1,'Modulo','Competência',24)", [cid]))[0].insertId;
+      const ks = [];
+      for (let n = 1; n <= 6; n++) ks.push((await pool.query('INSERT INTO conteudos (uc_id, numero, nome, ch) VALUES (?,?,?,4)', [uid, n, `C${n}`]))[0].insertId);
+      const est = (await admin('GET', `/api/cursos/${cid}/estrutura`)).d;
+      const calc = est.ucs[0].calculo;
+      assert.deepStrictEqual([calc.dias_diurno, calc.dias_noturno, calc.modo_diurno, calc.modo_noturno], [6, 7, 'Por conteúdo', 'Por UC']);
+      assert.ok(!est.avisos.some((a) => /sobram/.test(a.texto)), 'sem aviso de sobra de horas');
+      const ini = { curso_id: cid, data_inicio: '2034-05-01', dias_semana: ['Segunda', 'Terça', 'Quarta', 'Quinta'] };
+      const man = await admin('POST', '/api/turmas/assistente', { ...ini, codigo: 'AUTO34-M', periodo: 'Manhã' });
+      const noi = await admin('POST', '/api/turmas/assistente', { ...ini, codigo: 'AUTO34-N', periodo: 'Noite' });
+      assert.strictEqual(man.s, 201, JSON.stringify(man.d)); assert.strictEqual(noi.s, 201, JSON.stringify(noi.d));
+      const dias = async (cod) => { const tid = (await um('SELECT id FROM turmas WHERE codigo=?', [cod])).id; const r = (await pool.query("SELECT id, data, horas FROM aulas WHERE turma_id=? ORDER BY data, id", [tid]))[0]; return { tid, r, datas: new Set(r.map((x) => x.data)).size, horas: r.reduce((z, x) => z + Number(x.horas), 0) }; };
+      const M = await dias('AUTO34-M'), N = await dias('AUTO34-N');
+      assert.deepStrictEqual([M.r.length, M.datas, M.horas], [6, 6, 24]);
+      assert.deepStrictEqual([N.r.length, N.datas, N.horas], [12, 7, 24]); // 7 dias de aula, 12 trechos, 24 h exatas
+      // Plano Coletivo: 7 dias (12 trechos)
+      const pl = (await admin('GET', `/api/turmas/${N.tid}/plano`)).d;
+      assert.deepStrictEqual([pl.ucs[0].dias_total, pl.ucs[0].aulas_total], [7, 12]);
+      // chamada do dia vale para o outro trecho do mesmo dia
+      const aluno = (await pool.query("INSERT INTO alunos (unidade_id, turma_id, nome, situacao) SELECT unidade_id, id, 'Aluno Teste34', 'Ativo' FROM turmas WHERE id=?", [N.tid]))[0].insertId;
+      await pool.query("UPDATE aulas SET status='Executada' WHERE turma_id=?", [N.tid]);
+      const dup = N.r.filter((x) => x.data === N.r[1].data);
+      assert.strictEqual(dup.length, 2);
+      assert.strictEqual((await admin('PUT', `/api/aulas/${dup[0].id}/chamada`, { faltas: [{ aluno_id: aluno, situacao: 'Falta' }] })).s, 200);
+      const f = (await pool.query('SELECT aula_id FROM frequencia WHERE aluno_id=?', [aluno]))[0].map((x) => x.aula_id).sort();
+      assert.deepStrictEqual(f, dup.map((x) => x.id).sort());
+    });
   } finally {
     srv.close();
     await pool.end();

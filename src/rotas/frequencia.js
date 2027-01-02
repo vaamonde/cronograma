@@ -62,6 +62,16 @@ router.put('/aulas/:id/chamada', async (req, res) => {
     await tq('DELETE FROM frequencia WHERE aula_id=?', [a.id]);
     if (linhas.length) await tq('INSERT INTO frequencia (aula_id, aluno_id, situacao, obs, registrado_por) VALUES ?', [linhas]);
     await tq('UPDATE aulas SET chamada_em=NOW() WHERE id=?', [a.id]);
+    // Aula de 3,5 h dividida em dois conteúdos no mesmo dia (horas correndo na UC): a chamada do dia vale para as aulas
+    // do mesmo dia ainda sem chamada; quem faltou o dia falta nos dois trechos e cada trecho pode ser ajustado depois.
+    const irmas = await tq(`SELECT x.id, x.turma_id, x.grupo, COALESCE(k.uc_id, x.uc_id) uc_id FROM aulas x LEFT JOIN conteudos k ON k.id=x.conteudo_id
+      WHERE x.turma_id=? AND x.data=? AND x.grupo=? AND x.id<>? AND x.status='Executada' AND x.chamada_em IS NULL AND x.tipo='Aula'`, [a.turma_id, a.data, a.grupo, a.id]);
+    for (const ir of irmas) {
+      const ok = new Set((await alunosDaAula(ir)).map((x) => x.id));
+      const ls = linhas.filter((l) => ok.has(l[1])).map((l) => [ir.id, l[1], l[2], l[3], l[4]]);
+      if (ls.length) await tq('INSERT INTO frequencia (aula_id, aluno_id, situacao, obs, registrado_por) VALUES ?', [ls]);
+      await tq('UPDATE aulas SET chamada_em=NOW() WHERE id=?', [ir.id]);
+    }
   });
   await auditar(req, 'chamada', 'aulas', a.id);
   const resumo = a.uc_id ? await calcularTurma(a.turma_id, req.u.unidade_id) : null;

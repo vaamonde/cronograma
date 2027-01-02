@@ -11,7 +11,10 @@ function calcularUc(uc, conteudos, curso) {
   const soma = horas(conteudos.reduce((s, c) => s + dec(c.ch), 0));
   const baseUc = (porDia) => diasPara(Math.max(ch, soma), porDia);
   const baseConteudo = (porDia) => (conteudos.length ? conteudos.reduce((s, c) => s + diasPara(c.ch, porDia), 0) : baseUc(porDia));
-  const dias = curso.arredondamento === 'Por conteúdo' ? baseConteudo : baseUc;
+  // Automático: por conteúdo só onde todos os conteúdos fecham em dias inteiros naquele turno
+  const fecha = (porDia) => conteudos.length > 0 && conteudos.every((c) => dec(c.ch) % dec(porDia) === 0);
+  const porConteudoEm = (porDia) => curso.arredondamento === 'Por conteúdo' || (curso.arredondamento === 'Automático' && fecha(porDia));
+  const dias = (porDia) => (porConteudoEm(porDia) ? baseConteudo(porDia) : baseUc(porDia));
   const diasDiurno = dias(dia), diasNoturno = dias(noite);
   const limiteFalta = horas(Math.floor(dec(ch) * (100 - Number(curso.frequencia_minima)) / 100));
   let situacao = 'Sem conteúdos';
@@ -19,6 +22,7 @@ function calcularUc(uc, conteudos, curso) {
   return {
     chave: `${curso.acronimo}-${uc.numero}`,
     dias_diurno: diasDiurno, dias_noturno: diasNoturno,
+    modo_diurno: porConteudoEm(dia) ? 'Por conteúdo' : 'Por UC', modo_noturno: porConteudoEm(noite) ? 'Por conteúdo' : 'Por UC',
     por_conteudo: { diurno: baseConteudo(dia), noturno: baseConteudo(noite) }, por_uc: { diurno: baseUc(dia), noturno: baseUc(noite) },
     excesso_diurno: horas(diasDiurno * dec(dia) - dec(ch)), excesso_noturno: horas(diasNoturno * dec(noite) - dec(ch)),
     controla_frequencia: Boolean(uc.controla_frequencia),
